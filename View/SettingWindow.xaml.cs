@@ -13,9 +13,6 @@ using WinUIEx;
 
 namespace WinExSpectrumTest.View
 {
-    /// <summary>
-    /// An empty window that can be used on its own or navigated to within a Frame.
-    /// </summary>
     public sealed partial class SettingWindow : WindowEx
     {
         public SettingViewModel ViewModel { get; }
@@ -28,7 +25,6 @@ namespace WinExSpectrumTest.View
             {
                 ViewModel.BindWindowManagement(windows);
                 InitializeComponent();
-                ExtendsContentIntoTitleBar = true;
                 string iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets/icon.ico");
                 if (File.Exists(iconPath))
                     this.SetIcon(iconPath);
@@ -37,7 +33,7 @@ namespace WinExSpectrumTest.View
             }
             catch
             {
-                ViewModel.UnbindWindowManagement();
+                DisconnectBindings();
                 try { Close(); }
                 catch (Exception error) { AppLog.Caught(error, "Settings window initialization cleanup"); }
                 throw;
@@ -47,8 +43,15 @@ namespace WinExSpectrumTest.View
         private void OnClosed(object sender, WindowEventArgs args)
         {
             _closed = true;
+            DisconnectBindings();
             AppWindow.Closing -= AppWindow_Closing;
             Closed -= OnClosed;
+        }
+
+        private void DisconnectBindings()
+        {
+            // The visualizer keeps its ViewModel when the settings window closes.
+            Bindings?.StopTracking();
             ViewModel.UnbindWindowManagement();
         }
 

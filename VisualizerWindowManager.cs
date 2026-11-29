@@ -7,6 +7,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.ApplicationModel.Resources;
+using Windows.Graphics;
 using WinExSpectrumTest.Audio;
 using WinExSpectrumTest.Control;
 using WinExSpectrumTest.Helper;
@@ -204,18 +205,48 @@ internal sealed class VisualizerWindowManager
             _settingsWindows.Add(window, editor);
             editor.Closed += (_, _) => _settingsWindows.Remove(window);
             if (window.CurrentDisplay is { } display && display.WorkArea.Width > 0 && display.WorkArea.Height > 0)
-            {
-                var work = display.WorkArea;
-                var size = editor.AppWindow.Size;
-                editor.AppWindow.Move(new Windows.Graphics.PointInt32(
-                    work.X + Math.Max(0, (work.Width - size.Width) / 2),
-                    work.Y + Math.Max(0, (work.Height - size.Height) / 2)));
-            }
+                PlaceSettingsEditor(editor, display.WorkArea);
         }
 
         editor.Restore();
         editor.Activate();
         WindowHelper.SetForegroundWindow(editor);
+    }
+
+    private void PlaceSettingsEditor(SettingWindow editor, RectInt32 work)
+    {
+        var appWindow = editor.AppWindow;
+        var size = appWindow.Size;
+        appWindow.Move(new PointInt32(
+            work.X + Math.Max(0, (work.Width - size.Width) / 2),
+            work.Y + Math.Max(0, (work.Height - size.Height) / 2)));
+
+        // Read the actual bounds after the move, which can change the window's DPI.
+        var position = appWindow.Position;
+        size = appWindow.Size;
+        int bottom = position.Y + size.Height;
+        int right = position.X + size.Width;
+        int maxY = work.Y + work.Height - size.Height;
+        if (position.Y >= maxY || position.Y < work.Y || position.X < work.X || right > work.X + work.Width)
+            return;
+
+        int y = position.Y;
+        foreach (SettingWindow otherEditor in _settingsWindows.Values)
+        {
+            if (otherEditor == editor) continue;
+            var other = otherEditor.AppWindow;
+            if (other.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Restored }) continue;
+            var otherPosition = other.Position;
+            var otherSize = other.Size;
+            if (otherPosition.X < position.X || otherPosition.Y < position.Y ||
+                otherPosition.X + otherSize.Width > right || otherPosition.Y + otherSize.Height > bottom)
+                continue;
+
+            // Leave the covered window's caption reachable without moving that window.
+            int captionHeight = Math.Max(48, other.TitleBar.Height);
+            y = Math.Max(y, Math.Min(maxY, otherPosition.Y + captionHeight));
+        }
+        if (y != position.Y) appWindow.Move(new PointInt32(position.X, y));
     }
 
     internal void RenameWindow(MainWindow window, string name)
