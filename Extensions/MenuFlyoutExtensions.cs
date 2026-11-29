@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -29,8 +31,6 @@ public static class MenuFlyoutExtensions
     public static void SetItemsSource(DependencyObject element, IEnumerable<MenuModel> value) => element.SetValue(ItemsSourceProperty, value);
 
     public static IEnumerable<MenuModel> GetItemsSource(DependencyObject element) => (IEnumerable<MenuModel>)element.GetValue(ItemsSourceProperty);
-
-    internal static void Refresh(MenuFlyoutSubItem subItem) => Rebuild(subItem);
 
     private static void OnItemsSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -72,7 +72,8 @@ public static class MenuFlyoutExtensions
         }
     }
 
-    private static MenuFlyoutItemBase? CreateItem(MenuModel model)
+    internal static MenuFlyoutItemBase? CreateItem(MenuModel model, string groupPrefix = "",
+        Action<ICommand, object?>? execute = null)
     {
         if (model == null) return null;
 
@@ -82,7 +83,7 @@ public static class MenuFlyoutExtensions
             SetAutomationId(subItem, model);
             foreach (var child in children)
             {
-                var childItem = CreateItem(child);
+                var childItem = CreateItem(child, groupPrefix, execute);
                 if (childItem != null) subItem.Items.Add(childItem);
             }
             return subItem;
@@ -94,10 +95,12 @@ public static class MenuFlyoutExtensions
             {
                 Text = model.Title ?? string.Empty,
                 IsEnabled = model.IsEnabled,
-                GroupName = model.GroupName,
+                GroupName = groupPrefix + model.GroupName,
                 IsChecked = model.IsChecked
             };
-        item.Command = model.Command;
+        item.Command = execute is not null && model.Command is { } command
+            ? new RelayCommand<object>(parameter => execute(command, parameter))
+            : model.Command;
         item.CommandParameter = model.Tag;
         SetAutomationId(item, model);
         return item;

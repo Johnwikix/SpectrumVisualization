@@ -177,9 +177,6 @@
   <data name="TextOpacity.Header" xml:space="preserve">
     <value>Text Opacity</value>
   </data>
-  <data name="UnlockWindow.Text" xml:space="preserve">
-    <value>Unlock</value>
-  </data>
   <data name="SceneSwitcher.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Switch scene</value></data>
   <data name="SceneSwitcher.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Choose an effect or Folia style by name; Ctrl+Left/Right cycles effects</value></data>
   <data name="LockButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Lock or unlock window</value></data>
@@ -276,12 +273,13 @@
   <data name="WindowCloseDialogTitle" xml:space="preserve"><value>Close this visualizer?</value></data>
   <data name="WindowCloseDialogMessage" xml:space="preserve"><value>This will close the window and remove it from the startup session.</value></data>
   <data name="WindowCloseDialogConfirm" xml:space="preserve"><value>Close window</value></data>
-  <data name="TrayWindows.Text" xml:space="preserve"><value>Visualizer windows</value></data>
-  <data name="TrayWindowActions" xml:space="preserve"><value>Window actions</value></data>
+  <data name="TrayWindows.Text" xml:space="preserve"><value>All windows</value></data>
   <data name="TrayCreateWindowItem.Text" xml:space="preserve"><value>New window</value></data>
   <data name="TrayCreateWindow" xml:space="preserve"><value>New window</value></data>
   <data name="TrayShowWindow" xml:space="preserve"><value>Show window</value></data>
   <data name="TrayOpenWindowSettings" xml:space="preserve"><value>Open settings</value></data>
+  <data name="TrayWallpaperMode" xml:space="preserve"><value>Wallpaper mode</value></data>
+  <data name="TrayUnlockWindow" xml:space="preserve"><value>Unlock window</value></data>
   <data name="GeneralQualitySection.Text" xml:space="preserve"><value>Graphics and rendering</value></data>
   <data name="GeneralAudioSection.Text" xml:space="preserve"><value>Audio</value></data>
   <data name="GeneralAppearanceSection.Text" xml:space="preserve"><value>Appearance</value></data>
@@ -295,9 +293,6 @@
   <data name="FoliaBackgroundSection.Text" xml:space="preserve"><value>Background mode settings</value></data>
   <data name="FoliaFontSection.Text" xml:space="preserve"><value>Lyric font</value></data>
   <data name="FoliaSourceSection.Text" xml:space="preserve"><value>Lyrics source</value></data>
-  <data name="WallpaperMode.Text" xml:space="preserve">
-    <value>Wallpaper mode</value>
-  </data>
   <data name="WallpaperErrorTitle" xml:space="preserve">
     <value>Wallpaper mode unavailable</value>
   </data>

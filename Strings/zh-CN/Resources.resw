@@ -177,9 +177,6 @@
   <data name="TextOpacity.Header" xml:space="preserve">
     <value>文字不透明度</value>
   </data>
-  <data name="UnlockWindow.Text" xml:space="preserve">
-    <value>解锁窗口</value>
-  </data>
   <data name="SceneSwitcher.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>切换场景</value></data>
   <data name="SceneSwitcher.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>按名称选择主效果或辞曲新境样式；Ctrl+←/→ 循环切换主效果</value></data>
   <data name="LockButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>锁定或解锁窗口</value></data>
@@ -276,12 +273,13 @@
   <data name="WindowCloseDialogTitle" xml:space="preserve"><value>关闭此可视化窗口？</value></data>
   <data name="WindowCloseDialogMessage" xml:space="preserve"><value>此窗口将关闭并从启动恢复列表移除。</value></data>
   <data name="WindowCloseDialogConfirm" xml:space="preserve"><value>关闭窗口</value></data>
-  <data name="TrayWindows.Text" xml:space="preserve"><value>可视化窗口</value></data>
-  <data name="TrayWindowActions" xml:space="preserve"><value>窗口操作</value></data>
+  <data name="TrayWindows.Text" xml:space="preserve"><value>所有窗口</value></data>
   <data name="TrayCreateWindowItem.Text" xml:space="preserve"><value>新建窗口</value></data>
   <data name="TrayCreateWindow" xml:space="preserve"><value>新建窗口</value></data>
   <data name="TrayShowWindow" xml:space="preserve"><value>显示窗口</value></data>
   <data name="TrayOpenWindowSettings" xml:space="preserve"><value>打开设置</value></data>
+  <data name="TrayWallpaperMode" xml:space="preserve"><value>壁纸模式</value></data>
+  <data name="TrayUnlockWindow" xml:space="preserve"><value>解锁窗口</value></data>
   <data name="GeneralQualitySection.Text" xml:space="preserve"><value>画质与渲染</value></data>
   <data name="GeneralAudioSection.Text" xml:space="preserve"><value>音频</value></data>
   <data name="GeneralAppearanceSection.Text" xml:space="preserve"><value>外观</value></data>
@@ -295,9 +293,6 @@
   <data name="FoliaBackgroundSection.Text" xml:space="preserve"><value>动态背景专属设置</value></data>
   <data name="FoliaFontSection.Text" xml:space="preserve"><value>歌词字体</value></data>
   <data name="FoliaSourceSection.Text" xml:space="preserve"><value>歌词来源</value></data>
-  <data name="WallpaperMode.Text" xml:space="preserve">
-    <value>壁纸模式</value>
-  </data>
   <data name="WallpaperErrorTitle" xml:space="preserve">
     <value>壁纸模式不可用</value>
   </data>

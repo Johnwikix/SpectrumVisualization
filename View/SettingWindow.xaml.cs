@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.ApplicationModel.Resources;
 using System;
+using System.ComponentModel;
 using System.IO;
 using WinExSpectrumTest.ViewModel;
 using WinUIEx;
@@ -15,16 +16,18 @@ namespace WinExSpectrumTest.View
 {
     public sealed partial class SettingWindow : WindowEx
     {
-        public SettingViewModel ViewModel { get; }
-        private bool _closed;
+        public SettingViewModel? ViewModel { get; private set; }
 
         internal SettingWindow(SettingViewModel viewModel, VisualizerWindowManager windows)
         {
             ViewModel = viewModel;
             try
             {
-                ViewModel.BindWindowManagement(windows);
+                viewModel.BindWindowManagement(windows);
                 InitializeComponent();
+                ExtendsContentIntoTitleBar = true;
+                Title = viewModel.SettingsWindowTitle;
+                viewModel.PropertyChanged += OnViewModelPropertyChanged;
                 string iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets/icon.ico");
                 if (File.Exists(iconPath))
                     this.SetIcon(iconPath);
@@ -42,28 +45,36 @@ namespace WinExSpectrumTest.View
 
         private void OnClosed(object sender, WindowEventArgs args)
         {
-            _closed = true;
             DisconnectBindings();
             AppWindow.Closing -= AppWindow_Closing;
             Closed -= OnClosed;
         }
 
+        private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == nameof(SettingViewModel.SettingsWindowTitle) && ViewModel is { } viewModel)
+                Title = viewModel.SettingsWindowTitle;
+        }
+
         private void DisconnectBindings()
         {
-            // The visualizer keeps its ViewModel when the settings window closes.
+            if (ViewModel is not { } viewModel) return;
+            // A pending Activated event can restart the generated bindings after StopTracking.
+            ViewModel = null;
+            viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             Bindings?.StopTracking();
-            ViewModel.UnbindWindowManagement();
+            viewModel.UnbindWindowManagement();
         }
 
         private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
         {
             // 同步落盘：窗口关闭后异步写入可能被随后的应用退出终止。
-            ViewModel.PersistSettingsCommand.Execute(null);
+            ViewModel?.PersistSettingsCommand.Execute(null);
         }
 
         private async void OnBrowseLyricsCacheClick(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button button) return;
+            if (ViewModel is null || sender is not Button button) return;
             button.IsEnabled = false;
             try
             {
@@ -76,17 +87,18 @@ namespace WinExSpectrumTest.View
                 catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or NotSupportedException)
                 {
                     AppLog.Caught(ex);
+                    if (ViewModel is null) return;
                     var picker = new Windows.Storage.Pickers.FolderPicker();
                     picker.FileTypeFilter.Add("*");
                     WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
                     path = (await picker.PickSingleFolderAsync())?.Path;
                 }
-                if (!_closed && path is not null) ViewModel.LyricsCacheFolder = path;
+                if (path is not null && ViewModel is { } viewModel) viewModel.LyricsCacheFolder = path;
             }
             catch (Exception ex)
             {
                 App.WriteCrashLog("Lyrics cache folder picker", ex.Message, ex);
-                if (!_closed && Content?.XamlRoot is { } root)
+                if (ViewModel is not null && Content?.XamlRoot is { } root)
                 {
                     var resources = new Microsoft.Windows.ApplicationModel.Resources.ResourceLoader();
                     await new ContentDialog
@@ -96,12 +108,15 @@ namespace WinExSpectrumTest.View
                     }.ShowAsync();
                 }
             }
-            finally { button.IsEnabled = true; }
+            finally
+            {
+                if (ViewModel is not null) button.IsEnabled = true;
+            }
         }
 
         private async void OnCloseVisualizerClick(object sender, RoutedEventArgs e)
         {
-            if (Content?.XamlRoot is not { } root || !ViewModel.CanCloseWindow) return;
+            if (ViewModel?.CanCloseWindow != true || Content?.XamlRoot is not { } root) return;
             var resources = new ResourceLoader();
             var dialog = new ContentDialog
             {
@@ -112,27 +127,27 @@ namespace WinExSpectrumTest.View
                 CloseButtonText = resources.GetString("ResetSettingsDialogCancel"),
                 DefaultButton = ContentDialogButton.Close,
             };
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary && !_closed)
-                await ViewModel.CloseWindowCommand.ExecuteAsync(null);
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary && ViewModel is { } viewModel)
+                await viewModel.CloseWindowCommand.ExecuteAsync(null);
         }
 
         /// <summary>重置是破坏性操作，先经确认对话框再执行 ViewModel 命令。</summary>
         private async void OnResetSettingsClick(object sender, RoutedEventArgs e)
         {
-            if (Content?.XamlRoot is null) return;
+            if (ViewModel is null || Content?.XamlRoot is not { } root) return;
             var resources = new Microsoft.Windows.ApplicationModel.Resources.ResourceLoader();
             var dialog = new ContentDialog
             {
-                XamlRoot = Content.XamlRoot,
+                XamlRoot = root,
                 Title = resources.GetString("ResetSettingsDialogTitle"),
                 Content = resources.GetString("ResetSettingsDialogMessage"),
                 PrimaryButtonText = resources.GetString("ResetSettingsDialogConfirm"),
                 CloseButtonText = resources.GetString("ResetSettingsDialogCancel"),
                 DefaultButton = ContentDialogButton.Close,
             };
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary && !_closed)
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary && ViewModel is { } viewModel)
             {
-                await ViewModel.ResetSettingsCommand.ExecuteAsync(null);
+                await viewModel.ResetSettingsCommand.ExecuteAsync(null);
             }
         }
     }

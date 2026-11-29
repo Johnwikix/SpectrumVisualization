@@ -1,10 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
-using System.Linq;
 using System.Threading.Tasks;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.ApplicationModel.Resources;
+using WinExSpectrumTest.Effects.Folia;
 using WinExSpectrumTest.Extensions;
 using WinExSpectrumTest.Model;
 using WinExSpectrumTest.Service;
@@ -15,9 +20,9 @@ namespace WinExSpectrumTest.Control;
 public sealed partial class NotifyIconControl : UserControl
 {
     private readonly VisualizerWindowManager _windows;
-    private MainWindow? _menuWindow;
+    private readonly List<WindowMenu> _windowMenus = [];
+    private readonly ResourceLoader _resources = new();
     private bool _disposed;
-    private bool _refreshQueued;
 
     internal NotifyIconControl(VisualizerWindowManager windows)
     {
@@ -25,203 +30,278 @@ public sealed partial class NotifyIconControl : UserControl
         InitializeComponent();
         NotifyIcon.LeftClickCommand = ShowMainWindowCommand;
         CreateWindowItem.Command = CreateWindowCommand;
-        WallpaperMode.Command = ToggleWallpaperModeCommand;
-        Unlock.Command = UnlockWindowCommand;
-        SettingsItem.Command = SettingCommand;
         ExitItem.Command = ExitApplicationCommand;
-        // SecondWindow hosts a separate flyout that shares these menu items.
-        // Keep the items current so opening either flyout needs no handler.
         _windows.WindowsChanged += OnWindowsChanged;
-        _windows.ActiveWindowChanged += OnActiveWindowChanged;
         UpdateWindowList();
-        UpdateActiveWindow();
     }
 
     internal void InitializeTray() => NotifyIcon.ForceCreate(false);
 
-    private void OnWindowsChanged(object? sender, EventArgs args)
-    {
-        if (_disposed) return;
-        UpdateWindowList();
-        UpdateActiveWindow();
-    }
-
-    private void OnActiveWindowChanged(object? sender, EventArgs args) => UpdateActiveWindow();
-
-    private void UpdateActiveWindow()
-    {
-        if (_disposed) return;
-        MainWindow? selected = _windows.ActiveWindow;
-        if (selected != _menuWindow)
-        {
-            ClearWindowActions();
-            _menuWindow = selected;
-            if (selected is not null)
-            {
-                selected.Settings.Changed += OnWindowSettingsChanged;
-                selected.ViewModel.PropertyChanged += OnWindowViewModelChanged;
-                MenuFlyoutExtensions.SetPrepareCommand(SwitchEffect, selected.ViewModel.PrepareSceneMenuCommand);
-                MenuFlyoutExtensions.SetItemsSource(SwitchEffect, selected.ViewModel.FoliaSceneMenu);
-            }
-        }
-        RefreshWindowActions();
-    }
-
-    private void OnWindowSettingsChanged(string name)
-    {
-        if (_disposed || name is not (nameof(AppSettings.VisualEffect) or nameof(AppSettings.FoliaLyricMode) or
-            nameof(AppSettings.FoliaMachiScene) or nameof(AppSettings.IsLocked) or nameof(AppSettings.WallpaperEnabled)))
-            return;
-        QueueWindowActionsRefresh();
-    }
-
-    private void OnWindowViewModelChanged(object? sender, PropertyChangedEventArgs args)
-    {
-        if (!_disposed && args.PropertyName == nameof(SettingViewModel.MachiAvailable))
-            QueueWindowActionsRefresh();
-    }
-
-    private void QueueWindowActionsRefresh()
-    {
-        if (!DispatcherQueue.HasThreadAccess)
-        {
-            DispatcherQueue.TryEnqueue(QueueWindowActionsRefresh);
-            return;
-        }
-        if (_disposed || _refreshQueued) return;
-
-        // A menu command can publish several changes. Update the items after its
-        // activation has finished so the command doesn't remove its own item.
-        _refreshQueued = DispatcherQueue.TryEnqueue(() =>
-        {
-            _refreshQueued = false;
-            RefreshWindowActions();
-        });
-    }
-
-    private void RefreshWindowActions()
-    {
-        if (_disposed) return;
-        var viewModel = _menuWindow?.ViewModel;
-        WindowActions.IsEnabled = viewModel is not null;
-        WindowActions.Text = _menuWindow is { } target
-            ? SettingViewModel.GetWindowLabel(target.Settings, _windows)
-            : new ResourceLoader().GetString("TrayWindowActions");
-        Aurora.Text = viewModel?.AuroraEffectName ?? "";
-        Aurora.Command = viewModel?.SelectEffectCommand;
-        Aurora.IsChecked = viewModel?.IsAuroraSelected == true;
-        Sonic.Text = viewModel?.SonicEffectName ?? "";
-        Sonic.Command = viewModel?.SelectEffectCommand;
-        Sonic.IsChecked = viewModel?.IsSonicSelected == true;
-        SwitchEffect.Text = viewModel?.FoliaSceneMenuTitle ?? "";
-        if (viewModel is not null) MenuFlyoutExtensions.Refresh(SwitchEffect);
-
-        WallpaperMode.IsChecked = viewModel?.WallpaperEnabled == true;
-        Unlock.IsEnabled = _menuWindow is { } selectedWindow && selectedWindow.Settings.IsLocked && selectedWindow.WallpaperDisplay is null;
-    }
+    private void OnWindowsChanged(object? sender, EventArgs args) => UpdateWindowList();
 
     private void UpdateWindowList()
     {
-        var resources = new ResourceLoader();
-        string showText = resources.GetString("TrayShowWindow");
-        string settingsText = resources.GetString("TrayOpenWindowSettings");
-        WindowsMenu.Items.Clear();
-        foreach (MainWindow listed in _windows.OpenWindows)
-        {
-            var submenu = new MenuFlyoutSubItem { Text = SettingViewModel.GetWindowLabel(listed.Settings, _windows) };
-            Guid windowId = listed.Settings.WindowId;
-            var show = new MenuFlyoutItem { Text = showText };
-            show.Click += (_, _) =>
-            {
-                if (FindWindow(windowId) is { } window) _windows.ShowWindow(window);
-            };
-            var settings = new MenuFlyoutItem { Text = settingsText };
-            settings.Click += (_, _) =>
-            {
-                if (FindWindow(windowId) is { } window) _windows.ShowSettings(window);
-            };
-            submenu.Items.Add(show);
-            submenu.Items.Add(settings);
-            WindowsMenu.Items.Add(submenu);
-        }
-        WindowsMenu.IsEnabled = WindowsMenu.Items.Count > 0;
-    }
+        if (_disposed || App.IsExiting) return;
 
-    private MainWindow? FindWindow(Guid id) => _windows.OpenWindows.FirstOrDefault(window => window.Settings.WindowId == id);
-
-    private void ClearWindowActions()
-    {
-        if (_menuWindow is { } current)
+        // SecondWindow copies the root collection once, retaining the original items.
+        // Keep the root and update its children as the session changes.
+        for (int i = _windowMenus.Count - 1; i >= 0; i--)
         {
-            current.Settings.Changed -= OnWindowSettingsChanged;
-            current.ViewModel.PropertyChanged -= OnWindowViewModelChanged;
+            WindowMenu menu = _windowMenus[i];
+            if (menu.Window is { } window && _windows.IsOpen(window)) continue;
+            menu.Dispose();
+            _windowMenus.RemoveAt(i);
+            WindowsMenu.Items.RemoveAt(i);
         }
-        _menuWindow = null;
-        WindowActions.IsEnabled = false;
-        Aurora.Command = null;
-        Sonic.Command = null;
-        SwitchEffect.ClearValue(MenuFlyoutExtensions.PrepareCommandProperty);
-        SwitchEffect.ClearValue(MenuFlyoutExtensions.ItemsSourceProperty);
-        SwitchEffect.Items.Clear();
+
+        for (int i = 0; i < _windows.OpenWindows.Count; i++)
+        {
+            MainWindow window = _windows.OpenWindows[i];
+            int previous = _windowMenus.FindIndex(menu => menu.Window == window);
+            WindowMenu menu;
+            if (previous < 0)
+            {
+                menu = new WindowMenu(_windows, window, DispatcherQueue, _resources);
+            }
+            else
+            {
+                menu = _windowMenus[previous];
+                if (previous != i)
+                {
+                    _windowMenus.RemoveAt(previous);
+                    WindowsMenu.Items.RemoveAt(previous);
+                }
+            }
+
+            if (previous != i)
+            {
+                _windowMenus.Insert(i, menu);
+                WindowsMenu.Items.Insert(i, menu.Item);
+            }
+            menu.Item.Text = SettingViewModel.GetWindowLabel(window.Settings, _windows);
+        }
+        WindowsMenu.IsEnabled = _windowMenus.Count > 0;
     }
 
     [RelayCommand]
-    private void ShowMainWindow() => _windows.ShowFromActivation();
+    private void ShowMainWindow()
+    {
+        if (!_disposed) _windows.ShowFromActivation();
+    }
 
     [RelayCommand]
     private async Task CreateWindowAsync()
     {
+        if (_disposed || App.IsExiting) return;
         try
         {
-            if (await _windows.CreateWindowAsync() is null && !App.IsExiting)
+            if (await _windows.CreateWindowAsync() is null)
                 ShowCreateError();
         }
         catch (Exception error)
         {
             AppLog.Caught(error, "Creating visualizer from the tray");
-            if (!App.IsExiting) ShowCreateError();
+            ShowCreateError();
         }
     }
 
     private void ShowCreateError()
     {
-        if (_disposed) return;
-        var resources = new ResourceLoader();
-        _windows.ShowTrayWarning(resources.GetString("TrayCreateWindow"), resources.GetString("WindowCreateError"));
+        if (_disposed || App.IsExiting) return;
+        _windows.ShowTrayWarning(_resources.GetString("TrayCreateWindow"), _resources.GetString("WindowCreateError"));
     }
 
     [RelayCommand]
-    private void ToggleWallpaperMode()
+    private void ExitApplication()
     {
-        var viewModel = _menuWindow?.ViewModel;
-        viewModel?.ToggleWallpaperModeCommand.Execute(null);
-        WallpaperMode.IsChecked = viewModel?.WallpaperEnabled == true;
+        if (!_disposed) App.Current_Exit();
     }
-
-    [RelayCommand]
-    private void Setting()
-    {
-        if (_menuWindow is { } target) _windows.ShowSettings(target);
-    }
-
-    [RelayCommand]
-    private void UnlockWindow()
-    {
-        if (_menuWindow is { } target && target.Settings.IsLocked && target.WallpaperDisplay is null)
-            target.ExitLock();
-    }
-
-    [RelayCommand]
-    private void ExitApplication() => App.Current_Exit();
 
     internal void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
         _windows.WindowsChanged -= OnWindowsChanged;
-        _windows.ActiveWindowChanged -= OnActiveWindowChanged;
-        ClearWindowActions();
+        foreach (WindowMenu menu in _windowMenus) menu.Dispose();
+        _windowMenus.Clear();
         WindowsMenu.Items.Clear();
         NotifyIcon.Dispose();
+    }
+
+    private sealed class WindowMenu
+    {
+        private readonly VisualizerWindowManager _windows;
+        private readonly DispatcherQueue _dispatcher;
+        private readonly ToggleMenuFlyoutItem _wallpaper;
+        private readonly MenuFlyoutItem _unlock;
+        private readonly List<(MenuModel Model, MenuFlyoutItemBase Item)> _scenes = [];
+        private bool _refreshQueued;
+
+        internal WindowMenu(VisualizerWindowManager windows, MainWindow window, DispatcherQueue dispatcher, ResourceLoader resources)
+        {
+            _windows = windows;
+            _dispatcher = dispatcher;
+            Window = window;
+            Item = new MenuFlyoutSubItem();
+            Item.Items.Add(new MenuFlyoutItem
+            {
+                Text = resources.GetString("TrayShowWindow"),
+                Command = new RelayCommand(ShowWindow)
+            });
+            Item.Items.Add(new MenuFlyoutItem
+            {
+                Text = resources.GetString("TrayOpenWindowSettings"),
+                Command = new RelayCommand(OpenSettings),
+                Icon = new FontIcon { Glyph = "\uE713" }
+            });
+            Item.Items.Add(new MenuFlyoutSeparator());
+
+            string groupPrefix = "Tray" + window.Settings.WindowId.ToString("N");
+            foreach (MenuModel model in window.ViewModel.SceneMenu)
+            {
+                if (MenuFlyoutExtensions.CreateItem(model, groupPrefix, ExecuteSceneCommand) is not { } scene) continue;
+                if (model.Tag is FoliaGpuEffect.EffectId && scene is MenuFlyoutSubItem folia)
+                    folia.Icon = new FontIcon { Glyph = "\uE71D" };
+                _scenes.Add((model, scene));
+                Item.Items.Add(scene);
+            }
+
+            Item.Items.Add(new MenuFlyoutSeparator());
+            _wallpaper = new ToggleMenuFlyoutItem
+            {
+                Text = resources.GetString("TrayWallpaperMode"),
+                Command = new RelayCommand(ToggleWallpaper),
+                Icon = new SymbolIcon(Symbol.Pictures)
+            };
+            AutomationProperties.SetAutomationId(_wallpaper, "WallpaperMode");
+            Item.Items.Add(_wallpaper);
+            _unlock = new MenuFlyoutItem
+            {
+                Text = resources.GetString("TrayUnlockWindow"),
+                Command = new RelayCommand(UnlockWindow),
+                Icon = new FontIcon { Glyph = "\uE785" }
+            };
+            Item.Items.Add(_unlock);
+
+            Refresh();
+            Item.Loaded += OnLoaded;
+            window.Settings.Changed += OnSettingsChanged;
+            window.ViewModel.PropertyChanged += OnViewModelChanged;
+        }
+
+        internal MainWindow? Window { get; private set; }
+        internal MenuFlyoutSubItem Item { get; }
+        private MainWindow? Target => Window is { } window && _windows.IsOpen(window) ? window : null;
+
+        private void ShowWindow()
+        {
+            if (Target is { } window) _windows.ShowWindow(window);
+        }
+
+        private void OpenSettings()
+        {
+            if (Target is { } window) _windows.ShowSettings(window);
+        }
+
+        private void ExecuteSceneCommand(ICommand command, object? parameter)
+        {
+            if (Target is null) return;
+            try
+            {
+                if (command.CanExecute(parameter)) command.Execute(parameter);
+            }
+            finally
+            {
+                QueueRefresh();
+            }
+        }
+
+        private void ToggleWallpaper()
+        {
+            if (Target is not { } window) return;
+            ICommand command = window.ViewModel.ToggleWallpaperModeCommand;
+            try
+            {
+                if (command.CanExecute(null)) command.Execute(null);
+            }
+            finally
+            {
+                // Restore the check from AppSettings if wallpaper attachment is denied.
+                QueueRefresh();
+            }
+        }
+
+        private static bool CanUnlock(MainWindow window) => window.Settings.IsLocked && window.WallpaperDisplay is null;
+
+        private void UnlockWindow()
+        {
+            if (Target is { } window && CanUnlock(window)) window.ExitLock();
+        }
+
+        private void OnSettingsChanged(string name)
+        {
+            if (name is nameof(AppSettings.VisualEffect) or nameof(AppSettings.FoliaLyricMode) or
+                nameof(AppSettings.FoliaMachiScene) or nameof(AppSettings.IsLocked) or nameof(AppSettings.WallpaperEnabled))
+                QueueRefresh();
+        }
+
+        private void OnViewModelChanged(object? sender, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == nameof(SettingViewModel.MachiAvailable)) QueueRefresh();
+        }
+
+        private void OnLoaded(object sender, RoutedEventArgs args) => Refresh();
+
+        private void QueueRefresh()
+        {
+            if (!_dispatcher.HasThreadAccess)
+            {
+                _dispatcher.TryEnqueue(QueueRefresh);
+                return;
+            }
+            if (_refreshQueued || Target is null) return;
+
+            // Refresh after the command and synchronous settings changes have completed.
+            _refreshQueued = _dispatcher.TryEnqueue(() =>
+            {
+                _refreshQueued = false;
+                Refresh();
+            });
+        }
+
+        private void Refresh()
+        {
+            if (Target is not { } window) return;
+            SettingViewModel viewModel = window.ViewModel;
+            viewModel.PrepareSceneMenuCommand.Execute(null);
+            foreach (var (model, item) in _scenes)
+                RefreshSceneItem(item, model, model.Tag is FoliaGpuEffect.EffectId ? viewModel.FoliaSceneMenuTitle : null);
+            _wallpaper.IsChecked = viewModel.WallpaperEnabled;
+            _unlock.IsEnabled = CanUnlock(window);
+        }
+
+        private static void RefreshSceneItem(MenuFlyoutItemBase item, MenuModel model, string? title = null)
+        {
+            item.IsEnabled = model.IsEnabled;
+            if (item is RadioMenuFlyoutItem radio)
+                radio.IsChecked = model.IsChecked;
+            else if (item is MenuFlyoutSubItem submenu && model.Children is { } children)
+            {
+                submenu.Text = title ?? model.Title ?? "";
+                for (int i = 0; i < children.Count; i++) RefreshSceneItem(submenu.Items[i], children[i]);
+            }
+        }
+
+        internal void Dispose()
+        {
+            if (Window is not { } window) return;
+            Window = null;
+            window.Settings.Changed -= OnSettingsChanged;
+            window.ViewModel.PropertyChanged -= OnViewModelChanged;
+            Item.Loaded -= OnLoaded;
+            Item.IsEnabled = false;
+            Item.Items.Clear();
+            _scenes.Clear();
+        }
     }
 }

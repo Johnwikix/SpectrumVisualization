@@ -45,7 +45,7 @@ internal sealed class VisualizerWindowManager
     internal MainWindow? ActiveWindow => _activeWindow ?? _windows.FirstOrDefault();
     internal event EventHandler? WindowsChanged;
     internal event EventHandler? DisplaysChanged;
-    internal event EventHandler? ActiveWindowChanged;
+    internal bool IsOpen(MainWindow window) => !App.IsExiting && _windows.Contains(window);
 
     internal async Task RestoreAsync(IReadOnlyList<AppSettings> settings)
     {
@@ -177,10 +177,7 @@ internal sealed class VisualizerWindowManager
 
     internal void MarkActive(MainWindow window)
     {
-        if (!_windows.Contains(window)) return;
-        bool changed = ActiveWindow != window;
-        _activeWindow = window;
-        if (changed) ActiveWindowChanged?.Invoke(this, EventArgs.Empty);
+        if (IsOpen(window)) _activeWindow = window;
     }
 
     internal void ShowFromActivation()
@@ -190,14 +187,14 @@ internal sealed class VisualizerWindowManager
 
     internal void ShowWindow(MainWindow window)
     {
-        if (App.IsExiting || !_windows.Contains(window)) return;
+        if (!IsOpen(window)) return;
         MarkActive(window);
         window.ShowFromActivation();
     }
 
     internal void ShowSettings(MainWindow window)
     {
-        if (App.IsExiting || !_windows.Contains(window)) return;
+        if (!IsOpen(window)) return;
         MarkActive(window);
         if (!_settingsWindows.TryGetValue(window, out var editor))
         {

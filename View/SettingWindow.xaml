@@ -13,18 +13,13 @@
     xmlns:vm="using:WinExSpectrumTest.ViewModel"
     xmlns:winex="using:WinUIEx"
     x:Name="SettingWindowRoot"
-    Title="{x:Bind ViewModel.SettingsWindowTitle, Mode=OneWay}"
     Width="1280"
     Height="900"
-    MinWidth="420"
     mc:Ignorable="d">
     <winex:WindowEx.SystemBackdrop>
         <MicaBackdrop />
     </winex:WindowEx.SystemBackdrop>
-    <Grid
-        MaxWidth="1044"
-        Margin="16,0"
-        RowDefinitions="Auto,*">
+    <Grid RowDefinitions="Auto,*">
         <Grid.Resources>
             <converters:SliderValueTextConverter x:Key="FoliaSliderValueTextConverter" />
             <Style x:Key="FoliaSliderStyle" TargetType="Slider">
@@ -34,33 +29,42 @@
                 <Setter Property="ThumbToolTipValueConverter" Value="{StaticResource FoliaSliderValueTextConverter}" />
             </Style>
         </Grid.Resources>
-        <SelectorBar
-            x:Name="SectionSelector"
-            Grid.Row="0"
-            Margin="10,8"
-            HorizontalAlignment="Stretch">
-            <SelectorBarItem
-                x:Uid="SettingsSectionGeneral"
-                FontSize="16"
-                IsSelected="True"
-                Tag="General" />
-            <SelectorBarItem
-                x:Uid="SettingsSectionAurora"
-                FontSize="16"
-                Tag="Aurora" />
-            <SelectorBarItem
-                x:Uid="SettingsSectionSonic"
-                FontSize="16"
-                Tag="Sonic" />
-            <SelectorBarItem
-                x:Uid="SettingsSectionFolia"
-                FontSize="16"
-                Tag="Folia" />
-            <SelectorBarItem
-                x:Uid="SettingsSectionAbout"
-                FontSize="16"
-                Tag="About" />
-        </SelectorBar>
+        <Grid Grid.Row="0">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock
+                    x:Uid="Settings"
+                    Margin="42,28,16,8"
+                    VerticalAlignment="Center"
+                    FontSize="28" />
+                <!--  music_player 同款分类选择：SelectorBar + SwitchPresenter  -->
+                <SelectorBar
+                    x:Name="SectionSelector"
+                    Margin="8,20,0,0"
+                    VerticalAlignment="Center">
+                    <SelectorBarItem
+                        x:Uid="SettingsSectionGeneral"
+                        FontSize="16"
+                        IsSelected="True"
+                        Tag="General" />
+                    <SelectorBarItem
+                        x:Uid="SettingsSectionAurora"
+                        FontSize="16"
+                        Tag="Aurora" />
+                    <SelectorBarItem
+                        x:Uid="SettingsSectionSonic"
+                        FontSize="16"
+                        Tag="Sonic" />
+                    <SelectorBarItem
+                        x:Uid="SettingsSectionFolia"
+                        FontSize="16"
+                        Tag="Folia" />
+                    <SelectorBarItem
+                        x:Uid="SettingsSectionAbout"
+                        FontSize="16"
+                        Tag="About" />
+                </SelectorBar>
+            </StackPanel>
+        </Grid>
         <controls:SwitchPresenter Grid.Row="1" Value="{x:Bind SectionSelector.SelectedItem.Tag, Mode=OneWay}">
             <controls:SwitchPresenter.ContentTransitions>
                 <TransitionCollection>
@@ -70,7 +74,7 @@
             <!--  通用：效果页 / 刷新率 / 音频采样 / 频谱条数 / 外观材质  -->
             <controls:Case Value="General">
                 <ScrollView>
-                    <StackPanel Margin="0,0,0,24">
+                    <StackPanel Margin="32,0,32,24">
                         <StackPanel.ChildrenTransitions>
                             <EntranceThemeTransition FromVerticalOffset="100" IsStaggeringEnabled="True" />
                             <RepositionThemeTransition IsStaggeringEnabled="False" />
@@ -92,36 +96,26 @@
                                         SelectedItem="{x:Bind ViewModel.SelectedDisplay, Mode=TwoWay}">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate x:DataType="vm:WindowDisplayOption">
-                                                <TextBlock
-                                                    Text="{x:Bind Name}"
-                                                    TextTrimming="CharacterEllipsis"
-                                                    ToolTipService.ToolTip="{x:Bind Name}" />
+                                                <TextBlock Text="{x:Bind Name}" />
                                             </DataTemplate>
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
                                 </controls:SettingsCard>
                                 <controls:SettingsCard x:Uid="VisualizerOtherSettings">
-                                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
                                         <ComboBox
                                             x:Uid="VisualizerOtherWindowInput"
                                             Width="180"
-                                            VerticalAlignment="Center"
                                             ItemsSource="{x:Bind ViewModel.WindowOptions, Mode=OneWay}"
                                             SelectedItem="{x:Bind ViewModel.SelectedWindow, Mode=TwoWay}">
                                             <ComboBox.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:WindowSettingsOption">
-                                                    <TextBlock
-                                                        Text="{x:Bind Name}"
-                                                        TextTrimming="CharacterEllipsis"
-                                                        ToolTipService.ToolTip="{x:Bind Name}" />
+                                                    <TextBlock Text="{x:Bind Name}" />
                                                 </DataTemplate>
                                             </ComboBox.ItemTemplate>
                                         </ComboBox>
-                                        <Button
-                                            x:Uid="VisualizerOtherSettingsOpen"
-                                            VerticalAlignment="Center"
-                                            Command="{x:Bind ViewModel.OpenSelectedSettingsCommand}" />
-                                    </controls:WrapPanel>
+                                        <Button x:Uid="VisualizerOtherSettingsOpen" Command="{x:Bind ViewModel.OpenSelectedSettingsCommand}" />
+                                    </StackPanel>
                                 </controls:SettingsCard>
                                 <controls:SettingsCard x:Uid="VisualizerCreateWindow">
                                     <Button x:Uid="VisualizerCreateWindowButton" Command="{x:Bind ViewModel.CreateWindowCommand}" />
@@ -179,44 +173,42 @@
                                         TextWrapping="Wrap" />
                                 </controls:SettingsCard>
                                 <controls:SettingsCard x:Uid="HdrWhite" IsEnabled="{x:Bind ViewModel.HdrEnabled, Mode=OneWay}">
-                                    <controls:WrapPanel
+                                    <StackPanel
                                         VerticalAlignment="Center"
-                                        HorizontalSpacing="12"
-                                        VerticalSpacing="4">
+                                        Orientation="Horizontal"
+                                        Spacing="12">
                                         <Slider
                                             x:Uid="HdrWhiteSlider"
                                             Width="220"
-                                            VerticalAlignment="Center"
                                             AutomationProperties.AutomationId="HdrWhiteNits"
                                             Maximum="1000"
                                             Minimum="80"
                                             StepFrequency="10"
                                             Value="{x:Bind ViewModel.HdrWhiteNits, Mode=TwoWay}" />
                                         <TextBlock
-                                            MinWidth="72"
+                                            Width="72"
                                             VerticalAlignment="Center"
                                             Text="{x:Bind ViewModel.HdrWhiteLabel, Mode=OneWay}" />
-                                    </controls:WrapPanel>
+                                    </StackPanel>
                                 </controls:SettingsCard>
                                 <controls:SettingsCard x:Uid="HdrPeak" IsEnabled="{x:Bind ViewModel.HdrEnabled, Mode=OneWay}">
-                                    <controls:WrapPanel
+                                    <StackPanel
                                         VerticalAlignment="Center"
-                                        HorizontalSpacing="12"
-                                        VerticalSpacing="4">
+                                        Orientation="Horizontal"
+                                        Spacing="12">
                                         <Slider
                                             x:Uid="HdrPeakSlider"
                                             Width="220"
-                                            VerticalAlignment="Center"
                                             AutomationProperties.AutomationId="HdrPeakNits"
                                             Maximum="4000"
                                             Minimum="80"
                                             StepFrequency="10"
                                             Value="{x:Bind ViewModel.HdrPeakNits, Mode=TwoWay}" />
                                         <TextBlock
-                                            MinWidth="72"
+                                            Width="72"
                                             VerticalAlignment="Center"
                                             Text="{x:Bind ViewModel.HdrPeakLabel, Mode=OneWay}" />
-                                    </controls:WrapPanel>
+                                    </StackPanel>
                                 </controls:SettingsCard>
                             </controls:SettingsExpander.Items>
                         </controls:SettingsExpander>
@@ -264,14 +256,13 @@
                             </ComboBox>
                         </controls:SettingsCard>
                         <controls:SettingsCard x:Uid="GpuRenderScale" Margin="10,0,10,0">
-                            <controls:WrapPanel
+                            <StackPanel
                                 VerticalAlignment="Center"
-                                HorizontalSpacing="12"
-                                VerticalSpacing="4">
+                                Orientation="Horizontal"
+                                Spacing="12">
                                 <Slider
                                     x:Uid="GpuRenderScaleSlider"
                                     Width="220"
-                                    VerticalAlignment="Center"
                                     AutomationProperties.AutomationId="GpuRenderScale"
                                     LargeChange="10"
                                     Maximum="100"
@@ -280,10 +271,10 @@
                                     StepFrequency="1"
                                     Value="{x:Bind ViewModel.GpuRenderScale, Mode=TwoWay}" />
                                 <TextBlock
-                                    MinWidth="48"
+                                    Width="48"
                                     VerticalAlignment="Center"
                                     Text="{x:Bind ViewModel.GpuRenderScaleLabel, Mode=OneWay}" />
-                            </controls:WrapPanel>
+                            </StackPanel>
                         </controls:SettingsCard>
                         <controls:SettingsCard x:Uid="GpuReconstructionStatus" Margin="10,0,10,0">
                             <TextBlock
@@ -458,7 +449,7 @@
             <!--  Aurora Ring：旋转 / 透明度 / 平滑 / 幅度 / 样式 / 文字  -->
             <controls:Case Value="Aurora">
                 <ScrollView>
-                    <StackPanel Margin="0,0,0,24">
+                    <StackPanel Margin="32,0,32,24">
                         <StackPanel.ChildrenTransitions>
                             <EntranceThemeTransition FromVerticalOffset="100" IsStaggeringEnabled="True" />
                             <RepositionThemeTransition IsStaggeringEnabled="False" />
@@ -562,7 +553,7 @@
             <!--  Sonic Topography（仅当前效果为 Sonic 时可见）  -->
             <controls:Case Value="Sonic">
                 <ScrollView>
-                    <StackPanel Margin="0,0,0,24">
+                    <StackPanel Margin="32,0,32,24">
                         <StackPanel.ChildrenTransitions>
                             <EntranceThemeTransition FromVerticalOffset="100" IsStaggeringEnabled="True" />
                             <RepositionThemeTransition IsStaggeringEnabled="False" />
@@ -651,7 +642,7 @@
             </controls:Case>
             <controls:Case Value="Folia">
                 <ScrollView>
-                    <StackPanel Margin="0,0,0,24" Spacing="4">
+                    <StackPanel Margin="32,0,32,24" Spacing="4">
                         <TextBlock
                             x:Uid="FoliaIntroduction"
                             Margin="10,8,10,16"
@@ -2119,7 +2110,7 @@
             <!--  关于  -->
             <controls:Case Value="About">
                 <ScrollView>
-                    <StackPanel Margin="0,0,0,24">
+                    <StackPanel Margin="32,0,32,24">
                         <StackPanel.ChildrenTransitions>
                             <EntranceThemeTransition FromVerticalOffset="100" IsStaggeringEnabled="True" />
                             <RepositionThemeTransition IsStaggeringEnabled="False" />

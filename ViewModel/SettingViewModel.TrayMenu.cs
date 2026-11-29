@@ -4,7 +4,6 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Windows.ApplicationModel.Resources;
 using WinExSpectrumTest.Effects;
 using WinExSpectrumTest.Effects.Folia;
-using WinExSpectrumTest.Effects.Sonic;
 using WinExSpectrumTest.Model;
 
 namespace WinExSpectrumTest.ViewModel;
@@ -21,8 +20,6 @@ public partial class SettingViewModel
     private MenuModel[]? _foliaSceneMenu;
     private MenuModel[]? _machiSceneMenu;
 
-    public string AuroraEffectName => EffectRegistry.GetDisplayName(AuroraRingEffect.EffectId);
-    public string SonicEffectName => EffectRegistry.GetDisplayName(SonicTopographyEffect.EffectId);
     public string ActiveSceneName
     {
         get
@@ -34,9 +31,7 @@ public partial class SettingViewModel
             return _settings.FoliaLyricMode == "machi" ? name + " · " + CurrentMachiSceneName : name;
         }
     }
-    public string FoliaSceneMenuTitle => EffectRegistry.GetDisplayName(FoliaGpuEffect.EffectId) + " · " + CurrentFoliaModeName;
-    public bool IsAuroraSelected => EffectRegistry.Resolve(_settings.VisualEffect).Id == AuroraRingEffect.EffectId;
-    public bool IsSonicSelected => EffectRegistry.Resolve(_settings.VisualEffect).Id == SonicTopographyEffect.EffectId;
+    internal string FoliaSceneMenuTitle => EffectRegistry.GetDisplayName(FoliaGpuEffect.EffectId) + " · " + CurrentFoliaModeName;
     private string CurrentFoliaModeName =>
         new ResourceLoader().GetString("FoliaModeName_" + FoliaSettings.NormalizeLyricMode(_settings.FoliaLyricMode));
     private string CurrentMachiSceneName =>
@@ -45,7 +40,7 @@ public partial class SettingViewModel
         new ResourceLoader().GetString("FoliaModeName_machi") + " · " + CurrentMachiSceneName;
 
     public ObservableCollection<MenuModel> SceneMenu => _sceneMenu ??= CreateSceneMenu();
-    public IReadOnlyList<MenuModel> FoliaSceneMenu => _foliaSceneMenu ??= CreateFoliaSceneMenu();
+    private IReadOnlyList<MenuModel> FoliaSceneMenu => _foliaSceneMenu ??= CreateFoliaSceneMenu();
     private IReadOnlyList<MenuModel> MachiSceneMenu => _machiSceneMenu ??= CreateMachiSceneMenu();
 
     [RelayCommand]
@@ -80,9 +75,6 @@ public partial class SettingViewModel
     private void NotifySceneSelection()
     {
         OnPropertyChanged(nameof(ActiveSceneName));
-        OnPropertyChanged(nameof(FoliaSceneMenuTitle));
-        OnPropertyChanged(nameof(IsAuroraSelected));
-        OnPropertyChanged(nameof(IsSonicSelected));
     }
 
     [RelayCommand]
