@@ -100,8 +100,12 @@ internal sealed class VisualizerDisplays : IDisposable
     private static unsafe VisualizerDisplay[] Enumerate()
     {
         var displays = new List<VisualizerDisplay>();
-        foreach (DisplayArea area in DisplayArea.FindAll())
+        // Use IVectorView indexing because querying IIterable for foreach can fail.
+        var areas = DisplayArea.FindAll();
+        int areaCount = areas.Count;
+        for (int areaIndex = 0; areaIndex < areaCount; areaIndex++)
         {
+            DisplayArea area = areas[areaIndex];
             nint monitor = Win32Interop.GetMonitorFromDisplayId(area.DisplayId);
             MonitorInfo info = new() { Size = (uint)sizeof(MonitorInfo) };
             if (monitor == 0 || GetMonitorInfo(monitor, &info) == 0) continue;

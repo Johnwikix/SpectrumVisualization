@@ -2,6 +2,10 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-11-29 修复多显示器版本启动崩溃
+
+- `VisualizerDisplays` 按索引读取 WinRT 显示器列表，修复启动和拓扑刷新时获取集合迭代器触发的类型转换异常。
+
 ## 2026-11-29 支持多显示器与独立可视化窗口
 
 - `VisualizerWindowManager`、`SettingWindow` 和 `NotifyIconControl` 支持新建、切换及关闭窗口，每个窗口可以单独命名、选择显示器和修改效果。
