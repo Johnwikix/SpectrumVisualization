@@ -2,6 +2,7 @@ using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.Windows.ApplicationModel.Resources;
 using System;
 using WinExSpectrumTest.Audio;
+using WinExSpectrumTest.Effects.Folia;
 using WinExSpectrumTest.Effects.Sonic;
 using WinExSpectrumTest.Services;
 using WinExSpectrumTest.Model;
@@ -17,6 +18,8 @@ namespace WinExSpectrumTest.Effects
         public required CanvasAnimatedControl Control { get; init; }
         public required SpectrumAnalyzer Analyzer { get; init; }
         public required MediaInfoService Media { get; init; }
+        public required AppSettings Settings { get; init; }
+        public nint WindowHandle { get; init; }
     }
 
     /// <summary>
@@ -52,21 +55,34 @@ namespace WinExSpectrumTest.Effects
     {
         public const string DefaultEffectId = AuroraRingEffect.EffectId;
 
-        private static readonly EffectDescriptor[] Effects =
+        private sealed record RegisteredEffect(EffectDescriptor Descriptor,
+            Func<AppSettings, FoliaPlaybackState, IGpuVisualizerEffect>? Factory = null);
+
+        private static readonly RegisteredEffect[] Effects =
         [
-            new(AuroraRingEffect.EffectId, "AuroraEffectName", EffectHost.Win2D, false, null, null),
-            new(SonicTopographyEffect.EffectId, "SonicEffectName", EffectHost.Gpu, true,
-                static () => new SonicGpuEffect(), static () => AppSettings.SonicGridSize),
-            new(Folia.FoliaGpuEffect.EffectId, "FoliaEffectName", EffectHost.Gpu, false,
-                static () => new Folia.FoliaGpuEffect(App.FoliaPlayback.State),
-                GetMachiQuality: static () => AppSettings.EffectiveFoliaMachiGpuQuality)
+            new(new(AuroraRingEffect.EffectId, "AuroraEffectName", EffectHost.Win2D, false, null)),
+            new(new(SonicTopographyEffect.EffectId, "SonicEffectName", EffectHost.Gpu, true, null,
+                static settings => settings.SonicGridSize),
+                static (settings, _) => new SonicGpuEffect(settings)),
+            new(new(FoliaGpuEffect.EffectId, "FoliaEffectName", EffectHost.Gpu, false, null,
+                GetMachiQuality: static settings => settings.EffectiveFoliaMachiGpuQuality),
+                static (settings, playback) => new FoliaGpuEffect(playback, settings))
         ];
 
-        internal static EffectDescriptor Resolve(string? id)
+        private static RegisteredEffect Find(string? id)
         {
             foreach (var effect in Effects)
-                if (effect.Id == id) return effect;
+                if (effect.Descriptor.Id == id) return effect;
             return Effects[0];
+        }
+
+        internal static EffectDescriptor Resolve(string? id) => Find(id).Descriptor;
+
+        internal static EffectDescriptor BindGpu(string id, AppSettings settings, FoliaPlaybackState playback)
+        {
+            var effect = Find(id);
+            var factory = effect.Factory ?? throw new ArgumentException("The effect has no GPU factory.", nameof(id));
+            return effect.Descriptor with { CreateGpu = () => factory(settings, playback) };
         }
 
         /// <returns>(id, localized display name) of every registered effect, in display order.</returns>
@@ -76,7 +92,7 @@ namespace WinExSpectrumTest.Effects
             var result = new (string Id, string DisplayName)[Effects.Length];
             var resources = new ResourceLoader();
             for (int i = 0; i < result.Length; i++)
-                result[i] = (Effects[i].Id, resources.GetString(Effects[i].ResourceKey));
+                result[i] = (Effects[i].Descriptor.Id, resources.GetString(Effects[i].Descriptor.ResourceKey));
             return result;
         }
 

@@ -30,7 +30,7 @@ internal sealed unsafe partial class GpuGraphics
     {
         if ((_capabilities & (1u << (int)ReconstructionMode.XeSS)) == 0) return;
         Configure(new(100, ReconstructionMode.XeSS, 80, "native"));
-        AppSettings.SonicAutoRotate = false;
+        ProbeSignal.Settings.SonicAutoRotate = false;
         Render(1d / 120, 200, 1000);
         WaitForGpu();
         var effect = (ITemporalGpuEffect)_effect;
@@ -49,7 +49,7 @@ internal sealed unsafe partial class GpuGraphics
             float maximum = ReadMotionMaximum(effect.Motion);
             if (maximum > .002f) throw new InvalidOperationException($"Static motion contains camera jitter: {maximum}");
         }
-        AppSettings.SonicAutoRotate = true;
+        ProbeSignal.Settings.SonicAutoRotate = true;
         // Keep history; rotating the camera must now generate nonzero motion.
         Render(1d / 120, 200, 1000);
         float moving = ReadMotionMaximum(effect.Motion);

@@ -26,7 +26,7 @@ internal sealed unsafe partial class GpuGraphics
         Resize(321, 181);
         Render(1d / 120, 200, 1000);
         if (ReadLinearScene().Length != 240 * 135) throw new InvalidOperationException("Internal size not independent of output size");
-        ChangeEffect(static () => new SonicGpuEffect());
+        ChangeEffect(static () => new SonicGpuEffect(ProbeSignal.Settings));
         if (disposed != 2) throw new InvalidOperationException("Previous effect not disposed exactly once");
         Configure(new(100, true, 160));
         Render(1d / 120, 200, 1000);

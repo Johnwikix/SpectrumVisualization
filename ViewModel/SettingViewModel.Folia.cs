@@ -38,180 +38,180 @@ public partial class SettingViewModel
         get
         {
             foreach (var font in FoliaFonts)
-                if (string.Equals(font.Name, AppSettings.FoliaFontFamily, StringComparison.OrdinalIgnoreCase)) return font;
+                if (string.Equals(font.Name, _settings.FoliaFontFamily, StringComparison.OrdinalIgnoreCase)) return font;
             // Keep an unavailable saved face; opening settings must not silently replace it.
-            var saved = new FontChoice(AppSettings.FoliaFontFamily, AppSettings.FoliaFontFamily);
+            var saved = new FontChoice(_settings.FoliaFontFamily, _settings.FoliaFontFamily);
             FoliaFonts.Add(saved);
             return saved;
         }
-        set { if (value is not null) AppSettings.FoliaFontFamily = value.Name; }
+        set { if (value is not null) _settings.FoliaFontFamily = value.Name; }
     }
     public string FoliaLyricMode
     {
-        get => AppSettings.FoliaLyricMode;
-        set { if (value != null && (value != "machi" || MachiAvailable)) AppSettings.FoliaLyricMode = value; }
+        get => _settings.FoliaLyricMode;
+        set { if (value != null && (value != "machi" || MachiAvailable)) _settings.FoliaLyricMode = value; }
     }
     public bool FoliaCoverBackground
     {
-        get => AppSettings.FoliaCoverBackground;
-        set => AppSettings.FoliaCoverBackground = value;
+        get => _settings.FoliaCoverBackground;
+        set => _settings.FoliaCoverBackground = value;
     }
     public string FoliaBackground
     {
-        get => AppSettings.FoliaBackground;
-        set => AppSettings.FoliaBackground = value;
+        get => _settings.FoliaBackground;
+        set => _settings.FoliaBackground = value;
     }
     public string FoliaImageEffect
     {
-        get => AppSettings.FoliaImageEffect;
-        set => AppSettings.FoliaImageEffect = value;
+        get => _settings.FoliaImageEffect;
+        set => _settings.FoliaImageEffect = value;
     }
-    public bool IsFoliaImageBackground => AppSettings.FoliaBackground == "nomand";
+    public bool IsFoliaImageBackground => _settings.FoliaBackground == "nomand";
     public double FoliaFontScale
     {
-        get => AppSettings.FoliaFontScale * 100;
-        set { if (double.IsFinite(value)) AppSettings.FoliaFontScale = (float)value / 100; }
+        get => _settings.FoliaFontScale * 100;
+        set { if (double.IsFinite(value)) _settings.FoliaFontScale = (float)value / 100; }
     }
     public string FoliaFontFamily
     {
-        get => AppSettings.FoliaFontFamily;
-        set => AppSettings.FoliaFontFamily = value;
+        get => _settings.FoliaFontFamily;
+        set => _settings.FoliaFontFamily = value;
     }
     public double FoliaFontWeight
     {
-        get => AppSettings.FoliaFontWeight;
-        set { if (double.IsFinite(value)) AppSettings.FoliaFontWeight = (int)Math.Clamp(value, 100, 900); }
+        get => _settings.FoliaFontWeight;
+        set { if (double.IsFinite(value)) _settings.FoliaFontWeight = (int)Math.Clamp(value, 100, 900); }
     }
     /// <summary>Gets or sets the corresponding native renderer switch.</summary>
     public bool FoliaSonnetBackgroundMg
     {
-        get => AppSettings.FoliaSonnetBackgroundMg;
-        set => AppSettings.FoliaSonnetBackgroundMg = value;
+        get => _settings.FoliaSonnetBackgroundMg;
+        set => _settings.FoliaSonnetBackgroundMg = value;
     }
     /// <summary>Gets or sets the corresponding native renderer switch.</summary>
     public bool FoliaSonnetFixedGeometry
     {
-        get => AppSettings.FoliaSonnetFixedGeometry;
-        set => AppSettings.FoliaSonnetFixedGeometry = value;
+        get => _settings.FoliaSonnetFixedGeometry;
+        set => _settings.FoliaSonnetFixedGeometry = value;
     }
     /// <summary>Gets or sets the corresponding native renderer switch.</summary>
     public bool FoliaSonnetDecorations
     {
-        get => AppSettings.FoliaSonnetDecorations;
-        set => AppSettings.FoliaSonnetDecorations = value;
+        get => _settings.FoliaSonnetDecorations;
+        set => _settings.FoliaSonnetDecorations = value;
     }
     /// <summary>Gets or sets the corresponding native renderer switch.</summary>
     public bool FoliaSonnetGuides
     {
-        get => AppSettings.FoliaSonnetGuides;
-        set => AppSettings.FoliaSonnetGuides = value;
+        get => _settings.FoliaSonnetGuides;
+        set => _settings.FoliaSonnetGuides = value;
     }
     /// <summary>Gets or sets the corresponding native renderer switch.</summary>
     public bool FoliaSonnetFrame
     {
-        get => AppSettings.FoliaSonnetFrame;
-        set => AppSettings.FoliaSonnetFrame = value;
+        get => _settings.FoliaSonnetFrame;
+        set => _settings.FoliaSonnetFrame = value;
     }
     /// <summary>Gets or sets the corresponding native renderer switch.</summary>
     public bool FoliaSonnetTransitions
     {
-        get => AppSettings.FoliaSonnetTransitions;
-        set => AppSettings.FoliaSonnetTransitions = value;
+        get => _settings.FoliaSonnetTransitions;
+        set => _settings.FoliaSonnetTransitions = value;
     }
     /// <summary>Gets or sets the corresponding native renderer switch.</summary>
     public bool FoliaSonnetPostProcess
     {
-        get => AppSettings.FoliaSonnetPostProcess;
-        set => AppSettings.FoliaSonnetPostProcess = value;
+        get => _settings.FoliaSonnetPostProcess;
+        set => _settings.FoliaSonnetPostProcess = value;
     }
     /// <summary>Gets or sets the corresponding native renderer switch.</summary>
     public string FoliaMachiScene
     {
-        get => AppSettings.FoliaMachiScene;
-        set { if (value != null) AppSettings.FoliaMachiScene = value; }
+        get => _settings.FoliaMachiScene;
+        set { if (value != null) _settings.FoliaMachiScene = value; }
     }
 
     public string FoliaMachiTimeOfDay
     {
-        get => AppSettings.FoliaMachiTimeOfDay;
-        set { if (value != null) AppSettings.FoliaMachiTimeOfDay = value; }
+        get => _settings.FoliaMachiTimeOfDay;
+        set { if (value != null) _settings.FoliaMachiTimeOfDay = value; }
     }
 
     public string FoliaMachiWeather
     {
-        get => AppSettings.FoliaMachiWeather;
-        set { if (value != null) AppSettings.FoliaMachiWeather = value; }
+        get => _settings.FoliaMachiWeather;
+        set { if (value != null) _settings.FoliaMachiWeather = value; }
     }
 
     public int FoliaMachiDenoiserIndex
     {
-        get => AppSettings.FoliaMachiDenoiser switch { "dlss-rr" => 1, "none" => 2, _ => 0 };
+        get => _settings.FoliaMachiDenoiser switch { "dlss-rr" => 1, "none" => 2, _ => 0 };
         set
         {
             if (_isInitialized && value is >= 0 and <= 2)
-                AppSettings.FoliaMachiDenoiser = value switch { 1 => "dlss-rr", 2 => "none", _ => "nrd" };
+                _settings.FoliaMachiDenoiser = value switch { 1 => "dlss-rr", 2 => "none", _ => "nrd" };
         }
     }
 
     public bool FoliaMachiChromaticAberration
     {
-        get => AppSettings.FoliaMachiChromaticAberration;
-        set => AppSettings.FoliaMachiChromaticAberration = value;
+        get => _settings.FoliaMachiChromaticAberration;
+        set => _settings.FoliaMachiChromaticAberration = value;
     }
 
     public double FoliaMachiSamplesPerPixel
     {
-        get => AppSettings.FoliaMachiSamplesPerPixel;
-        set { if (_isInitialized && double.IsFinite(value)) AppSettings.FoliaMachiSamplesPerPixel = (int)Math.Round(value); }
+        get => _settings.FoliaMachiSamplesPerPixel;
+        set { if (_isInitialized && double.IsFinite(value)) _settings.FoliaMachiSamplesPerPixel = (int)Math.Round(value); }
     }
 
     public double FoliaMachiMaxBounces
     {
-        get => AppSettings.FoliaMachiMaxBounces;
-        set { if (_isInitialized && double.IsFinite(value)) AppSettings.FoliaMachiMaxBounces = (int)Math.Round(value); }
+        get => _settings.FoliaMachiMaxBounces;
+        set { if (_isInitialized && double.IsFinite(value)) _settings.FoliaMachiMaxBounces = (int)Math.Round(value); }
     }
 
     public bool FoliaMachiDepthOfField
     {
-        get => AppSettings.FoliaMachiDepthOfField;
-        set => AppSettings.FoliaMachiDepthOfField = value;
+        get => _settings.FoliaMachiDepthOfField;
+        set => _settings.FoliaMachiDepthOfField = value;
     }
 
     public bool FoliaMachiBloom
     {
-        get => AppSettings.FoliaMachiBloom;
-        set => AppSettings.FoliaMachiBloom = value;
+        get => _settings.FoliaMachiBloom;
+        set => _settings.FoliaMachiBloom = value;
     }
 
     public double FoliaMachiNeonStrength
     {
-        get => AppSettings.FoliaMachiNeonStrength;
-        set => AppSettings.FoliaMachiNeonStrength = (float)value;
+        get => _settings.FoliaMachiNeonStrength;
+        set => _settings.FoliaMachiNeonStrength = (float)value;
     }
 
     public bool FoliaMachiGpuQualityOverride
     {
-        get => AppSettings.FoliaMachiGpuQualityOverride;
-        set { if (_isInitialized) AppSettings.FoliaMachiGpuQualityOverride = value; }
+        get => _settings.FoliaMachiGpuQualityOverride;
+        set { if (_isInitialized) _settings.FoliaMachiGpuQualityOverride = value; }
     }
 
     public int FoliaMachiAntiAliasingIndex
     {
-        get => GetGpuAntiAliasingIndex(AppSettings.EffectiveFoliaMachiGpuQuality.AntiAliasing);
+        get => GetGpuAntiAliasingIndex(_settings.EffectiveFoliaMachiGpuQuality.AntiAliasing);
         set
         {
             if (_isInitialized && FoliaMachiGpuQualityOverride && value is >= 0 and <= 5)
-                AppSettings.FoliaMachiGpuQuality = AppSettings.FoliaMachiGpuQuality with { AntiAliasing = GetGpuAntiAliasingMode(value) };
+                _settings.FoliaMachiGpuQuality = _settings.FoliaMachiGpuQuality with { AntiAliasing = GetGpuAntiAliasingMode(value) };
         }
     }
 
     public double FoliaMachiRenderScale
     {
-        get => AppSettings.EffectiveFoliaMachiGpuQuality.RenderScalePercent;
+        get => _settings.EffectiveFoliaMachiGpuQuality.RenderScalePercent;
         set
         {
             if (_isInitialized && FoliaMachiGpuQualityOverride && double.IsFinite(value))
-                AppSettings.FoliaMachiGpuQuality = AppSettings.FoliaMachiGpuQuality with { RenderScalePercent = (int)Math.Clamp(Math.Round(value), 1, 100) };
+                _settings.FoliaMachiGpuQuality = _settings.FoliaMachiGpuQuality with { RenderScalePercent = (int)Math.Clamp(Math.Round(value), 1, 100) };
         }
     }
 
@@ -231,23 +231,23 @@ public partial class SettingViewModel
 
     public bool FoliaMachiMotion
     {
-        get => AppSettings.FoliaMachiMotion;
-        set => AppSettings.FoliaMachiMotion = value;
+        get => _settings.FoliaMachiMotion;
+        set => _settings.FoliaMachiMotion = value;
     }
 
     public double FoliaMachiFocalLengthMm
     {
-        get => AppSettings.FoliaMachiFocalLengthMm;
-        set { if (_isInitialized && double.IsFinite(value)) AppSettings.FoliaMachiFocalLengthMm = (int)Math.Round(value); }
+        get => _settings.FoliaMachiFocalLengthMm;
+        set { if (_isInitialized && double.IsFinite(value)) _settings.FoliaMachiFocalLengthMm = (int)Math.Round(value); }
     }
 
-    public bool MachiAvailable => !Rendering.ReconstructionAvailability.Known || Rendering.ReconstructionAvailability.Status.HardwareRaytracing;
+    public bool MachiAvailable => !_owner.Reconstruction.Known || _owner.Reconstruction.Status.HardwareRaytracing;
 
     public string MachiRendererStatus
     {
         get
         {
-            var status = Rendering.ReconstructionAvailability.Status;
+            var status = _owner.Reconstruction.Status;
             string? upscaler = status.Active switch
             {
                 Rendering.ReconstructionMode.Dlss => "DLSS Super Resolution",
@@ -255,7 +255,7 @@ public partial class SettingViewModel
                 Rendering.ReconstructionMode.XeSS => "XeSS",
                 _ => null
             };
-            string key = !Rendering.ReconstructionAvailability.Known ? "MachiCapabilityPending" :
+            string key = !_owner.Reconstruction.Known ? "MachiCapabilityPending" :
                 !status.HardwareRaytracing ? "MachiRequiresDxr" : status.Machi switch
                 {
                     Rendering.MachiRenderStatus.Nrd when status.UnsupportedScale => "GpuReconstructionScaleUnsupported",
@@ -279,43 +279,44 @@ public partial class SettingViewModel
 
     public bool FoliaMetaphorNegative
     {
-        get => AppSettings.FoliaMetaphorNegative;
-        set => AppSettings.FoliaMetaphorNegative = value;
+        get => _settings.FoliaMetaphorNegative;
+        set => _settings.FoliaMetaphorNegative = value;
     }
 
     public bool FoliaRealtimeMotion
     {
-        get => AppSettings.FoliaRealtimeMotion;
-        set => AppSettings.FoliaRealtimeMotion = value;
+        get => _settings.FoliaRealtimeMotion;
+        set => _settings.FoliaRealtimeMotion = value;
     }
     /// <summary>Gets or sets the response strength shown by the settings control.</summary>
     public double FoliaSonnetMotionStrength
     {
-        get => AppSettings.FoliaSonnetMotionStrength;
-        set => AppSettings.FoliaSonnetMotionStrength = (float)value;
+        get => _settings.FoliaSonnetMotionStrength;
+        set => _settings.FoliaSonnetMotionStrength = (float)value;
     }
     /// <summary>Gets or sets the response strength shown by the settings control.</summary>
     public double FoliaDioramaMotionStrength
     {
-        get => AppSettings.FoliaDioramaMotionStrength;
-        set => AppSettings.FoliaDioramaMotionStrength = (float)value;
+        get => _settings.FoliaDioramaMotionStrength;
+        set => _settings.FoliaDioramaMotionStrength = (float)value;
     }
     /// <summary>Gets or sets the response strength shown by the settings control.</summary>
     public double FoliaPendoloMotionStrength
     {
-        get => AppSettings.FoliaPendoloMotionStrength;
-        set => AppSettings.FoliaPendoloMotionStrength = (float)value;
+        get => _settings.FoliaPendoloMotionStrength;
+        set => _settings.FoliaPendoloMotionStrength = (float)value;
     }
 
-    public string FoliaLyricsStatus => new ResourceLoader().GetString("FoliaStatus" + App.FoliaPlayback.Status);
+    public string FoliaLyricsStatus => new ResourceLoader().GetString("FoliaStatus" + _owner.FoliaPlayback.Status);
 
-    private bool CanRetryFoliaLyrics => App.FoliaPlayback.IsActive && !Services.FoliaPlaybackService.PreviewEnabled && App.FoliaPlayback.Status != "loading";
+    private bool CanRetryFoliaLyrics => _owner.FoliaPlayback.IsActive && !Services.FoliaPlaybackService.PreviewEnabled && _owner.FoliaPlayback.Status != "loading";
 
     [RelayCommand(CanExecute = nameof(CanRetryFoliaLyrics))]
-    private void RetryFoliaLyrics() => App.FoliaPlayback.Retry();
+    private void RetryFoliaLyrics() => _owner.FoliaPlayback.Retry();
 
     private void OnFoliaStatusChanged()
     {
+        if (_disposed) return;
         if (!_dispatcher.HasThreadAccess)
         {
             _dispatcher.TryEnqueue(OnFoliaStatusChanged);

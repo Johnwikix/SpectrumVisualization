@@ -1,7 +1,6 @@
 using System;
 using System.Numerics;
 using System.Text.Json;
-using WinExSpectrumTest.Model;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
@@ -13,9 +12,9 @@ internal sealed partial class FoliaTempera
     private static Transition? ReadTransition(JsonElement value) => value.ValueKind == JsonValueKind.Null ? null
         : new(value.GetProperty("kind").GetString()!, value.GetProperty("startTime").GetDouble(), value.GetProperty("endTime").GetDouble());
 
-    private static BoundaryFrame ResolveTransition(Shot shot, double time)
+    private static BoundaryFrame ResolveTransition(Shot shot, double time, bool transitions)
     {
-        if (!AppSettings.FoliaTemperaTransitions) return new(default, 1, 1, 0, 0);
+        if (!transitions) return new(default, 1, 1, 0, 0);
         if (shot.Enter is { } previous)
         {
             float duration = (float)Math.Max(.001, previous.End - previous.Start);
@@ -43,9 +42,9 @@ internal sealed partial class FoliaTempera
             exit ? 1 - Math.Clamp((linear - .55f) / .45f, 0, 1) : Math.Clamp(linear / .45f, 0, 1), away * 6, 0);
     }
 
-    private void WriteWipe(ref FoliaPainter painter, Shot shot, double time)
+    private void WriteWipe(ref FoliaPainter painter, Shot shot, double time, bool transitions)
     {
-        float wipe = ResolveTransition(shot, time).Wipe;
+        float wipe = ResolveTransition(shot, time, transitions).Wipe;
         if (wipe <= 0 || wipe >= 2) return;
         float span = MathF.Sqrt(painter.Width * painter.Width + painter.Height * painter.Height);
         Vector2 direction = new(MathF.Cos(shot.Flow), MathF.Sin(shot.Flow));

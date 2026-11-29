@@ -22,7 +22,7 @@ internal sealed unsafe partial class FoliaGpuEffect
         CopyScratch(commands, 3, 4, ResourceStates.PixelShaderResource);
         var graphics = _bloom!.Begin(commands);
         SetFoliaState(commands);
-        if (!Model.AppSettings.FoliaLumiereTextOnly)
+        if (!_settings.FoliaLumiereTextOnly)
         {
             Bind(commands, 1);
             commands.OMSetRenderTargets(graphics);
@@ -30,12 +30,12 @@ internal sealed unsafe partial class FoliaGpuEffect
             commands.DrawInstanced(3, 1, 0, 0);
         }
         DrawRange(commands, graphics, _backgroundCount + _lumiere.DarkCount, _lumiere.GraphicsCount - _lumiere.DarkCount);
-        _bloom.Apply(commands, _textures[3]!, Rtv(0), false);
+        _bloom.Apply(commands, _textures[3]!, Rtv(0), false, _settings.FoliaLumiereBloom);
 
         CopyScratch(commands, 3, 4, ResourceStates.PixelShaderResource);
         var text = _bloom.Begin(commands);
         DrawRange(commands, text, _backgroundCount + _lumiere.GraphicsCount, _lumiere.TextCount);
-        _bloom.Apply(commands, _textures[3]!, Rtv(0), true);
+        _bloom.Apply(commands, _textures[3]!, Rtv(0), true, _settings.FoliaLumiereTextBloom);
 
         // Front bokeh and the optical frame sit outside both filters in the original.
         int filtered = _lumiere.GraphicsCount + _lumiere.TextCount;

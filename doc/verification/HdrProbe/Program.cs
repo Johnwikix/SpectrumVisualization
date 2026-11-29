@@ -33,9 +33,9 @@ if (args.Contains("--visual"))
     const int width = 960, height = 540;
     using var input = new SpectrumAnalyzer(captureAudio: false);
     using var device = GraphicsDevice.GetDefault();
-    using var reference = new SonicTopographyEffect(device, input);
+    using var reference = new SonicTopographyEffect(device, input, ProbeSignal.Settings);
     using var target = device.AllocateReadWriteTexture2D<float4>(width, height);
-    using var renderer = new GpuGraphics(input, (_, _, _) => { }, width, height, static () => new SonicGpuEffect(), new(100, false, 160));
+    using var renderer = new GpuGraphics(input, (_, _, _) => { }, width, height, static () => new SonicGpuEffect(ProbeSignal.Settings), new(100, false, 160));
     for (int i = 0; i < 120; i++)
     {
         ProbeSignal.Update(input, i, false);
@@ -66,14 +66,14 @@ if (args.Contains("--visual"))
 if (args.Contains("--benchmark"))
 {
     using var input = new SpectrumAnalyzer(captureAudio: false);
-    AppSettings.SonicAutoRotate = true;
+    ProbeSignal.Settings.SonicAutoRotate = true;
     using var deviceInfo = GraphicsDevice.GetDefault();
     Console.WriteLine($"BENCHMARK device={deviceInfo.Name}");
     foreach (bool stress in new[] { false, true })
     foreach (var test in new[] { ("performance", 50, 80, false), ("balanced", 75, 120, true), ("high", 100, 160, true), ("legacy-quality", 100, 160, false) })
     {
-        AppSettings.SonicGridSize = test.Item3;
-        using var renderer = new GpuGraphics(input, (_, _, _) => { }, 2560, 1440, static () => new SonicGpuEffect(), new(test.Item2, test.Item4, test.Item3));
+        ProbeSignal.Settings.SonicGridSize = test.Item3;
+        using var renderer = new GpuGraphics(input, (_, _, _) => { }, 2560, 1440, static () => new SonicGpuEffect(ProbeSignal.Settings), new(test.Item2, test.Item4, test.Item3));
         for (int i = 0; i < 360; i++)
         {
             if (stress) ProbeSignal.Update(input, i, true);
@@ -105,39 +105,50 @@ try
     var legacy = JsonSerializer.Deserialize("{\"VisualEffect\":\"sonic-topography\"}", SettingsJsonContext.Default.SaveSetting)!;
     Require(!legacy.HdrEnabled && legacy.HdrWhiteNits == 200 && legacy.HdrPeakNits == 1000, "Legacy settings defaults");
     QualityChecks.Run(Require, legacy);
-    AppSettings.Changed += name => Require(AppSettings.HdrWhiteNits <= AppSettings.HdrPeakNits, "Inconsistent brightness during event " + name);
-    AppSettings.HdrPeakNits = 80;
-    Require(AppSettings.HdrWhiteNits == 80, "Peak lowered below white");
-    AppSettings.HdrWhiteNits = 500;
-    Require(AppSettings.HdrPeakNits == 500, "White raised above peak");
-    AppSettings.HdrWhiteNits = 1200;
-    Require(AppSettings.HdrWhiteNits == 1000 && AppSettings.HdrPeakNits == 1000, "White clamped at 1000");
-    AppSettings.HdrWhiteNits = float.NaN;
-    AppSettings.HdrPeakNits = float.PositiveInfinity;
-    Require(AppSettings.HdrWhiteNits == 200 && AppSettings.HdrPeakNits == 1000, "Nonfinite settings");
+    ProbeSignal.Settings.Changed += name => Require(ProbeSignal.Settings.HdrWhiteNits <= ProbeSignal.Settings.HdrPeakNits, "Inconsistent brightness during event " + name);
+    ProbeSignal.Settings.HdrPeakNits = 80;
+    Require(ProbeSignal.Settings.HdrWhiteNits == 80, "Peak lowered below white");
+    ProbeSignal.Settings.HdrWhiteNits = 500;
+    Require(ProbeSignal.Settings.HdrPeakNits == 500, "White raised above peak");
+    ProbeSignal.Settings.HdrWhiteNits = 1200;
+    Require(ProbeSignal.Settings.HdrWhiteNits == 1000 && ProbeSignal.Settings.HdrPeakNits == 1000, "White clamped at 1000");
+    ProbeSignal.Settings.HdrWhiteNits = float.NaN;
+    ProbeSignal.Settings.HdrPeakNits = float.PositiveInfinity;
+    Require(ProbeSignal.Settings.HdrWhiteNits == 200 && ProbeSignal.Settings.HdrPeakNits == 1000, "Nonfinite settings");
     string json = JsonSerializer.Serialize(new SaveSetting { HdrEnabled = true, HdrWhiteNits = 250, HdrPeakNits = 1200 }, SettingsJsonContext.Default.SaveSetting);
     var roundtrip = JsonSerializer.Deserialize(json, SettingsJsonContext.Default.SaveSetting)!;
     Require(roundtrip.HdrEnabled && roundtrip.HdrWhiteNits == 250 && roundtrip.HdrPeakNits == 1200, "AOT JSON roundtrip");
     Console.WriteLine("PASS settings defaults, bounds, event consistency and source-generated JSON");
 
-    var pendingSaves = new Task<bool>[24];
-    for (int i = 0; i < pendingSaves.Length; i++)
-        pendingSaves[i] = SettingManager.SaveSettingsAsync(new SaveSetting { HdrWhiteNits = 200 + i });
-    Require(SettingManager.SaveSettingsNow(new SaveSetting { HdrEnabled = true, HdrWhiteNits = 350, HdrPeakNits = 1200 }), "Synchronous final save");
-    Task.WhenAll(pendingSaves).GetAwaiter().GetResult();
-    var saved = SettingManager.LoadSettingsAsync().GetAwaiter().GetResult();
-    Require(saved.HdrEnabled && saved.HdrWhiteNits == 350 && saved.HdrPeakNits == 1200, "An older asynchronous save overwrote the final snapshot");
+    var profiles = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "profile-check-" + Guid.NewGuid().ToString("N")));
+    try
+    {
+        var manager = new SettingManager(profiles.FullName);
+        Guid id = Guid.NewGuid(), otherId = Guid.NewGuid();
+        Require(manager.AddWindowAsync(id, new SaveSetting()).GetAwaiter().GetResult(), "Register the first profile");
+        Require(manager.AddWindowAsync(otherId, new SaveSetting { HdrWhiteNits = 150 }).GetAwaiter().GetResult(), "Register the second profile");
+        var pendingSaves = new Task<bool>[24];
+        for (int i = 0; i < pendingSaves.Length; i++)
+            pendingSaves[i] = manager.SaveSettingsAsync(id, new SaveSetting { HdrWhiteNits = 200 + i });
+        Require(manager.SaveSettingsNow(id, new SaveSetting { HdrEnabled = true, HdrWhiteNits = 350, HdrPeakNits = 1200 }), "Synchronous final save");
+        Task.WhenAll(pendingSaves).GetAwaiter().GetResult();
+        var windows = manager.LoadWindowsAsync().GetAwaiter().GetResult();
+        var saved = windows.Single(window => window.WindowId == id).Settings;
+        Require(saved.HdrEnabled && saved.HdrWhiteNits == 350 && saved.HdrPeakNits == 1200, "An older asynchronous save overwrote the final snapshot");
+        Require(windows.Single(window => window.WindowId == otherId).Settings.HdrWhiteNits == 150, "Saving one profile changed the other profile");
+    }
+    finally { profiles.Delete(recursive: true); }
     Console.WriteLine("PASS concurrent saves followed by synchronous exit snapshot and JSON reload");
 
     using var analyzer = new SpectrumAnalyzer(captureAudio: false);
     using (var device = GraphicsDevice.GetDefault())
     using (var scene = device.AllocateReadWriteTexture2D<float4>(256, 144))
-    using (var effect = new SonicTopographyEffect(device, analyzer))
+    using (var effect = new SonicTopographyEffect(device, analyzer, ProbeSignal.Settings))
     {
         Console.WriteLine("Device: " + device.Name);
         foreach (int grid in new[] { 80, 160, 320 })
         {
-            AppSettings.SonicGridSize = grid;
+            ProbeSignal.Settings.SonicGridSize = grid;
             for (int i = 0; i < 120; i++) effect.Update(1d / 60);
             effect.Render(scene);
             var pixels = scene.ToArray();
@@ -152,11 +163,11 @@ try
             Console.WriteLine($"PASS actual compute grid={grid}, max linear channel={maximum:0.000}");
         }
     }
-    AppSettings.SonicGridSize = 160;
+    ProbeSignal.Settings.SonicGridSize = 160;
     bool attached = false;
     for (int cycle = 0; cycle < 3; cycle++)
     {
-        using var graphics = new GpuGraphics(analyzer, (pointer, _, _) => attached = pointer != 0, 256, 144, static () => new SonicGpuEffect(), new(100, false, 160));
+        using var graphics = new GpuGraphics(analyzer, (pointer, _, _) => attached = pointer != 0, 256, 144, static () => new SonicGpuEffect(ProbeSignal.Settings), new(100, false, 160));
         if (cycle == 0)
         {
             graphics.VerifyOutputEncoding();

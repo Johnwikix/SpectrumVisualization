@@ -38,7 +38,7 @@ internal sealed partial class FoliaLumiere
     private float _local;
     private Vector3 _light, _lit, _unlit;
 
-    internal void Update(Span<Vector4> data, FoliaSong song, double time, float width, float height, float bass)
+    internal void Update(AppSettings settings, Span<Vector4> data, FoliaSong song, double time, float width, float height, float bass)
     {
         _background = song.Palette[0];
         if (_shots.Length == 0)
@@ -56,17 +56,17 @@ internal sealed partial class FoliaLumiere
         _profile = _shot.Profile;
         _local = (float)(time - _shot.Start);
         _camera = ResolveCamera(time);
-        bass *= AppSettings.FoliaLumiereAudio;
+        bass *= settings.FoliaLumiereAudio;
         float aspect = _width / _height;
         float openingTime = (float)(time - _span.X) - _opening * .45f;
-        _sceneIntensity = (_hasOpening ? FoliaPainter.Ease((openingTime + .4f) / 1.6f) : 1) * (AppSettings.FoliaLumiereLight * (1 + BurstBoost(time)));
+        _sceneIntensity = (_hasOpening ? FoliaPainter.Ease((openingTime + .4f) / 1.6f) : 1) * (settings.FoliaLumiereLight * (1 + BurstBoost(time)));
         Vector3 champagne = new(1, .86f, .62f);
-        _light = Vector3.Lerp(Vector3.Lerp(champagne, song.Palette[3], .18f), Glow(song.Palette[3], champagne), AppSettings.FoliaLumiereThemeMix);
+        _light = Vector3.Lerp(Vector3.Lerp(champagne, song.Palette[3], .18f), Glow(song.Palette[3], champagne), settings.FoliaLumiereThemeMix);
         _light /= Math.Max(.001f, Math.Max(_light.X, Math.Max(_light.Y, _light.Z)));
         Vector3 warm = Vector3.Lerp(_light, Vector3.One, .2f);
-        _lit = Vector3.Lerp(warm, Vector3.Lerp(Glow(song.Palette[1], warm), Vector3.One, .2f), AppSettings.FoliaLumiereThemeMix);
+        _lit = Vector3.Lerp(warm, Vector3.Lerp(Glow(song.Palette[1], warm), Vector3.One, .2f), settings.FoliaLumiereThemeMix);
         _unlit = Vector3.Lerp(Vector3.Lerp(_light, new(.62f, .68f, .8f), .55f),
-            Vector3.Lerp(Glow(song.Palette[2], _lit), new(.62f, .68f, .8f), .35f), AppSettings.FoliaLumiereThemeMix);
+            Vector3.Lerp(Glow(song.Palette[2], _lit), new(.62f, .68f, .8f), .35f), settings.FoliaLumiereThemeMix);
         data.Clear();
         // Original handoff keeps the six strongest beams across both rigs.
         Span<ResolvedLight> candidates = stackalloc ResolvedLight[12];
@@ -100,9 +100,9 @@ internal sealed partial class FoliaLumiere
         data[..36].CopyTo(_resolved);
         data[36] = new(width, height, (float)time, count);
         data[37] = Vector4.Lerp(previous.FogA, _profile.FogA, handoff);
-        data[37].X *= AppSettings.FoliaLumiereFog;
+        data[37].X *= settings.FoliaLumiereFog;
         data[38] = Vector4.Lerp(previous.FogB, _profile.FogB, handoff);
-        data[38].Z *= AppSettings.FoliaLumiereFog;
+        data[38].Z *= settings.FoliaLumiereFog;
         data[39] = new(_light, 0);
         float glarePhase = Math.Clamp(_local / 1.6f, 0, 1);
         float glareBlend = shotIndex == 0 ? 1 : glarePhase < .5f ? 4 * glarePhase * glarePhase * glarePhase : 1 - MathF.Pow(-2 * glarePhase + 2, 3) * .5f;
@@ -112,7 +112,7 @@ internal sealed partial class FoliaLumiere
         data[41] = new(previous.GlareStreak + (_profile.GlareStreak - previous.GlareStreak) * glareBlend, 0, 0, 0);
         data[42] = new(_light, 0);
         data[43] = Vector4.Zero;
-        if (AppSettings.FoliaLumiereTextOnly)
+        if (settings.FoliaLumiereTextOnly)
             for (int i = 12; i < 18; i++) data[i].X = 0;
         Profile pattern = handoff < .5f ? previous : _profile;
         float patternFade = handoff < .5f ? 1 - 2 * handoff : 2 * handoff - 1;
@@ -131,22 +131,22 @@ internal sealed partial class FoliaLumiere
     private static float Oscillate(Vector4 oscillation, float time)
         => oscillation.X * MathF.Sin((time / Math.Max(.001f, oscillation.Y) + oscillation.Z) * MathF.Tau);
 
-    internal void Write(ref FoliaPainter painter, FoliaTextAtlas atlas, double time, float fontScale, bool showLyrics = true)
+    internal void Write(AppSettings settings, ref FoliaPainter painter, FoliaTextAtlas atlas, double time, float fontScale, bool showLyrics = true)
     {
         int firstInstance = painter.Count;
         float h = painter.Height, w = painter.Width;
         Vector3 background = _background;
         float brightness = Vector3.Dot(background, new(.2126f, .7152f, .0722f));
-        float dark = brightness > .18f ? Math.Max(.94f, AppSettings.FoliaLumiereDarkField) : AppSettings.FoliaLumiereDarkField;
+        float dark = brightness > .18f ? Math.Max(.94f, settings.FoliaLumiereDarkField) : settings.FoliaLumiereDarkField;
         painter.Shape(1, 0, 0, w, h, background * .06f, dark);
         DarkCount = painter.Count - firstInstance;
-        if (showLyrics && !AppSettings.FoliaLumiereTextOnly && AppSettings.FoliaLumiereEcho > 0)
+        if (showLyrics && !settings.FoliaLumiereTextOnly && settings.FoliaLumiereEcho > 0)
         {
             int firstEcho = painter.Count;
             WriteEchoes(ref painter, atlas, time);
-            painter.FadeFrom(firstEcho, AppSettings.FoliaLumiereEcho);
+            painter.FadeFrom(firstEcho, settings.FoliaLumiereEcho);
         }
-        if (!AppSettings.FoliaLumiereTextOnly) WriteStars(ref painter, time);
+        if (!settings.FoliaLumiereTextOnly) WriteStars(ref painter, time);
         foreach (var shot in _shots)
         {
             float begin = ReferenceEquals(shot, _shots[0]) && _hasOpening ? _span.X + _opening * .45f - .6f : (float)shot.Start - .6f;
@@ -157,7 +157,7 @@ internal sealed partial class FoliaLumiere
             float progress = (float)(time - begin) / 3.6f;
             foreach (var path in shot.Profile.Paths)
             {
-                if (!AppSettings.FoliaLumiereLineArt || AppSettings.FoliaLumiereTextOnly || painter.Remaining < 2300 || path.Points.Length < 2)
+                if (!settings.FoliaLumiereLineArt || settings.FoliaLumiereTextOnly || painter.Remaining < 2300 || path.Points.Length < 2)
                     break;
                 float draw = Math.Clamp((progress - path.Style.Z) / Math.Max(.001f, path.Style.W), 0, 1);
                 float amount = (1 - MathF.Pow(1 - draw, 3)) * path.Lengths[^1];
@@ -182,7 +182,7 @@ internal sealed partial class FoliaLumiere
             }
             foreach (float[] node in shot.Profile.Nodes)
             {
-                if (!AppSettings.FoliaLumiereLineArt || AppSettings.FoliaLumiereTextOnly || painter.Remaining < 1800 || progress < node[3])
+                if (!settings.FoliaLumiereLineArt || settings.FoliaLumiereTextOnly || painter.Remaining < 1800 || progress < node[3])
                     continue;
                 float appear = Math.Clamp((progress - node[3]) / .08f, 0, 1);
                 float lit = Illumination(node[0], node[1]);
@@ -192,15 +192,15 @@ internal sealed partial class FoliaLumiere
                 painter.Shape(18, node[0] * h - size * .5f, node[1] * h - size * .5f, size, size, _light, alpha);
             }
         }
-        WriteMotes(ref painter, _motes, time, false);
+        WriteMotes(settings, ref painter, _motes, time, false);
         GraphicsCount = painter.Count - firstInstance;
         int textFirst = painter.Count;
-        if (showLyrics) WriteWindow(ref painter, atlas, time);
+        if (showLyrics) WriteWindow(settings, ref painter, atlas, time);
         TextCount = painter.Count - textFirst;
-        if (AppSettings.FoliaLumiereFrontBokeh) WriteMotes(ref painter, _front, time, true);
+        if (settings.FoliaLumiereFrontBokeh) WriteMotes(settings, ref painter, _front, time, true);
         painter.TransformFrom(firstInstance + DarkCount, new(w * .5f, h * .5f), new(_camera.X * w, _camera.Y * h), _camera.Z, _camera.W);
         // The frame is a screen-space overlay, outside the scene camera.
-        if (!AppSettings.FoliaLumiereFrame) return;
+        if (!settings.FoliaLumiereFrame) return;
         for (int corner = 0; corner < 4; corner++)
         {
             float padX = Math.Max(30, w * .065f), padY = Math.Max(30, h * .085f);

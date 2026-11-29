@@ -35,9 +35,11 @@ class Probe {
  using var output = new WasapiOut();
  if (Array.IndexOf(args, "--tone") >= 0) { output.Init(new TestTone()); output.Play(); }
  using var analyzer = new SpectrumAnalyzer();
+ if (!SpinWait.SpinUntil(() => analyzer.SampleRate > 0, TimeSpan.FromSeconds(5)))
+  throw new Exception("Loopback capture did not start.");
  var capture=(NAudio.CoreAudioApi.WasapiCapture)typeof(SpectrumAnalyzer).GetField("_capture",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(analyzer);
  long last=0; int count=0; double sum=0,max=0; int maxBytes=0; int bursts=0, gaps=0; float peak=0;
- capture.DataAvailable += (_,e)=> {long now=Stopwatch.GetTimestamp(); if(last>0){double ms=Stopwatch.GetElapsedTime(last,now).TotalMilliseconds; sum+=ms; max=Math.Max(max,ms); count++; if(ms<2) bursts++; if(ms>25) gaps++;}last=now; maxBytes=Math.Max(maxBytes,e.BytesRecorded); foreach(float value in analyzer.LatestBands) peak=Math.Max(peak,value);};
+ capture.DataAvailable += (_,e)=> {long now=Stopwatch.GetTimestamp(); if(last>0){double ms=Stopwatch.GetElapsedTime(last,now).TotalMilliseconds; sum+=ms; max=Math.Max(max,ms); count++; if(ms<2) bursts++; if(ms>25) gaps++;}last=now; maxBytes=Math.Max(maxBytes,e.BytesRecorded); using var audio = analyzer.ReadFrame(); foreach(float value in audio.Bands) peak=Math.Max(peak,value);};
  Thread.Sleep(8000);
  Console.WriteLine($"Sample rate: {analyzer.SampleRate}; FFT callbacks: {count}; mean interval: {sum/Math.Max(1,count):F2} ms; max: {max:F2} ms; max bytes: {maxBytes}; bursts (<2 ms): {bursts}; gaps (>25 ms): {gaps}");
  Console.WriteLine($"Publications: {analyzer.PublicationCount}; peak band: {peak:F4}");

@@ -4,6 +4,9 @@ namespace WinExSpectrumTest.Model
 {
     public partial class SaveSetting
     {
+        public string WindowName { get; set; } = "";
+        public string? TargetDisplayId { get; set; }
+
         [JsonInclude]
         internal MainWindowPlacement? MainWindowPlacement { get; set; }
 

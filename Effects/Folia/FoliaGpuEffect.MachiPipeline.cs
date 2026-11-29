@@ -46,7 +46,7 @@ internal sealed unsafe partial class FoliaGpuEffect
         catch (Exception error)
         {
             App.WriteCrashLog("Machi DXR pipeline preparation", error.Message, error);
-            _failedMachiSelection = (request.Song, request.MachiScene, AppSettings.FoliaMachiDenoiser);
+            _failedMachiSelection = (request.Song, request.MachiScene, _settings.FoliaMachiDenoiser);
             return false;
         }
     }

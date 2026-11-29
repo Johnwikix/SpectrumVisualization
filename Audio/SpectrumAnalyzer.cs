@@ -45,7 +45,7 @@ namespace WinExSpectrumTest.Audio
     /// runs a windowed real FFT and publishes 512 linear frequency bands plus the
     /// timbral feature vector consumed by the visualizer effects.
     /// All hot-path buffers are preallocated; the capture thread only ever mutates
-    /// existing state and publishes by reference swap, so neither side allocates.
+    /// existing state. Each render thread pins the published slot for the duration of its read.
     /// </summary>
     public sealed class SpectrumAnalyzer : IDisposable
     {
@@ -94,7 +94,23 @@ namespace WinExSpectrumTest.Audio
                 => base.GetAudioClientStreamFlags() | AudioClientStreamFlags.Loopback;
         }
 
+        private readonly object _captureGate = new();
+        private readonly object _pcmGate = new();
         private RealtimeLoopbackCapture? _capture;
+        private CaptureRun? _captureRun;
+        private int _captureUsers;
+
+        private sealed class CaptureRun
+        {
+            internal readonly TaskCompletionSource Stop = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal Task Worker = Task.CompletedTask;
+        }
+
+        private sealed class CaptureLease(SpectrumAnalyzer owner) : IDisposable
+        {
+            private SpectrumAnalyzer? _owner = owner;
+            public void Dispose() => Interlocked.Exchange(ref _owner, null)?.ReleaseCapture();
+        }
         private readonly FftProcessor _fft = new(FftSize, FftWindowType.Hann);
         private readonly Complex[] _spectrum = new Complex[SpectrumLength];
         private readonly float[] _mono = new float[FftSize];
@@ -107,25 +123,41 @@ namespace WinExSpectrumTest.Audio
         private int _ringFilled;
         private int _ringPos;
 
-        // Double buffered publications (reference swaps are atomic).
-        private readonly float[] _bandsA = new float[BandCount];
-        private readonly float[] _bandsB = new float[BandCount];
-        private float[] _bandsFront;
-        private float[] _bandsBack;
-        private readonly float[] _bandsLA = new float[BandCount];
-        private readonly float[] _bandsLB = new float[BandCount];
-        private float[] _bandsLFront;
-        private float[] _bandsLBack;
-        private readonly float[] _bandsRA = new float[BandCount];
-        private readonly float[] _bandsRB = new float[BandCount];
-        private float[] _bandsRFront;
-        private float[] _bandsRBack;
+        // A stalled renderer can hold a prior publication while capture publishes into another
+        // slot. The writer never waits for render workers or changes a slot any of them holds.
+        private readonly Publication[] _publications = [new(), new(), new(), new()];
+        private Publication _published;
+        private float _skippedSeconds;
         private readonly float[] _prevBands = new float[BandCount];
 
-        private readonly float[] _featuresA = new float[FeatureIndex.Count];
-        private readonly float[] _featuresB = new float[FeatureIndex.Count];
-        private float[] _featuresFront;
-        private float[] _featuresBack;
+        internal sealed class Publication
+        {
+            internal readonly float[] Bands = new float[BandCount];
+            internal readonly float[] Left = new float[BandCount];
+            internal readonly float[] Right = new float[BandCount];
+            internal readonly float[] Features = new float[FeatureIndex.Count];
+            internal int Users; // -1 while the capture thread is filling this slot.
+            internal int PulseCount, MeteorCount;
+            internal float PulseStrength, MeteorStrength;
+        }
+
+        public readonly ref struct AudioFrame
+        {
+            private readonly Publication _slot;
+
+            internal AudioFrame(Publication slot) => _slot = slot;
+
+            public ReadOnlySpan<float> Bands => _slot.Bands;
+            public ReadOnlySpan<float> Left => _slot.Left;
+            public ReadOnlySpan<float> Right => _slot.Right;
+            public ReadOnlySpan<float> Features => _slot.Features;
+            public int PulseTriggerCount => _slot.PulseCount;
+            public float PulseTriggerStrength => _slot.PulseStrength;
+            public int MeteorTriggerCount => _slot.MeteorCount;
+            public float MeteorTriggerStrength => _slot.MeteorStrength;
+
+            public void Dispose() => Interlocked.Decrement(ref _slot.Users);
+        }
 
         // Flux history / beat detection state (one set per trigger).
         private readonly float[] _pulseFluxHistory = new float[FluxHistorySize];
@@ -163,160 +195,147 @@ namespace WinExSpectrumTest.Audio
         public SpectrumAnalyzer() : this(captureAudio: true) { }
 
         /// <summary>Creates isolated analysis buffers for offscreen probes without opening an audio endpoint.</summary>
-        internal SpectrumAnalyzer(bool captureAudio)
+        public SpectrumAnalyzer(bool captureAudio)
         {
-            _bandsFront = _bandsA;
-            _bandsBack = _bandsB;
-            _bandsLFront = _bandsLA;
-            _bandsLBack = _bandsLB;
-            _bandsRFront = _bandsRA;
-            _bandsRBack = _bandsRB;
-            _featuresFront = _featuresA;
-            _featuresBack = _featuresB;
-
-            if (!captureAudio) return;
-            _capture = RealtimeLoopbackCapture.Create();
-            _sampleRate = _capture.WaveFormat.SampleRate;
-            _capture.DataAvailable += OnDataAvailable;
-            _capture.RecordingStopped += OnRecordingStopped;
-            try
+            _published = _publications[0];
+            if (captureAudio)
             {
-                _capture.StartRecording();
-            }
-            catch (Exception ex)
-            {
-                // No render device (or denied) - run silent with an empty spectrum
-                // instead of taking the whole app down at startup.
-                App.WriteCrashLog("Audio", "WASAPI loopback start failed", ex);
+                // Retain the default constructor's capture behavior. The windowed app
+                // starts idle and expresses its aggregate demand through capture leases.
+                lock (_captureGate)
+                {
+                    _captureUsers = 1;
+                    EnsureCaptureWorker();
+                }
             }
         }
 
-        /// <summary>The newest 512-band spectrum (bands rise linearly from 0 Hz to Nyquist).</summary>
-        public ReadOnlySpan<float> LatestBands => _bandsFront;
-
-        /// <summary>左声道（ch0）频段，镜像频谱布局的左半圆数据源。</summary>
-        public ReadOnlySpan<float> LatestBandsLeft => _bandsLFront;
-
-        /// <summary>右声道（ch1）频段，镜像频谱布局的右半圆数据源。</summary>
-        public ReadOnlySpan<float> LatestBandsRight => _bandsRFront;
-
-        /// <summary>The newest timbral feature vector (see <see cref="FeatureIndex"/>).</summary>
-        public ReadOnlySpan<float> LatestFeatures => _featuresFront;
-
-        /// <summary>Monotonic counter incremented whenever a bass pulse (ripple) is detected.</summary>
-        public int PulseTriggerCount => Volatile.Read(ref _pulseTriggerCount);
-
-        /// <summary>Strength of the last detected bass pulse.</summary>
-        public float PulseTriggerStrength => Volatile.Read(ref _pulseTriggerStrength);
-
-        /// <summary>Monotonic counter incremented whenever a high-frequency burst (meteor) is detected.</summary>
-        public int MeteorTriggerCount => Volatile.Read(ref _meteorTriggerCount);
-
-        /// <summary>Strength of the last detected high-frequency burst.</summary>
-        public float MeteorTriggerStrength => Volatile.Read(ref _meteorTriggerStrength);
-
-        private void OnDataAvailable(object? sender, WaveInEventArgs e)
+        internal IDisposable AcquireCapture()
         {
-            try
+            lock (_captureGate)
             {
-                ProcessChunk(e.BufferSpan, e.BytesRecorded);
-            }
-            catch (Exception ex)
-            {
-                // Never let the audio thread die from transient decode issues.
-                App.WriteCrashLog("Audio", "Failed to process captured audio", ex);
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                _captureUsers++;
+                EnsureCaptureWorker();
+                return new CaptureLease(this);
             }
         }
 
-        private void OnRecordingStopped(object? sender, StoppedEventArgs e)
+        private void ReleaseCapture()
         {
-            if (_disposed) return;
-            App.WriteCrashLog("Audio", $"loopback stopped: {e.Exception?.Message ?? "no error"}; recreating capture", e.Exception);
-            // 默认设备切换/独占接管（如 HQPlayer 独占 WASAPI）会让回环采集停掉，
-            // 旧实例往往无法原地重启——后台重建捕获实例并带退避重试，
-            // 独占释放后自动恢复。备份频谱清零由 ring 停更自然产生。
-            _ = Task.Run(RecreateCaptureLoop);
+            lock (_captureGate)
+                if (--_captureUsers == 0) _captureRun?.Stop.TrySetResult();
         }
 
-        private int _recreating;
-
-        private async Task RecreateCaptureLoop()
+        // Called while holding _captureGate, which also protects worker replacement.
+        private void EnsureCaptureWorker()
         {
-            // 重入保护：设备反复切换时可能同时触发多个恢复循环
-            if (Interlocked.CompareExchange(ref _recreating, 1, 0) != 0) return;
+            if (_captureRun != null || _disposed || _captureUsers == 0) return;
+            var run = new CaptureRun();
+            _captureRun = run;
+            run.Worker = Task.Run(() => RunCaptureAsync(run));
+        }
+
+        private async Task RunCaptureAsync(CaptureRun run)
+        {
+            int failures = 0;
             try
             {
-                await RecreateCaptureLoopCore();
+                while (!run.Stop.Task.IsCompleted)
+                {
+                    RealtimeLoopbackCapture? capture = null;
+                    var ended = new TaskCompletionSource<StoppedEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    void OnEnded(object? sender, StoppedEventArgs args) => ended.TrySetResult(args);
+                    try
+                    {
+                        capture = RealtimeLoopbackCapture.Create();
+                        if (run.Stop.Task.IsCompleted) return;
+                        capture.DataAvailable += OnDataAvailable;
+                        capture.RecordingStopped += OnEnded;
+                        Volatile.Write(ref _capture, capture);
+                        capture.StartRecording();
+                        SetSampleRate(capture.WaveFormat.SampleRate);
+                        failures = 0;
+                        if (await Task.WhenAny(ended.Task, run.Stop.Task).ConfigureAwait(false) == ended.Task)
+                        {
+                            var result = await ended.Task.ConfigureAwait(false);
+                            App.WriteCrashLog("Audio", "WASAPI loopback stopped; recreating capture.", result.Exception);
+                        }
+                    }
+                    catch (Exception error)
+                    {
+                        App.WriteCrashLog("Audio", "WASAPI loopback start failed.", error);
+                    }
+                    finally
+                    {
+                        if (capture != null)
+                        {
+                            // Disarm callbacks before waiting for the prior capture to stop.
+                            // An in-progress PCM callback releases this gate before new capture starts.
+                            lock (_pcmGate) Volatile.Write(ref _capture, null);
+                            capture.DataAvailable -= OnDataAvailable;
+                            capture.RecordingStopped -= OnEnded;
+                            try { capture.StopRecording(); }
+                            catch (Exception error) { AppLog.Caught(error); }
+                            try { capture.Dispose(); }
+                            catch (Exception error) { AppLog.Caught(error); }
+                        }
+                    }
+
+                    if (run.Stop.Task.IsCompleted) break;
+                    failures = Math.Min(failures + 1, 3);
+                    await Task.WhenAny(run.Stop.Task, Task.Delay(TimeSpan.FromSeconds(failures))).ConfigureAwait(false);
+                }
             }
             finally
             {
-                Volatile.Write(ref _recreating, 0);
+                SetSampleRate(0);
+                lock (_captureGate)
+                {
+                    _captureRun = null;
+                    EnsureCaptureWorker();
+                }
             }
         }
 
-        private async Task RecreateCaptureLoopCore()
+        private void SetSampleRate(int sampleRate)
         {
-            // 持续恢复直到成功：切歌可能连续触发设备重新协商（HQPlayer 换采样率），
-            // 有限重试会在连续切换下耗尽而永久静默。退避 1s→3s 封顶，独占释放后即恢复。
-            int attempt = 0;
-            while (!_disposed)
+            if (Interlocked.Exchange(ref _sampleRate, sampleRate) == sampleRate) return;
+            try { SampleRateChanged?.Invoke(); }
+            catch (Exception error) { AppLog.Caught(error); }
+        }
+
+        /// <summary>Pins one coherent audio publication for a synchronous render read.</summary>
+        public AudioFrame ReadFrame()
+        {
+            while (true)
             {
+                var slot = Volatile.Read(ref _published);
+                int users = Volatile.Read(ref slot.Users);
+                if (users < 0 || Interlocked.CompareExchange(ref slot.Users, users + 1, users) != users)
+                    continue;
+                if (ReferenceEquals(slot, Volatile.Read(ref _published))) return new AudioFrame(slot);
+                Interlocked.Decrement(ref slot.Users);
+            }
+        }
+
+        private void OnDataAvailable(object? sender, WaveInEventArgs args)
+        {
+            if (sender is not RealtimeLoopbackCapture capture || args.BytesRecorded <= 0) return;
+            lock (_pcmGate)
+            {
+                if (!ReferenceEquals(capture, Volatile.Read(ref _capture))) return;
                 try
                 {
-                    attempt++;
-                    await Task.Delay(TimeSpan.FromSeconds(Math.Min(attempt, 3))).ConfigureAwait(false);
-                    if (_disposed) return;
-
-                    RealtimeLoopbackCapture? old = null;
-                    RealtimeLoopbackCapture capture = RealtimeLoopbackCapture.Create();
-                    bool started = false;
-                    try
-                    {
-                        capture.DataAvailable += OnDataAvailable;
-                        capture.RecordingStopped += OnRecordingStopped;
-                        capture.StartRecording();
-                        started = true;
-                    }
-                    catch (Exception caughtException)
-                    {
-                        AppLog.Caught(caughtException);
-                        capture.Dispose();
-                    }
-                    if (!started) continue;
-
-                    old = Interlocked.Exchange(ref _capture, capture);
-                    Volatile.Write(ref _sampleRate, capture.WaveFormat.SampleRate);
-                    SampleRateChanged?.Invoke();
-                    if (old != null)
-                    {
-                        old.DataAvailable -= OnDataAvailable;
-                        old.RecordingStopped -= OnRecordingStopped;
-                        try
-                        {
-                            old.Dispose();
-                        }
-                        catch (Exception caughtException2)
-                        {
-                            AppLog.Caught(caughtException2);
-                        }
-                    }
-                    App.WriteCrashLog("Audio", $"loopback recreated on attempt {attempt}", null);
-                    return;
+                    ReadOnlySpan<float> samples = MemoryMarshal.Cast<byte, float>(args.BufferSpan[..args.BytesRecorded]);
+                    var format = capture.WaveFormat;
+                    ProcessSamples(samples, format.Channels, format.SampleRate);
                 }
-                catch (Exception ex)
+                catch (Exception error)
                 {
-                    App.WriteCrashLog("Audio", $"recreate attempt {attempt} failed", ex);
+                    App.WriteCrashLog("Audio", "Failed to process captured audio.", error);
                 }
             }
-        }
-
-        private void ProcessChunk(ReadOnlySpan<byte> raw, int bytesRecorded)
-        {
-            var capture = _capture;
-            if (bytesRecorded <= 0 || capture == null) return;
-            ReadOnlySpan<float> samples = MemoryMarshal.Cast<byte, float>(raw.Slice(0, bytesRecorded));
-            var format = capture.WaveFormat;
-            ProcessSamples(samples, format.Channels, format.SampleRate);
         }
 
         // This is also the PCM entry point for isolated analysis without a WASAPI endpoint.
@@ -344,6 +363,24 @@ namespace WinExSpectrumTest.Audio
                 _ringFilled = Math.Min(FftSize, _ringFilled + frames);
             }
 
+            var previous = _published;
+            Publication? next = null;
+            foreach (var slot in _publications)
+            {
+                if (!ReferenceEquals(slot, previous) && Interlocked.CompareExchange(ref slot.Users, -1, 0) == 0)
+                {
+                    next = slot;
+                    break;
+                }
+            }
+            float seconds = _skippedSeconds + (float)frames / sampleRate;
+            if (next == null)
+            {
+                _skippedSeconds = seconds;
+                return;
+            }
+            _skippedSeconds = 0;
+
             // Unroll the ring so index 0 is the oldest sample.
             int oldest = _ringFilled < FftSize ? 0 : _ringPos;
             int contiguous = FftSize - oldest;
@@ -360,12 +397,22 @@ namespace WinExSpectrumTest.Audio
                 _mono[i] = (_left[i] + _right[i]) * 0.5f;
             }
 
-            float[] bands = _bandsBack;
-            Vector3 motionEnergy = TransformBands(_mono, bands, sampleRate);
-            TransformBands(_left, _bandsLBack);
-            TransformBands(_right, _bandsRBack);
-
-            Analyze(bands, motionEnergy, (float)frames / sampleRate);
+            try
+            {
+                Vector3 motionEnergy = TransformBands(_mono, next.Bands, sampleRate);
+                TransformBands(_left, next.Left);
+                TransformBands(_right, next.Right);
+                Analyze(next.Bands, previous.Features, next.Features, motionEnergy, seconds);
+                next.PulseCount = _pulseTriggerCount;
+                next.PulseStrength = _pulseTriggerStrength;
+                next.MeteorCount = _meteorTriggerCount;
+                next.MeteorStrength = _meteorTriggerStrength;
+            }
+            finally
+            {
+                Volatile.Write(ref next.Users, 0);
+            }
+            Volatile.Write(ref _published, next);
             Interlocked.Increment(ref _publicationCount);
         }
 
@@ -421,7 +468,7 @@ namespace WinExSpectrumTest.Audio
             }
         }
 
-        private void Analyze(float[] bands, Vector3 motionEnergy, float dt)
+        private void Analyze(float[] bands, float[] smoothed, float[] target, Vector3 motionEnergy, float dt)
         {
             float sum = 0f, weighted = 0f, diffSum = 0f;
             float sub = 0f, bass = 0f, lowMid = 0f, mid = 0f, highMid = 0f;
@@ -486,7 +533,6 @@ namespace WinExSpectrumTest.Audio
             above += brilliance / 61f > level ? 1 : 0;
             above += air / 76f > level ? 1 : 0;
 
-            float[] target = _featuresBack;
             target[FeatureIndex.SubBass] = sub / 5f;
             target[FeatureIndex.Bass] = bass / 9f;
             target[FeatureIndex.LowMid] = lowMid / 13f;
@@ -504,7 +550,6 @@ namespace WinExSpectrumTest.Audio
             target[FeatureIndex.Energy] = mean;
 
             float follow = 1f - MathF.Pow(1f - SmoothingRate, MathF.Max(dt, 0f) * 60f);
-            float[] smoothed = _featuresFront;
             for (int i = 0; i <= FeatureIndex.Energy; i++)
             {
                 target[i] = smoothed[i] + (target[i] - smoothed[i]) * follow;
@@ -513,19 +558,6 @@ namespace WinExSpectrumTest.Audio
             target[FeatureIndex.MotionMid] = motionEnergy.Y;
             target[FeatureIndex.MotionTreble] = motionEnergy.Z;
 
-            // Publish: swap front/back references (atomic reference writes, no allocation).
-            float[] tmpBands = _bandsFront;
-            _bandsFront = _bandsBack;
-            _bandsBack = tmpBands;
-            float[] tmpBandsL = _bandsLFront;
-            _bandsLFront = _bandsLBack;
-            _bandsLBack = tmpBandsL;
-            float[] tmpBandsR = _bandsRFront;
-            _bandsRFront = _bandsRBack;
-            _bandsRBack = tmpBandsR;
-            float[] tmpFeatures = _featuresFront;
-            _featuresFront = _featuresBack;
-            _featuresBack = tmpFeatures;
         }
 
         private static void EvaluateFlux(ref float smoothedFlux, ref float prevSmoothedFlux, float[] history,
@@ -572,22 +604,16 @@ namespace WinExSpectrumTest.Audio
             prevSmoothedFlux = smoothedFlux;
         }
 
-        public void Dispose()
+        internal Task StopAsync()
         {
-            if (_disposed) return;
-            _disposed = true;
-            if (_capture == null) return;
-            try
+            lock (_captureGate)
             {
-                _capture.DataAvailable -= OnDataAvailable;
-                _capture.RecordingStopped -= OnRecordingStopped;
-                _capture.StopRecording();
-                _capture.Dispose();
-            }
-            catch (Exception caughtException3)
-            {
-                AppLog.Caught(caughtException3);
+                _disposed = true;
+                _captureRun?.Stop.TrySetResult();
+                return _captureRun?.Worker ?? Task.CompletedTask;
             }
         }
+
+        public void Dispose() => StopAsync().GetAwaiter().GetResult();
     }
 }

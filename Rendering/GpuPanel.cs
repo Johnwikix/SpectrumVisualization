@@ -24,10 +24,14 @@ internal sealed partial class GpuPanel : SwapChainPanel
     public HdrOutputMode LastOutputMode { get; private set; } = HdrOutputMode.Starting;
 
     private readonly RenderDebugStatistics _debug;
+    private readonly ReconstructionAvailability _reconstruction;
+    private readonly RenderDiagnostics _diagnostics;
 
-    public GpuPanel(RenderDebugStatistics debug)
+    public GpuPanel(RenderDebugStatistics debug, ReconstructionAvailability reconstruction, RenderDiagnostics diagnostics)
     {
         _debug = debug;
+        _reconstruction = reconstruction;
+        _diagnostics = diagnostics;
         HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Left;
         VerticalAlignment = Microsoft.UI.Xaml.VerticalAlignment.Top;
         RenderTransform = _scale;
@@ -48,7 +52,7 @@ internal sealed partial class GpuPanel : SwapChainPanel
             ApplySurfaceSize();
             _native = GetNative(this);
             _renderer = new GpuRenderer(analyzer, hwnd, BindFromWorker, PublishFromWorker, settings,
-                PublishReconstructionFromWorker, _debug, App.ShaderWarmup);
+                PublishReconstructionFromWorker, _debug, App.ShaderWarmup, _diagnostics);
             try { _renderer.Start(); }
             catch (global::System.Exception caughtException)
             {
@@ -83,7 +87,7 @@ internal sealed partial class GpuPanel : SwapChainPanel
             if (!_stopping)
             {
                 LastOutputMode = mode;
-                if (mode is HdrOutputMode.Starting or HdrOutputMode.Failed) ReconstructionAvailability.Clear();
+                if (mode is HdrOutputMode.Starting or HdrOutputMode.Failed) _reconstruction.Clear();
                 OutputChanged?.Invoke(mode);
             }
         });
@@ -93,7 +97,7 @@ internal sealed partial class GpuPanel : SwapChainPanel
     {
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (!_stopping) ReconstructionAvailability.Set(status);
+            if (!_stopping) _reconstruction.Set(status);
         });
     }
 
@@ -126,7 +130,7 @@ internal sealed partial class GpuPanel : SwapChainPanel
     private async Task StopCoreAsync()
     {
         _stopping = true;
-        ReconstructionAvailability.Clear();
+        _reconstruction.Clear();
         try
         {
             // The renderer completes StopAsync only from its worker's final cleanup.

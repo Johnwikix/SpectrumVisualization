@@ -96,7 +96,7 @@ internal sealed partial class FoliaSonnet
         return shots.ToArray();
     }
     private static float F(JsonElement value, string name) => value.GetProperty(name).GetSingle();
-    internal void Write(ref FoliaPainter p, double time, Vector3 primary, Vector3 secondary, Vector3 accent, bool showLyrics = true)
+    internal void Write(AppSettings settings, ref FoliaPainter p, double time, Vector3 primary, Vector3 secondary, Vector3 accent, bool showLyrics = true)
     {
         ChromaticCount = GraphicsCount = OverlayCount = SubtitleCount = 0;
         PostProcess = new(0, 0, 1, 0);
@@ -106,7 +106,7 @@ internal sealed partial class FoliaSonnet
         while (si + 1 < _shots.Length && _shots[si + 1].Start <= time)
             si++;
         var shot = _shots[si];
-        PostProcess = ResolveTransition(si, time);
+        PostProcess = ResolveTransition(si, time, settings.FoliaSonnetTransitions);
         float phase = Math.Clamp((float)((time - shot.Start) / Math.Max(.001, shot.End - shot.Start)), 0, 1) * (shot.Frames.Length - 1);
         int a = Math.Min((int)phase, shot.Frames.Length - 2);
         float blend = phase - a;
@@ -142,10 +142,10 @@ internal sealed partial class FoliaSonnet
                 lastOnset = Math.Max(lastOnset, cue);
         }
         float iconResponse = Motion.Active ? (float)Math.Exp(-(time - lastOnset) / .3 * 2.3) : _iconAudio;
-        shot.Graphics.Write(ref p, time, shot.Start, shot.End, lastCue, focus, anchor,
+        shot.Graphics.Write(settings, ref p, time, shot.Start, shot.End, lastCue, focus, anchor,
             new(offset.X * p.Width, offset.Y * p.Height), cameraScale, angle, frameScale, primary, secondary, Motion, iconResponse);
-        if (showLyrics) WriteGuides(ref p, shot, time, focus, anchor, cameraScale, angle, secondary);
-        if (showLyrics && AppSettings.FoliaSonnetFixedGeometry)
+        if (showLyrics && settings.FoliaSonnetGuides) WriteGuides(ref p, shot, time, focus, anchor, cameraScale, angle, secondary);
+        if (showLyrics && settings.FoliaSonnetFixedGeometry)
         {
             var cameraMatrix = Matrix3x2.CreateTranslation(-focus) * Matrix3x2.CreateScale(cameraScale) * Matrix3x2.CreateRotation(angle) * Matrix3x2.CreateTranslation(anchor);
             foreach (var text in shot.Text)

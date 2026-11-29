@@ -21,6 +21,7 @@ internal sealed class GpuRenderer
     private readonly Action<HdrOutputMode> _publish;
     private readonly Action<ReconstructionStatus> _publishReconstruction;
     private readonly GpuShaderWarmup _warmup;
+    private readonly RenderDiagnostics _diagnostics;
     private ReconstructionStatus? _lastReconstruction;
     private readonly object _gate = new();
     private readonly AutoResetEvent _wake = new(false);
@@ -35,7 +36,7 @@ internal sealed class GpuRenderer
 
     public GpuRenderer(SpectrumAnalyzer analyzer, nint hwnd, Action<nint, int, int> bind, Action<HdrOutputMode> publish, GpuRenderSettings settings,
         Action<ReconstructionStatus> publishReconstruction, RenderDebugStatistics debug,
-        GpuShaderWarmup warmup)
+        GpuShaderWarmup warmup, RenderDiagnostics diagnostics)
     {
         _analyzer = analyzer;
         _debug = debug;
@@ -44,6 +45,7 @@ internal sealed class GpuRenderer
         _publish = publish;
         _publishReconstruction = publishReconstruction;
         _warmup = warmup;
+        _diagnostics = diagnostics;
         _settings = settings;
     }
 
@@ -253,7 +255,7 @@ internal sealed class GpuRenderer
                     graphics.CaptureTimings = debugEnabled;
                     long renderStarted = debugEnabled ? Stopwatch.GetTimestamp() : 0;
                     bool submitted = graphics.Render(elapsed, settings.WhiteNits, settings.PeakNits);
-                    if (submitted) RenderDiagnostics.RecordFrame(activeEffect, _analyzer.PublicationCount);
+                    if (submitted) _diagnostics.RecordFrame(activeEffect, _analyzer.PublicationCount);
                     if (debugEnabled && graphics.LastFrameRendered)
                         _debug.Record(new RenderDebugFrame(true, submitted,
                             Math.Max(0, Stopwatch.GetElapsedTime(renderStarted).TotalMilliseconds

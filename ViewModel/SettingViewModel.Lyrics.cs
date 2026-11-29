@@ -10,21 +10,21 @@ public partial class SettingViewModel
 {
     public bool LyricsCacheEnabled
     {
-        get => AppSettings.LyricsCacheEnabled;
-        set => AppSettings.LyricsCacheEnabled = value;
+        get => _settings.LyricsCacheEnabled;
+        set => _settings.LyricsCacheEnabled = value;
     }
 
     public string LyricsCacheFolder
     {
-        get => AppSettings.LyricsCacheFolder;
-        set => AppSettings.LyricsCacheFolder = value;
+        get => _settings.LyricsCacheFolder;
+        set => _settings.LyricsCacheFolder = value;
     }
 
     public string LyricsCacheLocation
     {
         get
         {
-            try { return LyricsDiskCache.Folder; }
+            try { return LyricsDiskCache.GetFolder(_settings); }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or System.IO.IOException)
             {
                 AppLog.Caught(ex);

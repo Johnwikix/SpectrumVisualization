@@ -67,7 +67,7 @@ internal sealed class FoliaModePlan
                 case "lumiere": Lumiere.Prepare(atlas, request.Width, request.Height, request.Scale, request.Family, request.Weight, token); break;
                 case "cadenza": Cadenza.Prepare(atlas, request.Width, request.Height, request.Scale, request.Family, request.Weight, token); break;
                 case "partita": Partita.Prepare(atlas, request.Width, request.Height, request.Scale, request.Family, request.Weight, token); break;
-                case "tempera": Tempera.Prepare(atlas, request.Width, request.Height, request.Scale, request.Family, request.Weight, token, request.Song.Palette); break;
+                case "tempera": Tempera.Prepare(atlas, request.Width, request.Height, request.Scale, request.Family, request.Weight, token, request.Song.Palette, request.TemperaDecor); break;
                 case "fume": Fume.Prepare(atlas, request.Width, request.Height, request.Scale, request.Family, request.Weight, token); break;
                 case "diorama": Diorama.Prepare(atlas, token, request.Song.Palette); break;
                 case "tilt": Tilt.Prepare(atlas, request.Width, request.Height, request.Scale, request.Family, request.Weight, token); break;
@@ -132,7 +132,8 @@ internal sealed class FoliaScenePreparation : IDisposable
                 || working.Family != request.Family || working.Weight != request.Weight || working.Mode != request.Mode
                 || working.Width != request.Width || working.Height != request.Height || working.Scale != request.Scale
                 || request.Mode == "machi" && (working.MachiScene != request.MachiScene || working.MachiIdleScene != request.MachiIdleScene)
-                || working.Background != request.Background || working.Theme != request.Theme)
+                || working.Background != request.Background || working.Theme != request.Theme
+                || request.Mode == "tempera" && working.TemperaDecor != request.TemperaDecor)
                 CancelWorker();
             if (Interlocked.Exchange(ref _ready, null) is { } replaced)
                 _retired.Enqueue(replaced);

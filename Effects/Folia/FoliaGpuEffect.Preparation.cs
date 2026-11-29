@@ -15,18 +15,18 @@ internal sealed unsafe partial class FoliaGpuEffect
     private FoliaSceneRequest DesiredScene(FoliaSong song)
     {
         float dpi = _size.PixelsPerDip;
-        string mode = AppSettings.FoliaLyricMode;
-        string machiScene = AppSettings.FoliaMachiScene;
+        string mode = _settings.FoliaLyricMode;
+        string machiScene = _settings.FoliaMachiScene;
         if (_failedMachiSelection is { } failed && (mode != "machi" || !ReferenceEquals(song, failed.Song)
-            || machiScene != failed.Scene || AppSettings.FoliaMachiDenoiser != failed.Denoiser))
+            || machiScene != failed.Scene || _settings.FoliaMachiDenoiser != failed.Denoiser))
             _failedMachiSelection = null;
         if (mode == "machi" && (!_hardwareRaytracing || _failedMachiSelection != null)) mode = "classic";
         string? idleScene = null;
         if (mode == "machi" && machiScene == "auto" && song.Title.Length == 0 && _machiPlan != null)
             idleScene = _activeRequest.Song.Title.Length != 0 ? _machiPlan.SceneId : _activeRequest.MachiIdleScene;
-        return new(song, AppSettings.FoliaFontFamily, AppSettings.FoliaFontWeight,
-            mode, AppSettings.FoliaBackground, _size.OutputWidth / dpi,
-            _size.OutputHeight / dpi, AppSettings.FoliaFontScale, AppSettings.FoliaTemperaDecor, AppSettings.FoliaResolvedTheme, machiScene, idleScene);
+        return new(song, _settings.FoliaFontFamily, _settings.FoliaFontWeight,
+            mode, _settings.FoliaBackground, _size.OutputWidth / dpi,
+            _size.OutputHeight / dpi, _settings.FoliaFontScale, _settings.FoliaTemperaDecor, _settings.FoliaResolvedTheme, machiScene, idleScene);
     }
 
     private bool ShowsSong(FoliaSong current) => _hasScene && current.Title.Length != 0

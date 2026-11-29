@@ -64,7 +64,7 @@ internal sealed class FoliaSonnetGraphics
         }
     }
 
-    internal void Write(ref FoliaPainter painter, double time, double start, double end, double lastCue,
+    internal void Write(AppSettings settings, ref FoliaPainter painter, double time, double start, double end, double lastCue,
         Vector2 focus, Vector2 anchor, Vector2 cameraOffset, float cameraScale, float cameraRotation, float frameScale,
         Vector3 primary, Vector3 secondary, in FoliaMotionFrame motion, float iconResponse)
     {
@@ -76,9 +76,9 @@ internal sealed class FoliaSonnetGraphics
         {
             if (painter.Remaining < 4096)
                 break;
-            if (command.Layer <= 1 && !AppSettings.FoliaSonnetBackgroundMg
-                || command.Layer == 2 && !AppSettings.FoliaSonnetFixedGeometry
-                || command.Layer == 3 && !AppSettings.FoliaSonnetDecorations)
+            if (command.Layer <= 1 && !settings.FoliaSonnetBackgroundMg
+                || command.Layer == 2 && !settings.FoliaSonnetFixedGeometry
+                || command.Layer == 3 && !settings.FoliaSonnetDecorations)
                 continue;
             float local = command.Span <= 0 ? 1 : Math.Clamp((raw - command.Delay) / command.Span, 0, 1);
             if (local <= 0)

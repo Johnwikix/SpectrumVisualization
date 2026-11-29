@@ -3,6 +3,7 @@ using ComputeSharp;
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using WinExSpectrumTest.Audio;
 using WinExSpectrumTest.Model;
 using WinExSpectrumTest.Rendering;
@@ -18,6 +19,9 @@ internal sealed class SonicTopographyEffect : IDisposable
     private const int RippleSlots = 12;
     private const int MeteorSlots = 40;
     private const int ParticleSlots = 200;
+    private static readonly object HeightFieldPipelineGate = new();
+    private static readonly object ReadyMarker = new();
+    private static readonly ConditionalWeakTable<GraphicsDevice, object> ReadyHeightFieldPipelines = new();
 
     // 原版运行默认（sG 组件 state）：cameraDistance=85, yaw=120, pitch=25, fov=45, lookAt(0,0,0)
     private const float CameraPitch = 25f;
@@ -27,6 +31,7 @@ internal sealed class SonicTopographyEffect : IDisposable
     internal const float FieldOfViewY = 45f;
 
     private readonly SpectrumAnalyzer _analyzer;
+    private readonly AppSettings _settings;
     private readonly GraphicsDevice _device;
     private ReadWriteTexture2D<float4>? _heightField;
     private readonly ReadWriteTexture2D<float4>?[] _heightFields = new ReadWriteTexture2D<float4>?[2];
@@ -108,16 +113,18 @@ internal sealed class SonicTopographyEffect : IDisposable
 
     [DynamicDependency(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.NonPublicFields, typeof(float4))]
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The buffer element is ComputeSharp.Float4; its four primitive float fields are explicitly preserved above.")]
-    public SonicTopographyEffect(GraphicsDevice device, SpectrumAnalyzer analyzer)
+    public SonicTopographyEffect(GraphicsDevice device, SpectrumAnalyzer analyzer, AppSettings settings)
     {
         _device = device;
         _analyzer = analyzer;
+        _settings = settings;
         _shaderData = device.AllocateReadOnlyBuffer<float4>(32);
         try { _upload = device.AllocateUploadBuffer<float4>(32); }
         catch (global::System.Exception caughtException) { AppLog.Caught(caughtException); _shaderData.Dispose(); throw; }
 
-        _lastPulseCount = analyzer.PulseTriggerCount;
-        _lastMeteorCount = analyzer.MeteorTriggerCount;
+        using var audio = analyzer.ReadFrame();
+        _lastPulseCount = audio.PulseTriggerCount;
+        _lastMeteorCount = audio.MeteorTriggerCount;
     }
 
     public void Update(double elapsedSeconds)
@@ -125,7 +132,8 @@ internal sealed class SonicTopographyEffect : IDisposable
         float dt = (float)Math.Clamp(elapsedSeconds, 0.0, 0.1);
         _time += dt;
 
-        ReadOnlySpan<float> features = _analyzer.LatestFeatures;
+        using var audio = _analyzer.ReadFrame();
+        ReadOnlySpan<float> features = audio.Features;
         float energy = features.Length > FeatureIndex.Energy ? features[FeatureIndex.Energy] : 0f;
 
         // Idle wave: gentle breathing when the mix is quiet for a while.
@@ -137,28 +145,28 @@ internal sealed class SonicTopographyEffect : IDisposable
         {
             _idleTimer += dt;
         }
-        bool idleTarget = AppSettings.SonicIdleWaveEnabled && _idleTimer >= 1f;
+        bool idleTarget = _settings.SonicIdleWaveEnabled && _idleTimer >= 1f;
         float idleRate = dt / 1f;
         if (idleTarget) _idleIntensity = Math.Min(1f, _idleIntensity + idleRate);
         else _idleIntensity = Math.Max(0f, _idleIntensity - idleRate);
 
         // Consume beat triggers from the analyzer.
-        int pulseCount = _analyzer.PulseTriggerCount;
+        int pulseCount = audio.PulseTriggerCount;
         if (pulseCount != _lastPulseCount)
         {
             _lastPulseCount = pulseCount;
-            if (AppSettings.SonicRippleEnabled)
+            if (_settings.SonicRippleEnabled)
             {
-                OnBassPulse(_analyzer.PulseTriggerStrength);
+                OnBassPulse(audio.PulseTriggerStrength);
             }
         }
-        int meteorCount = _analyzer.MeteorTriggerCount;
+        int meteorCount = audio.MeteorTriggerCount;
         if (meteorCount != _lastMeteorCount)
         {
             _lastMeteorCount = meteorCount;
-            if (AppSettings.SonicMeteorEnabled)
+            if (_settings.SonicMeteorEnabled)
             {
-                OnMeteorTrigger(_analyzer.MeteorTriggerStrength);
+                OnMeteorTrigger(audio.MeteorTriggerStrength);
             }
         }
 
@@ -198,15 +206,15 @@ internal sealed class SonicTopographyEffect : IDisposable
         }
 
         // Camera orbit.
-        if (AppSettings.SonicAutoRotate)
+        if (_settings.SonicAutoRotate)
         {
-            _yaw = (_yaw + AppSettings.SonicRotateSpeed * dt) % 360f;
+            _yaw = (_yaw + _settings.SonicRotateSpeed * dt) % 360f;
         }
 
         UpdateCamera();
 
         // Smoothly approach the selected theme palette.
-        SonicPalette target = SonicThemes.Resolve(AppSettings.SonicTheme);
+        SonicPalette target = SonicThemes.Resolve(_settings.SonicTheme);
         float lerp = 1f - MathF.Pow(0.95f, dt * 60f);
         _base1 = Vector3.Lerp(_base1, target.BaseColor1, lerp);
         _base2 = Vector3.Lerp(_base2, target.BaseColor2, lerp);
@@ -336,6 +344,17 @@ internal sealed class SonicTopographyEffect : IDisposable
     /// <summary>Gets the linear background used by both rendering paths.</summary>
     internal Vector3 BackgroundColor => _base1;
 
+    /// <summary>Per-device cold start. ComputeSharp can otherwise race its first pipeline lookup across render workers.</summary>
+    internal void PrepareHeightFieldPipeline()
+    {
+        lock (HeightFieldPipelineGate)
+        {
+            if (ReadyHeightFieldPipelines.TryGetValue(_device, out _)) return;
+            PrepareHeightField(_settings.SonicGridSize);
+            ReadyHeightFieldPipelines.Add(_device, ReadyMarker);
+        }
+    }
+
     /// <summary>Updates the small height texture without tracing a full-screen image.</summary>
     internal void PrepareHeightField(int requestedGrid, int frameIndex = 0)
     {
@@ -369,7 +388,8 @@ internal sealed class SonicTopographyEffect : IDisposable
         float cellSize = GridExtent / _gridSize;
         float halfExtent = GridExtent * 0.5f;
 
-        ReadOnlySpan<float> f = _analyzer.LatestFeatures;
+        using var audio = _analyzer.ReadFrame();
+        ReadOnlySpan<float> f = audio.Features;
         context.For(_gridSize, _gridSize, new HeightFieldShader(
             _shaderData, _heightField!,
             _time,
@@ -380,8 +400,8 @@ internal sealed class SonicTopographyEffect : IDisposable
             EaseLift(Feature(f, FeatureIndex.HighMid), 3),
             EnergyLift(Feature(f, FeatureIndex.Energy)),
             _idleIntensity,
-            AppSettings.SonicAudioIntensity,
-            AppSettings.SonicResponseRange,
+            _settings.SonicAudioIntensity,
+            _settings.SonicResponseRange,
             halfExtent,
             cellSize,
             Feature(f, FeatureIndex.Smoothness),
@@ -392,14 +412,15 @@ internal sealed class SonicTopographyEffect : IDisposable
     /// <summary>Renders the reference DDA image used by verification probes.</summary>
     public void Render(ReadWriteTexture2D<float4> target)
     {
-        PrepareHeightField(AppSettings.SonicGridSize);
+        PrepareHeightField(_settings.SonicGridSize);
         using var context = _device.CreateComputeContext();
         int width = target.Width;
         int height = target.Height;
         float cellSize = GridExtent / _gridSize;
         float halfExtent = GridExtent * .5f;
         float barSize = cellSize * .857f;
-        ReadOnlySpan<float> f = _analyzer.LatestFeatures;
+        using var audio = _analyzer.ReadFrame();
+        ReadOnlySpan<float> f = audio.Features;
         context.For(width, height, new TerrainShader(
             _shaderData, _heightField!, target,
             ToFloat3(_cameraPosition),
@@ -420,8 +441,8 @@ internal sealed class SonicTopographyEffect : IDisposable
             Feature(f, FeatureIndex.Brilliance),
             Feature(f, FeatureIndex.Air),
             _glowIntensity,
-            AppSettings.SonicPeakColorEnabled ? 1f : 0f,
-            AppSettings.SonicPeakIntensity));
+            _settings.SonicPeakColorEnabled ? 1f : 0f,
+            _settings.SonicPeakIntensity));
 
 
     }
@@ -429,7 +450,8 @@ internal sealed class SonicTopographyEffect : IDisposable
     /// <summary>Writes the fixed raster constants into caller-owned storage.</summary>
     internal void WriteSceneData(Span<float4> data, float aspect)
     {
-        ReadOnlySpan<float> f = _analyzer.LatestFeatures;
+        using var audio = _analyzer.ReadFrame();
+        ReadOnlySpan<float> f = audio.Features;
         data[0] = new(ToFloat3(_cameraPosition), _tanHalfFovY);
         data[1] = new(ToFloat3(_cameraRight), aspect);
         data[2] = new(ToFloat3(_cameraUp), _time);
@@ -437,8 +459,8 @@ internal sealed class SonicTopographyEffect : IDisposable
         data[4] = new(ToFloat3(_base1), GridExtent * .5f);
         data[5] = new(ToFloat3(_base2), _glowIntensity);
         data[6] = new(ToFloat3(_coolCore), _gridSize);
-        data[7] = new(ToFloat3(_coolEdge), AppSettings.SonicPeakColorEnabled ? 1 : 0);
-        data[8] = new(ToFloat3(_warmCore), AppSettings.SonicPeakIntensity);
+        data[7] = new(ToFloat3(_coolEdge), _settings.SonicPeakColorEnabled ? 1 : 0);
+        data[8] = new(ToFloat3(_warmCore), _settings.SonicPeakIntensity);
         data[9] = new(ToFloat3(_warmEdge), Feature(f, FeatureIndex.Warmth));
         data[10] = new(ToFloat3(_rippleColor), Feature(f, FeatureIndex.Brightness));
         data[11] = new(ToFloat3(_peakColor), Feature(f, FeatureIndex.Sharpness));

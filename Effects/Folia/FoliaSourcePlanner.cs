@@ -99,7 +99,7 @@ internal static partial class FoliaSourcePlanner
         }
     }
     internal static string CreateInput(FoliaTextAtlas atlas, float width, float height, float fontScale, string family, int weight, Vector3[]? palette = null, FoliaSong? nativeSong = null,
-        IReadOnlyDictionary<string, int>? strokeCounts = null, CancellationToken token = default)
+        IReadOnlyDictionary<string, int>? strokeCounts = null, CancellationToken token = default, bool temperaDecor = true)
     {
         token.ThrowIfCancellationRequested();
         var body = GetInputBody(atlas, token);
@@ -135,7 +135,7 @@ internal static partial class FoliaSourcePlanner
                 w.WriteString("accentColor", Hex(palette[3]));
                 w.WriteEndObject();
             }
-            w.WriteBoolean("temperaDecor", Model.AppSettings.FoliaTemperaDecor);
+            w.WriteBoolean("temperaDecor", temperaDecor);
             w.WriteString("seed", atlas.Seed);
             w.WritePropertyName("widths");
             if (body == null)

@@ -699,12 +699,10 @@ internal readonly record struct GpuSceneOptions(int RenderScalePercent, Reconstr
     internal Model.GpuQualitySettings MachiQuality { get; init; }
     internal GpuSceneOptions(int scale, bool antialias, int detail) : this(scale, antialias ? ReconstructionMode.Fxaa : ReconstructionMode.Off, detail) { }
 
-    internal static GpuSceneOptions FromSettings(int detail) => FromQuality(Model.AppSettings.GpuQuality, detail);
-
     internal GpuSceneOptions ForMachi() => MachiQuality.RenderScalePercent > 0 ? FromQuality(MachiQuality, Detail)
         : new(RenderScalePercent, Mode, Detail, DlssPreset);
 
-    private static GpuSceneOptions FromQuality(Model.GpuQualitySettings quality, int detail)
+    internal static GpuSceneOptions FromQuality(Model.GpuQualitySettings quality, int detail)
     {
         var mode = quality.AntiAliasing switch
         {

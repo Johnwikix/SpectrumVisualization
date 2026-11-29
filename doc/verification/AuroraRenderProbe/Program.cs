@@ -63,16 +63,17 @@ public sealed partial class ProbeApp : Application
         int exitCode = 0;
         try
         {
-            using var analyzer = new SpectrumAnalyzer();
+            using var analyzer = new SpectrumAnalyzer(captureAudio: false);
+            var settings = new AppSettings();
             var media = new MediaInfoService();
             typeof(MediaInfoService).GetProperty(nameof(MediaInfoService.Duration))!.SetValue(media, TimeSpan.FromMinutes(3));
             using var effect = new AuroraRingEffect();
-            effect.Initialize(new VisualizerServices { Control = control, Analyzer = analyzer, Media = media });
+            effect.Initialize(new VisualizerServices { Control = control, Analyzer = analyzer, Media = media, Settings = settings });
             effect.OnResize(640, 640);
-            AppSettings.RotationSpeed = 0;
-            AppSettings.CoverPulseEnabled = false;
-            AppSettings.IsDrawRoundSpectrum = true;
-            AppSettings.FontShadow = 70;
+            settings.RotationSpeed = 0;
+            settings.CoverPulseEnabled = false;
+            settings.IsDrawRoundSpectrum = true;
+            settings.FontShadow = 70;
             using var target = new CanvasRenderTarget(control.Device, 640, 640, 96);
             void Frame()
             {
@@ -110,7 +111,7 @@ public sealed partial class ProbeApp : Application
 
             foreach (string mode in new[] { "default", "fade", "wipe", "blur", "elastic", "motion-blur", "pivot", "zoom", "none" })
             {
-                AppSettings.SmtcTextAnimation = mode;
+                settings.SmtcTextAnimation = mode;
                 Frame();
                 Media(effect, $"{mode} 星河 e\u0301 🎵 العربية long title for ellipsis", "新艺术家 New Artist", blue);
                 Frame();
@@ -126,16 +127,16 @@ public sealed partial class ProbeApp : Application
                 Media(effect, $"{mode} 星河 e\u0301 🎵 العربية long title for ellipsis", "新艺术家 New Artist", blue);
                 Frame();
                 Require(!Animating(effect), "Duplicate metadata restarted animation");
-                AppSettings.FontOpacity = 0;
+                settings.FontOpacity = 0;
                 Frame();
-                AppSettings.FontOpacity = 0.5f;
+                settings.FontOpacity = 0.5f;
                 Frame();
                 Require(((CanvasRenderTarget)Field(effect, "_textLayer")!).GetPixelColors().Max(c => c.A) <= 128,
                     "Shadow source did not follow font opacity");
-                AppSettings.FontOpacity = 1;
+                settings.FontOpacity = 1;
                 _results.Add($"PASS: {mode}: CJK, combining marks, emoji, RTL, ellipsis, animated shadow, completion, duplicate metadata, opacity");
             }
-            AppSettings.SmtcTextAnimation = "default";
+            settings.SmtcTextAnimation = "default";
             Media(effect, "first", "one", red);
             Frame();
             Media(effect, "last", "two", blue);

@@ -6,26 +6,26 @@ using System.Threading;
 namespace WinExSpectrumTest.Service;
 
 // Opt-in diagnostics for repeatable desktop verification. No work in release builds.
-internal static class RenderDiagnostics
+internal sealed class RenderDiagnostics(Guid windowId)
 {
     private static readonly bool Enabled = Environment.GetEnvironmentVariable("SPECTRUM_DIAGNOSTICS") == "1";
-    private static long _start;
-    private static long _previous;
-    private static long _publications;
-    private static int _frames;
-    private static double _maxInterval;
-    private static long _totalFrames;
+    private static readonly object LogGate = new();
+    private long _start;
+    private long _previous;
+    private long _publications;
+    private int _frames;
+    private double _maxInterval;
+    private long _totalFrames;
 
     [Conditional("DEBUG")]
-    public static void RecordRenderSuspension(bool suspended)
+    public void RecordRenderSuspension(bool suspended)
     {
         if (!Enabled) return;
-        File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "render-metrics.log"),
-            $"{DateTime.Now:O} Wallpaper rendering: suspended={suspended}, totalFrames={Interlocked.Read(ref _totalFrames)}\n");
+        Write($"{DateTime.Now:O} Wallpaper rendering: suspended={suspended}, totalFrames={Interlocked.Read(ref _totalFrames)}, window={windowId}\n");
     }
 
     [Conditional("DEBUG")]
-    public static void RecordFrame(string? effect, long publications)
+    public void RecordFrame(string? effect, long publications)
     {
         if (!Enabled) return;
         Interlocked.Increment(ref _totalFrames);
@@ -36,8 +36,12 @@ internal static class RenderDiagnostics
         _frames++;
         double elapsed = Stopwatch.GetElapsedTime(_start, now).TotalSeconds;
         if (elapsed < 5) return;
-        File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "render-metrics.log"),
-            $"{DateTime.Now:O} {effect}: FPS={_frames / elapsed:F1}, maxIntervalMs={_maxInterval:F1}, FFT/s={(publications - _publications) / elapsed:F1}\n");
+        Write($"{DateTime.Now:O} {effect}: FPS={_frames / elapsed:F1}, maxIntervalMs={_maxInterval:F1}, FFT/s={(publications - _publications) / elapsed:F1}, window={windowId}\n");
         _start = now; _frames = 0; _maxInterval = 0; _publications = publications;
+    }
+
+    private static void Write(string message)
+    {
+        lock (LogGate) File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "render-metrics.log"), message);
     }
 }

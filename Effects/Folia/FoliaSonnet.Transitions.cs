@@ -13,9 +13,9 @@ internal sealed partial class FoliaSonnet
     private static Transition? ReadTransition(JsonElement item) => item.ValueKind == JsonValueKind.Null ? null
         : new(item.GetProperty("kind").GetString()!, item.GetProperty("startTime").GetDouble(), item.GetProperty("endTime").GetDouble());
 
-    private Vector4 ResolveTransition(int index, double time)
+    private Vector4 ResolveTransition(int index, double time, bool transitions)
     {
-        if (!AppSettings.FoliaSonnetTransitions)
+        if (!transitions)
             return new(0, 0, 1, 0);
         var current = _shots[index];
         if (index > 0 && _shots[index - 1].Paragraph == current.Paragraph)
@@ -63,8 +63,6 @@ internal sealed partial class FoliaSonnet
 
     private static void WriteGuides(ref FoliaPainter painter, Shot shot, double time, Vector2 focus, Vector2 anchor, float scale, float rotation, Vector3 color)
     {
-        if (!AppSettings.FoliaSonnetGuides)
-            return;
         var matrix = Matrix3x2.CreateTranslation(-focus) * Matrix3x2.CreateScale(scale) * Matrix3x2.CreateRotation(rotation) * Matrix3x2.CreateTranslation(anchor);
         foreach (var text in shot.Text)
         {
@@ -115,10 +113,10 @@ internal sealed partial class FoliaSonnet
         }
     }
 
-    internal void WriteOverlay(ref FoliaPainter painter, Vector3 color)
+    internal void WriteOverlay(AppSettings settings, ref FoliaPainter painter, Vector3 color)
     {
         int first = painter.Count;
-        if (AppSettings.FoliaSonnetFrame)
+        if (settings.FoliaSonnetFrame)
         {
             float w = painter.Width, h = painter.Height;
             float x = Math.Max(30, w * .05f), y = Math.Max(30, h * .05f);

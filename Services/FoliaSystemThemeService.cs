@@ -5,7 +5,7 @@ using WinExSpectrumTest.Model;
 namespace WinExSpectrumTest.Services;
 
 /// <summary>Cold OS notifications publish immutable theme state; render workers never access WinRT UI state.</summary>
-internal sealed class FoliaSystemThemeService : IDisposable
+internal sealed class FoliaSystemThemeService(AppSettings settings) : IDisposable
 {
     private readonly object _gate = new();
     private UISettings? _settings;
@@ -17,7 +17,7 @@ internal sealed class FoliaSystemThemeService : IDisposable
         {
             if (_started) return;
             _started = true;
-            AppSettings.Changed += OnSettingsChanged;
+            settings.Changed += OnSettingsChanged;
             RefreshSubscription();
         }
     }
@@ -31,7 +31,7 @@ internal sealed class FoliaSystemThemeService : IDisposable
 
     private void RefreshSubscription()
     {
-        if (AppSettings.FoliaTheme.Variant != "system")
+        if (settings.FoliaTheme.Variant != "system")
         {
             StopSubscription();
             return;
@@ -58,10 +58,10 @@ internal sealed class FoliaSystemThemeService : IDisposable
                 catch (Exception error) { App.WriteCrashLog("Folia system theme update", error.Message, error); }
     }
 
-    private static void Publish(UISettings settings)
+    private void Publish(UISettings uiSettings)
     {
-        var background = settings.GetColorValue(UIColorType.Background);
-        AppSettings.UpdateFoliaSystemTheme(background.R * .2126 + background.G * .7152 + background.B * .0722 >= 128);
+        var background = uiSettings.GetColorValue(UIColorType.Background);
+        settings.UpdateFoliaSystemTheme(background.R * .2126 + background.G * .7152 + background.B * .0722 >= 128);
     }
 
     private void StopSubscription()
@@ -79,7 +79,7 @@ internal sealed class FoliaSystemThemeService : IDisposable
         {
             if (!_started) return;
             _started = false;
-            AppSettings.Changed -= OnSettingsChanged;
+            settings.Changed -= OnSettingsChanged;
             StopSubscription();
         }
     }

@@ -6,13 +6,13 @@ public partial class SettingViewModel
 {
     public string FoliaNebbiaBehind
     {
-        get => AppSettings.FoliaNebbiaBehind;
-        set => AppSettings.FoliaNebbiaBehind = value;
+        get => _settings.FoliaNebbiaBehind;
+        set => _settings.FoliaNebbiaBehind = value;
     }
 
     public string FoliaNebbiaGlass
     {
-        get => AppSettings.FoliaNebbiaGlass;
-        set => AppSettings.FoliaNebbiaGlass = value;
+        get => _settings.FoliaNebbiaGlass;
+        set => _settings.FoliaNebbiaGlass = value;
     }
 }

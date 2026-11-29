@@ -19,7 +19,7 @@ internal static class PipelineChecks
             }
             using var input = new SpectrumAnalyzer(captureAudio: false);
             using var renderer = new GpuGraphics(input, static (_, _, _) => { }, 960, 540,
-                static () => new SonicGpuEffect(), new(50, ReconstructionMode.Fsr, 160));
+                static () => new SonicGpuEffect(ProbeSignal.Settings), new(50, ReconstructionMode.Fsr, 160));
             if (renderer.Reconstruction.Active != ReconstructionMode.Fsr)
                 throw new InvalidOperationException("FSR is required for the pipeline regression");
             for (int i = 0; i < 8; i++) renderer.Render(1d / 120, 200, 1000);
@@ -59,13 +59,13 @@ internal static class PipelineChecks
     {
         using var input = new SpectrumAnalyzer(captureAudio: false);
         using var renderer = new GpuGraphics(input, static (_, _, _) => { }, 801, 451,
-            static () => new SonicGpuEffect(), new(67, mode, 160));
+            static () => new SonicGpuEffect(ProbeSignal.Settings), new(67, mode, 160));
         if (renderer.Reconstruction.Active != mode)
         {
             Console.WriteLine($"SKIP unavailable mode={mode}");
             return [];
         }
-        AppSettings.SonicAutoRotate = true;
+        ProbeSignal.Settings.SonicAutoRotate = true;
         renderer.SeedSimulationForProbe();
         var checkpoints = new List<float4>();
         for (int i = 0; i < 96; i++)
@@ -87,12 +87,12 @@ internal static class PipelineChecks
     {
         using var device = GraphicsDevice.GetDefault();
         Console.WriteLine($"OFFSCREEN pipeline device={device.Name} output=3840x2160 input=50% grid=160 syntheticAudio=true debugLayer=false");
-        AppSettings.SonicAutoRotate = true;
+        ProbeSignal.Settings.SonicAutoRotate = true;
         foreach (var mode in new[] { ReconstructionMode.Fxaa, ReconstructionMode.Fsr, ReconstructionMode.XeSS, ReconstructionMode.Dlss })
         {
             using var input = new SpectrumAnalyzer(captureAudio: false);
             using var renderer = new GpuGraphics(input, static (_, _, _) => { }, 3840, 2160,
-                static () => new SonicGpuEffect(), new(50, mode, 160));
+                static () => new SonicGpuEffect(ProbeSignal.Settings), new(50, mode, 160));
             if (renderer.Reconstruction.Active != mode)
             {
                 Console.WriteLine($"SKIP unavailable mode={mode}");

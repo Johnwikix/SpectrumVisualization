@@ -1,14 +1,13 @@
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using System;
 using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Windows.System.UserProfile;
+using WinExSpectrumTest.Audio;
 using WinExSpectrumTest.Service;
 using WinExSpectrumTest.Services;
-using WinExSpectrumTest.ViewModel;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -20,21 +19,13 @@ namespace WinExSpectrumTest
     /// </summary>
     public partial class App : Application
     {
-        public static MainWindow MainWindow { get; private set; }
         internal static bool IsChineseLanguage { get; private set; }
         public static MediaInfoService MediaInfoService { get; private set; } = new();
-        internal static FoliaPlaybackService FoliaPlayback { get; } = new(MediaInfoService);
-        public static IServiceProvider Services { get; private set; }
+        private static VisualizerWindowManager? _windows;
         internal static Rendering.GpuShaderWarmup ShaderWarmup { get; } = new();
-        private static FoliaSystemThemeService FoliaSystemTheme { get; } = new();
-        private static readonly IHost _host = Host.CreateDefaultBuilder()
-             .ConfigureServices((context, services) =>
-             {
-                 services.AddSingleton(_ => new WinExSpectrumTest.Audio.SpectrumAnalyzer(captureAudio: !FoliaPlaybackService.PreviewEnabled));
-                 services.AddSingleton<SettingViewModel>();
-             }).Build();
+        private static SpectrumAnalyzer? _analyzer;
 
-        // Prevent eager beforefieldinit execution from running Host construction before Program installs diagnostics.
+        // Keep service initialization after Program installs diagnostics.
         static App() { }
 
         /// <summary>
@@ -45,7 +36,8 @@ namespace WinExSpectrumTest
             UnhandledException += OnXamlUnhandledException;
             GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;
             InitializeComponent();
-            Services = _host.Services;
+            // Keep the UI dispatcher alive through asynchronous shutdown after the last HWND closes.
+            DispatcherShutdownMode = Microsoft.UI.Xaml.DispatcherShutdownMode.OnExplicitShutdown;
 
             try
             {
@@ -96,42 +88,36 @@ namespace WinExSpectrumTest
         }
 
         private static Task? _startupTask;
-        private static bool _settingsLoaded;
-
         private static async Task StartAsync()
         {
-            AppLog.Info("Starting application services and loading settings.");
-            await _host.StartAsync();
+            AppLog.Info("Loading visualizer window settings.");
+            var settings = await DataJsonService.LoadWindowSettingsAsync();
             if (IsExiting) return;
-            await DataJsonService.LoadSettingAsync();
-            _settingsLoaded = true;
-            if (IsExiting) return;
-            FoliaSystemTheme.Start();
             if (FoliaPlaybackService.PreviewEnabled)
             {
-                Model.AppSettings.VisualEffect = "folia";
-                Model.AppSettings.WallpaperEnabled = false;
+                foreach (var profile in settings)
+                {
+                    profile.VisualEffect = "folia";
+                    profile.WallpaperEnabled = false;
+                }
             }
+            if (settings.Count > 0)
+                _ = ShaderWarmup.Start(Effects.EffectRegistry.Resolve(settings[0].VisualEffect).Host);
+
+            var dispatcher = DispatcherQueue.GetForCurrentThread();
+            _analyzer = new SpectrumAnalyzer(captureAudio: false);
+            var windows = new VisualizerWindowManager(dispatcher, _analyzer);
+            _windows = windows;
+            await windows.RestoreAsync(settings);
             if (IsExiting) return;
-            _ = ShaderWarmup.Start(Effects.EffectRegistry.Resolve(Model.AppSettings.VisualEffect).Host);
-            MainWindow = new MainWindow();
-            try { MainWindow.RestoreWindowPlacement(); }
-            catch (Exception ex) { WriteCrashLog("Window placement startup", ex.Message, ex); }
-            MainWindow.Activate();
-            var dispatcher = MainWindow.DispatcherQueue;
-            Microsoft.UI.Dispatching.DispatcherQueueHandler showExisting = MainWindow.ShowFromActivation;
+
+            DispatcherQueueHandler showExisting = windows.ShowFromActivation;
             Program.Instance?.Listen(() =>
             {
                 if (!dispatcher.TryEnqueue(showExisting))
                     AppLog.Info("Activation was rejected because the UI dispatcher is stopping.");
             });
-            AppLog.Info($"Main window ready; version={MainWindow.ViewModel.AppVersion}; wallpaper={Model.AppSettings.WallpaperEnabled}; background={Model.AppSettings.IsRunningBackend}; effect={Model.AppSettings.VisualEffect}.");
-            if (Model.AppSettings.WallpaperEnabled)
-            {
-                // Let WinUI finish its first layout before reparenting its HWND.
-                if (!MainWindow.DispatcherQueue.TryEnqueue(MainWindow.RestoreStartupWallpaper))
-                    AppLog.Info("Startup wallpaper request rejected by the UI dispatcher.");
-            }
+            AppLog.Info($"Restored {windows.OpenWindows.Count} visualizer window(s).");
             // SMTC session enumeration can take hundreds of milliseconds; don't let it
             // delay the first frame. Effects receive late media updates through events.
             if (!FoliaPlaybackService.PreviewEnabled) _ = MediaInfoService.InitializeAsync();
@@ -151,47 +137,29 @@ namespace WinExSpectrumTest
         private static async Task ExitAsync(int exitCode)
         {
             AppLog.Info($"Application shutdown requested; exitCode={exitCode}.");
-            // Startup may still be awaiting settings/Host. Stop its continuation before releasing services.
+            // Startup may still be restoring settings or windows.
             if (_startupTask != null)
             {
                 try { await _startupTask; }
                 catch (Exception error) { AppLog.Caught(error, "Startup ended with a failure during shutdown."); }
             }
-            try { FoliaSystemTheme.Dispose(); }
-            catch (Exception ex) { WriteCrashLog("Theme shutdown", ex.Message, ex); }
             Task warmupShutdown = CleanupAsync("Shader warmup shutdown", ShaderWarmup.StopAsync);
             Task shaderMaintenance = CleanupAsync("Shader cache shutdown", Rendering.ShaderCacheMaintenance.StopAsync);
-            try { MainWindow?.RememberWindowPlacement(); }
-            catch (Exception ex) { WriteCrashLog("Window placement shutdown", ex.Message, ex); }
-            try { if (_settingsLoaded) DataJsonService.SaveSettingNow(); }
-            catch (Exception ex) { WriteCrashLog("Settings shutdown", ex.Message, ex); }
-            try
+            if (_windows is { } windows) await CleanupAsync("Window shutdown", windows.StopAsync);
+            if (_analyzer is { } analyzer)
             {
-                if (MainWindow != null) await MainWindow.StopRenderingAsync();
-            }
-            catch (Exception ex)
-            {
-                WriteCrashLog("Render shutdown", ex.Message, ex);
+                await CleanupAsync("Audio shutdown", analyzer.StopAsync);
+                try { analyzer.Dispose(); }
+                catch (Exception error) { AppLog.Caught(error, "Audio disposal"); }
             }
             await shaderMaintenance;
             await warmupShutdown;
             try { await MediaInfoService.StopAsync(); }
             catch (Exception ex) { WriteCrashLog("Media shutdown", ex.Message, ex); }
-            try { await FoliaPlayback.StopAsync(); }
-            catch (Exception ex) { WriteCrashLog("Lyrics shutdown", ex.Message, ex); }
             try { Effects.Folia.FoliaSourcePlanner.ClearResults(); }
             catch (Exception error) { AppLog.Caught(error, "Folia source cache cleanup failed."); }
             try { Effects.Folia.FoliaGlyphCache.ClearMemory(); }
             catch (Exception error) { AppLog.Caught(error, "Folia glyph cache cleanup failed."); }
-            try { MainWindow?.ReleaseWallpaper(); }
-            catch (Exception ex) { WriteCrashLog("Wallpaper shutdown", ex.Message, ex); }
-            try
-            {
-                await _host.StopAsync();
-            }
-            catch (Exception ex) { WriteCrashLog("Service shutdown", ex.Message, ex); }
-            try { _host.Dispose(); }
-            catch (Exception ex) { WriteCrashLog("Service disposal", ex.Message, ex); }
             AppLog.Info("Application shutdown completed.");
             await Task.Run(AppLog.Shutdown);
             Environment.Exit(exitCode);

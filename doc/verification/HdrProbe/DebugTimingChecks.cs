@@ -19,7 +19,7 @@ internal static class DebugTimingChecks
             VerifyStatistics();
             using var input = new SpectrumAnalyzer(captureAudio: false);
             using var renderer = new GpuGraphics(input, static (_, _, _) => { }, 960, 540,
-                static () => new SonicGpuEffect(), new(67, ReconstructionMode.Fxaa, 80));
+                static () => new SonicGpuEffect(ProbeSignal.Settings), new(67, ReconstructionMode.Fxaa, 80));
             renderer.VerifyTimingTransitions();
             renderer.VerifySharedQualityWithSecondEffect();
             foreach (var mode in new[] { ReconstructionMode.Off, ReconstructionMode.Fxaa, ReconstructionMode.Smaa,
@@ -139,20 +139,20 @@ namespace WinExSpectrumTest.Rendering
 
         internal void VerifySharedQualityWithSecondEffect()
         {
-            var saved = Model.AppSettings.GpuQuality;
+            var saved = ProbeSignal.Settings.GpuQuality;
             try
             {
                 var descriptor = new Effects.EffectDescriptor("probe-shared-quality", "", Effects.EffectHost.Gpu, false,
                     static () => new ProbeEffect(static () => { }, false));
-                Model.AppSettings.GpuQuality = new(50, "smaa", "m");
+                ProbeSignal.Settings.GpuQuality = new(50, "smaa", "m");
                 ChangeEffect(descriptor.CreateGpu!);
-                Configure(descriptor.GetSceneOptions());
+                Configure(descriptor.GetSceneOptions(ProbeSignal.Settings));
                 Render(1d / 120, 200, 1000);
                 if (_size.Width != 480 || _size.Height != 270 || _activeMode != ReconstructionMode.Smaa ||
                     Math.Abs(ReadLinearScene()[0].X - .25f) > .001f)
                     throw new InvalidOperationException("Second GPU effect did not inherit shared scale / AA");
-                Model.AppSettings.GpuAntiAliasing = "dlss";
-                Configure(descriptor.GetSceneOptions());
+                ProbeSignal.Settings.GpuAntiAliasing = "dlss";
+                Configure(descriptor.GetSceneOptions(ProbeSignal.Settings));
                 Render(1d / 120, 200, 1000);
                 if (Reconstruction.Requested != ReconstructionMode.Dlss || _activeMode != ReconstructionMode.Fxaa)
                     throw new InvalidOperationException("Effect without temporal inputs did not fall back safely");
@@ -161,8 +161,8 @@ namespace WinExSpectrumTest.Rendering
             }
             finally
             {
-                Model.AppSettings.GpuQuality = saved;
-                ChangeEffect(static () => new SonicGpuEffect());
+                ProbeSignal.Settings.GpuQuality = saved;
+                ChangeEffect(static () => new SonicGpuEffect(ProbeSignal.Settings));
             }
         }
 

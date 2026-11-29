@@ -39,7 +39,7 @@ internal sealed unsafe partial class FoliaGpuEffect
             return true;
         if (background == "latent")
             return !_activeScene!.Scene.Colors.AsSpan().SequenceEqual(incoming.Colors);
-        bool usesCover = background is "monet" or "nomand" || background == "common" && AppSettings.FoliaCoverBackground;
+        bool usesCover = background is "monet" or "nomand" || background == "common" && _settings.FoliaCoverBackground;
         return usesCover && !FoliaSong.SameCoverImage(previous, next);
     }
 

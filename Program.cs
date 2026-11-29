@@ -16,7 +16,7 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        // Initialize managed diagnostics before constructing App/Host or loading XAML.
+        // Initialize managed diagnostics before constructing App or loading XAML.
         string fallback = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SpectrumVisualization", "Logs");
         AppLog.Initialize(fallback);
         AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;

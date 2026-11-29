@@ -10,33 +10,98 @@ public sealed partial class MainWindow
 {
     private MainWindowPlacement? _windowedPlacementBeforeFullScreen;
     private MainWindowPlacement? _widgetPlacementBeforeWallpaper;
+    private bool _usingFallbackDisplay;
+    private bool _movingWidgetPlacement;
+
+    internal VisualizerDisplay? CurrentDisplay => WallpaperDisplay ?? _windows.DisplayFor(
+        DisplayArea.GetFromWindowId(_appWindow.Id, DisplayAreaFallback.None)) ?? _windows.PrimaryDisplay;
 
     internal void RestoreWindowPlacement()
     {
-        if (AppSettings.MainWindowPlacement is not { HasValidBounds: true } placement) return;
-
-        var bounds = GetBounds(placement);
-        var display = DisplayArea.GetFromRect(bounds, DisplayAreaFallback.None);
-        if ((display ?? DisplayArea.Primary) is not { } target) return;
-
-        // The desktop App SDK returns WorkArea in virtual-screen coordinates, like AppWindow.Position.
-        var work = target.WorkArea;
-        if (work.Width <= 0 || work.Height <= 0) return;
-
-        bounds = FitWindowBounds(bounds, work, center: display is null);
-        // Moving can change DPI and resize the window. Set the saved pixel size after moving.
-        _appWindow.Move(new PointInt32(bounds.X, bounds.Y));
-        var size = new SizeInt32(bounds.Width, bounds.Height);
-        _appWindow.Resize(size);
-        if (_appWindow.Size.Width != size.Width || _appWindow.Size.Height != size.Height)
-            _appWindow.Resize(size);
-
-        if (placement.IsMaximized && _appWindow.Presenter is OverlappedPresenter presenter)
-            presenter.Maximize();
-        if (placement.IsFullScreen && !AppSettings.WallpaperEnabled)
-            SetFullScreen(true);
-        UpdateMaximizeGlyph();
+        var placement = Settings.MainWindowPlacement;
+        var savedDisplay = GetPlacementDisplay(placement);
+        var preferred = _windows.PreferredDisplay(this);
+        _usingFallbackDisplay = Settings.TargetDisplayId is not null && preferred is null;
+        var target = Settings.TargetDisplayId is null ? savedDisplay ?? _windows.PrimaryDisplay : preferred ?? _windows.PrimaryDisplay;
+        if (target is not null)
+            ApplyWidgetPlacement(placement, target, center: target.RuntimeId != savedDisplay?.RuntimeId);
     }
+
+    internal void SetDisplayPreference(string? targetDisplayId, VisualizerDisplay? target)
+    {
+        var placement = _wallpaperHost is null ? CaptureWidgetPlacement() : _widgetPlacementBeforeWallpaper;
+        Settings.TargetDisplayId = targetDisplayId;
+        _usingFallbackDisplay = false;
+        if (_hiddenToTray && _wallpaperHost is null)
+        {
+            if (placement is { HasValidBounds: true } hiddenPlacement)
+                Settings.MainWindowPlacement = KeepPlacementOnDisplay(hiddenPlacement, target);
+            return;
+        }
+        if (_wallpaperHost is null && target is not null && target.RuntimeId != CurrentDisplay?.RuntimeId)
+            ApplyWidgetPlacement(placement, target, center: true);
+        RememberWindowPlacement();
+    }
+
+    private void KeepWidgetOnAvailableDisplay()
+    {
+        var current = _windows.DisplayFor(DisplayArea.GetFromWindowId(_appWindow.Id, DisplayAreaFallback.None));
+        var preferred = _windows.PreferredDisplay(this);
+        var target = Settings.TargetDisplayId is null ? current ?? _windows.PrimaryDisplay : preferred ?? _windows.PrimaryDisplay;
+        if (target is null) return;
+
+        bool useFallback = Settings.TargetDisplayId is not null && preferred is null;
+        bool returningToPreferred = _usingFallbackDisplay && !useFallback;
+        _usingFallbackDisplay = useFallback;
+        var placement = returningToPreferred ? Settings.MainWindowPlacement : CaptureWidgetPlacement();
+        bool changingDisplay = target.RuntimeId != current?.RuntimeId;
+        if (!returningToPreferred && !changingDisplay && (IsFullScreen ||
+            _appWindow.Presenter is OverlappedPresenter { State: not OverlappedPresenterState.Restored })) return;
+
+        if (returningToPreferred || changingDisplay || (placement is { HasValidBounds: true } validPlacement &&
+            !FitWindowBounds(GetBounds(validPlacement), target.WorkArea, center: false).Equals(GetBounds(validPlacement))))
+        {
+            bool center = returningToPreferred ? GetPlacementDisplay(placement)?.RuntimeId != target.RuntimeId : changingDisplay;
+            ApplyWidgetPlacement(placement, target, center);
+        }
+        RememberWindowPlacement();
+    }
+
+    private void ApplyWidgetPlacement(MainWindowPlacement? placement, VisualizerDisplay display, bool center)
+    {
+        var work = display.WorkArea;
+        if (work.Width <= 0 || work.Height <= 0) return;
+        var size = _appWindow.Size;
+        var bounds = placement is { HasValidBounds: true } validPlacement
+            ? GetBounds(validPlacement) : new RectInt32(work.X, work.Y, size.Width, size.Height);
+        bounds = FitWindowBounds(bounds, work, center);
+
+        _movingWidgetPlacement = true;
+        try
+        {
+            if (IsFullScreen) SetFullScreen(false);
+            if (_appWindow.Presenter is OverlappedPresenter presenter &&
+                presenter.State != OverlappedPresenterState.Restored) presenter.Restore(activateWindow: false);
+
+            // Move first so a DPI change cannot consume the desired physical client size.
+            _appWindow.Move(new PointInt32(bounds.X, bounds.Y));
+            size = new SizeInt32(bounds.Width, bounds.Height);
+            _appWindow.Resize(size);
+            if (_appWindow.Size.Width != size.Width || _appWindow.Size.Height != size.Height)
+                _appWindow.Resize(size);
+
+            if (placement is { IsMaximized: true } && !Settings.WallpaperEnabled &&
+                _appWindow.Presenter is OverlappedPresenter maximized) maximized.Maximize();
+            if (placement is { IsFullScreen: true } && !Settings.WallpaperEnabled)
+                SetFullScreen(true);
+            UpdateMaximizeGlyph();
+        }
+        finally { _movingWidgetPlacement = false; }
+    }
+
+    private VisualizerDisplay? GetPlacementDisplay(MainWindowPlacement? placement) =>
+        placement is { HasValidBounds: true } validPlacement
+            ? _windows.DisplayFor(DisplayArea.GetFromRect(GetBounds(validPlacement), DisplayAreaFallback.None)) : null;
 
     private static RectInt32 GetBounds(MainWindowPlacement placement) =>
         new(placement.X, placement.Y, placement.Width, placement.Height);
@@ -59,10 +124,21 @@ public sealed partial class MainWindow
 
     internal void RememberWindowPlacement()
     {
+        if (_usingFallbackDisplay) return;
         var placement = _wallpaperHost != null || _changingWallpaper
             ? _widgetPlacementBeforeWallpaper
             : CaptureWidgetPlacement();
-        if (placement is { HasValidBounds: true }) AppSettings.MainWindowPlacement = placement;
+        if (placement is { HasValidBounds: true } validPlacement)
+            Settings.MainWindowPlacement = KeepPlacementOnDisplay(validPlacement, _windows.PreferredDisplay(this));
+    }
+
+    private void TrackWidgetPlacement()
+    {
+        if (_movingWidgetPlacement || _changingWallpaper || _wallpaperHost is not null || _usingFallbackDisplay) return;
+        if (Settings.TargetDisplayId is not null && !string.Equals(Settings.TargetDisplayId, CurrentDisplay?.Id,
+                StringComparison.OrdinalIgnoreCase)) return;
+        var placement = CaptureWidgetPlacement();
+        if (placement is { HasValidBounds: true }) Settings.MainWindowPlacement = placement;
     }
 
     private MainWindowPlacement? CaptureWidgetPlacement()
@@ -70,7 +146,7 @@ public sealed partial class MainWindow
         if (!IsFullScreen) return CaptureWindowedPlacement();
         if (_windowedPlacementBeforeFullScreen is not { } placement) return null;
 
-        var display = DisplayArea.GetFromWindowId(_appWindow.Id, DisplayAreaFallback.None);
+        var display = CurrentDisplay;
         return KeepPlacementOnDisplay(placement with { IsFullScreen = true }, display);
     }
 
@@ -87,12 +163,12 @@ public sealed partial class MainWindow
 
         // Windows retains the restore rectangle while maximized or minimized.
         if (!WindowHelper.TryGetNormalWindowBounds(_hwnd, out var bounds, out bool usesWorkspaceCoordinates)) return null;
-        var display = DisplayArea.GetFromWindowId(_appWindow.Id, DisplayAreaFallback.None);
+        var display = CurrentDisplay;
         if (usesWorkspaceCoordinates && display != null)
         {
             // WINDOWPLACEMENT subtracts the taskbar inset. Add only the difference between the two screen origins.
             var work = display.WorkArea;
-            var monitor = display.OuterBounds;
+            var monitor = display.Bounds;
             bounds.X += work.X - monitor.X;
             bounds.Y += work.Y - monitor.Y;
         }
@@ -102,14 +178,14 @@ public sealed partial class MainWindow
         return KeepPlacementOnDisplay(placement, display);
     }
 
-    private static MainWindowPlacement KeepPlacementOnDisplay(MainWindowPlacement placement, DisplayArea? display)
+    private static MainWindowPlacement KeepPlacementOnDisplay(MainWindowPlacement placement, VisualizerDisplay? display)
     {
         if (!placement.HasValidBounds || display is null) return placement;
 
         // Moving a maximized or fullscreen window can leave its restore rectangle on the previous monitor.
         var bounds = GetBounds(placement);
         var restoreDisplay = DisplayArea.GetFromRect(bounds, DisplayAreaFallback.None);
-        if (restoreDisplay?.DisplayId.Value == display.DisplayId.Value) return placement;
+        if (restoreDisplay?.DisplayId.Value == display.RuntimeId) return placement;
 
         var work = display.WorkArea;
         if (work.Width <= 0 || work.Height <= 0) return placement;

@@ -46,7 +46,7 @@ internal sealed unsafe partial class FoliaGpuEffect
     private (FoliaSong Song, string Scene, string Denoiser)? _failedMachiSelection;
     private void RecordMachiFailure(in FoliaSceneRequest request)
     {
-        string requested = AppSettings.FoliaMachiDenoiser;
+        string requested = _settings.FoliaMachiDenoiser;
         // A failure in the old mode must not prevent a newly requested mode from starting.
         if (ResolveMachiDenoising(requested) == MachiDenoisingRequested)
             _failedMachiSelection = (request.Song, request.MachiScene, requested);
@@ -54,8 +54,8 @@ internal sealed unsafe partial class FoliaGpuEffect
     public bool MachiHdrOutput { private get; set; }
     public bool HasMachiNeonPeak => _nativeStage == FoliaNativeStage.Machi && _machiFrame.NeonPeakEnabled;
     public bool UsesMachiReconstruction => _hardwareRaytracing && _failedMachiSelection == null
-        && (AppSettings.FoliaLyricMode == "machi" || (_hasScene && _activeRequest.Mode == "machi"));
-    public MachiDenoisingMode RequestedMachiDenoising => ResolveMachiDenoising(AppSettings.FoliaMachiDenoiser);
+        && (_settings.FoliaLyricMode == "machi" || (_hasScene && _activeRequest.Mode == "machi"));
+    public MachiDenoisingMode RequestedMachiDenoising => ResolveMachiDenoising(_settings.FoliaMachiDenoiser);
     private MachiDenoisingMode ResolveMachiDenoising(string requested) => requested switch
     {
         "none" => MachiDenoisingMode.None,
@@ -98,10 +98,10 @@ internal sealed unsafe partial class FoliaGpuEffect
         _ => FoliaNativeStage.None
     };
 
-    private static int NebbiaWindowSetting()
+    private int NebbiaWindowSetting()
     {
-        int behind = AppSettings.FoliaNebbiaBehind switch { "aquarium" => 1, "backdrop" => 2, _ => 0 };
-        int glass = AppSettings.FoliaNebbiaGlass switch { "dew" => 1, "snow" => 2, _ => 0 };
+        int behind = _settings.FoliaNebbiaBehind switch { "aquarium" => 1, "backdrop" => 2, _ => 0 };
+        int glass = _settings.FoliaNebbiaGlass switch { "dew" => 1, "snow" => 2, _ => 0 };
         return behind + glass * 3;
     }
 
@@ -117,7 +117,7 @@ internal sealed unsafe partial class FoliaGpuEffect
     private void PrepareStageTargets(FoliaNativeStage stage)
     {
         if (stage != FoliaNativeStage.Machi && _machiEnvironment.TimeOfDay != null
-            && _activeRequest.Mode != "machi" && AppSettings.FoliaLyricMode != "machi")
+            && _activeRequest.Mode != "machi" && _settings.FoliaLyricMode != "machi")
             _machiEnvironment = default;
         if (stage == _targetStage && (stage != FoliaNativeStage.Machi || _machiPlan!.SceneId == _installedMachiScene))
             return;
@@ -287,12 +287,12 @@ internal sealed unsafe partial class FoliaGpuEffect
     }
 
     private int WriteNativeStage(Span<FoliaInstance> instances, double position, float width, float height, float scale,
-        int anchor, in FoliaMotionFrame motion, bool reset)
+        int anchor, in FoliaMotionFrame motion, bool reset, ReadOnlySpan<float> features)
     {
         var atlas = _atlas!;
         var song = _song!;
         var painter = new FoliaPainter(instances, width, height);
-        _negativeInk = AppSettings.FoliaMetaphorNegative;
+        _negativeInk = _settings.FoliaMetaphorNegative;
         _data[38] = new((float)_nativeStage, motion.Onset, motion.Low, _negativeInk ? 1 : 0);
         _data[39] = default;
         _metaphorShot = -1;
@@ -324,7 +324,7 @@ internal sealed unsafe partial class FoliaGpuEffect
             case FoliaNativeStage.Machi:
                 int active = atlas.Timeline.FindActive(anchor, position);
                 int board = _machiPlan!.LyricTarget(active);
-                UpdateMachiFrame(song, position, anchor, board, reset);
+                UpdateMachiFrame(song, position, anchor, board, reset, features);
                 _nativeForegroundCount = _machiPlan.WritePanel(instances, board, position, _animation, scale, _lyricsVisible);
                 if (anchor < 0) return _nativeForegroundCount;
                 var subtitles = new FoliaPainter(instances[_nativeForegroundCount..], width, height);
@@ -466,21 +466,21 @@ internal sealed unsafe partial class FoliaGpuEffect
     private float? _machiDoor;
     private double _machiCycleSeconds;
     private MachiNeonMotion _machiNeonMotion;
-    private void UpdateMachiFrame(FoliaSong song, double position, int anchor, int board, bool resetLyrics)
+    private void UpdateMachiFrame(FoliaSong song, double position, int anchor, int board, bool resetLyrics, ReadOnlySpan<float> features)
     {
         bool firstEnvironmentFrame = _machiEnvironment.TimeOfDay == null;
         float delta = Math.Clamp(_data[1].W, 0, .1f);
-        string timeOfDay = AppSettings.FoliaMachiTimeOfDay;
+        string timeOfDay = _settings.FoliaMachiTimeOfDay;
         bool cycling = timeOfDay == "cycle";
         bool startCycle = cycling && _machiEnvironment.TimeOfDay != timeOfDay;
         if (cycling)
             _machiCycleSeconds = startCycle ? 0 : (_machiCycleSeconds + delta) % FoliaMachi.CycleDurationSeconds;
         var environment = FoliaMachi.UpdateEnvironment(ref _machiEnvironment, timeOfDay,
-            AppSettings.FoliaMachiWeather, song, DateTime.Now, delta, firstEnvironmentFrame, _machiPlan!.SceneId, _machiCycleSeconds);
-        _machiMotionWeight = Math.Clamp(_machiMotionWeight + (AppSettings.FoliaMachiMotion ? delta : -delta) * .25f, 0, 1);
+            _settings.FoliaMachiWeather, song, DateTime.Now, delta, firstEnvironmentFrame, _machiPlan!.SceneId, _machiCycleSeconds);
+        _machiMotionWeight = Math.Clamp(_machiMotionWeight + (_settings.FoliaMachiMotion ? delta : -delta) * .25f, 0, 1);
         // SMTC can briefly stop its clock between tracks. The street keeps its own time.
         var asset = _machi!;
-        var cameraKey = (Asset: asset, Aspect: (float)_size.Width / _size.Height, FocalLengthMm: AppSettings.FoliaMachiFocalLengthMm);
+        var cameraKey = (Asset: asset, Aspect: (float)_size.Width / _size.Height, FocalLengthMm: _settings.FoliaMachiFocalLengthMm);
         var camera = _machiMotionWeight == 0 && cameraKey == _machiStaticCameraKey
             ? _machiFrame.Camera
             : asset.CreateCamera(cameraKey.Aspect, _backgroundTime, _machiMotionWeight, cameraKey.FocalLengthMm);
@@ -506,9 +506,9 @@ internal sealed unsafe partial class FoliaGpuEffect
         _lightData[MachiSteamLighting + 1] = new(environment.SunDirection, 0);
         _lightData[MachiSteamLighting + 2] = new(environment.SunRadiance, 0);
         _lightData[11] = new(environment.SkyTop, camera.FocusDistance);
-        float neonStrength = AppSettings.FoliaRealtimeMotion ? AppSettings.FoliaMachiNeonStrength : 0;
+        float neonStrength = _settings.FoliaRealtimeMotion ? _settings.FoliaMachiNeonStrength : 0;
         long audioPublication = _analyzer.PublicationCount;
-        var neonColorShift = _machiNeonMotion.Update(_analyzer.LatestFeatures, _data[1].W, neonStrength,
+        var neonColorShift = _machiNeonMotion.Update(features, _data[1].W, neonStrength,
             firstEnvironmentFrame, audioPublication);
         bool neonPeakEnabled = MachiHdrOutput;
         _lightData[10] = new(asset.SceneHalf, weatherTime, flash, neonPeakEnabled ? 2 : 0);
@@ -517,7 +517,7 @@ internal sealed unsafe partial class FoliaGpuEffect
         _machiFrame = new(camera, environment.SkyTop, environment.SunDirection, environment.SunRadiance,
             environment.Wetness, (float)_data[1].W, firstEnvironmentFrame || startCycle || focalLengthChanged, MachiRayReconstructionRequested)
         {
-            SamplesPerPixel = AppSettings.FoliaMachiSamplesPerPixel, MaxBounces = AppSettings.FoliaMachiMaxBounces,
+            SamplesPerPixel = _settings.FoliaMachiSamplesPerPixel, MaxBounces = _settings.FoliaMachiMaxBounces,
             HemiSky = environment.HemiSky, HemiGround = environment.HemiGround, CityGlow = environment.CityGlow,
             NoVacancy = _machiPlan.UpdateVacancy(board, delta, resetLyrics || firstEnvironmentFrame, ref _machiChorus, ref _machiVacancyChorus),
             AmbientTime = weatherTime, Rain = environment.Rain, Puddles = _machiEnvironment.PuddlePattern,
@@ -550,7 +550,7 @@ internal sealed unsafe partial class FoliaGpuEffect
         var depth = _machiBackend.SurfaceDepth;
         var neonPeak = _machiBackend.NeonPeak;
         _lightData[MachiDepthPostIndex] = new(_machiBackend.SurfaceDepthUvOffset,
-            AppSettings.FoliaMachiChromaticAberration ? 1 : 0, AppSettings.FoliaMachiDepthOfField ? 1 : 0);
+            _settings.FoliaMachiChromaticAberration ? 1 : 0, _settings.FoliaMachiDepthOfField ? 1 : 0);
         SetFoliaState(commands);
         commands.ResourceBarrierTransition(depth, ResourceStates.NonPixelShaderResource, ResourceStates.PixelShaderResource);
         commands.ResourceBarrierTransition(neonPeak, ResourceStates.NonPixelShaderResource, ResourceStates.PixelShaderResource);

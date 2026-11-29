@@ -16,15 +16,12 @@ internal static class LyricsDiskCache
 {
     private static readonly SemaphoreSlim IoGate = new(1, 1);
     private static readonly Lazy<string> DefaultFolder = new(ResolveDefaultFolder);
-    internal static string Folder
+    internal static string GetFolder(AppSettings settings)
     {
-        get
-        {
-            string configured = AppSettings.LyricsCacheFolder;
-            if (string.IsNullOrWhiteSpace(configured)) return DefaultFolder.Value;
-            if (!Path.IsPathFullyQualified(configured)) throw new ArgumentException("The lyrics cache folder must be an absolute path.");
-            return Path.GetFullPath(configured);
-        }
+        string configured = settings.LyricsCacheFolder;
+        if (string.IsNullOrWhiteSpace(configured)) return DefaultFolder.Value;
+        if (!Path.IsPathFullyQualified(configured)) throw new ArgumentException("The lyrics cache folder must be an absolute path.");
+        return Path.GetFullPath(configured);
     }
 
     private static string ResolveDefaultFolder()
@@ -39,15 +36,17 @@ internal static class LyricsDiskCache
         }
     }
 
-    internal static async Task<LyricsContent?> ReadAsync(LyricsTrack track, CancellationToken token)
+    internal static async Task<LyricsContent?> ReadAsync(AppSettings settings, LyricsTrack track, CancellationToken token)
     {
-        if (!AppSettings.LyricsCacheEnabled) return null;
+        if (!settings.LyricsCacheEnabled) return null;
         try
         {
-            string file = Path.Combine(Folder, track.CacheKey + ".lyrics.json");
+            string folder = GetFolder(settings);
+            string file = Path.Combine(folder, track.CacheKey + ".lyrics.json");
             if (!File.Exists(file)) return null;
             var entry = JsonSerializer.Deserialize(await LyricsTextFile.ReadAsync(file, token).ConfigureAwait(false),
                 SettingsJsonContext.Default.LyricsCacheEntry);
+            if (!settings.LyricsCacheEnabled || !string.Equals(folder, GetFolder(settings), StringComparison.OrdinalIgnoreCase)) return null;
             if (entry is null || entry.Version != 1 || entry.Title is null || entry.Artist is null || entry.Album is null || entry.Original is null ||
                 new LyricsTrack(entry.Title, entry.Artist, entry.Album, 0).CacheKey != track.CacheKey) return null;
             var content = new LyricsContent(entry.Original, entry.Translation);
@@ -60,15 +59,15 @@ internal static class LyricsDiskCache
         }
     }
 
-    internal static async Task WriteAsync(LyricsTrack track, LyricsContent content, CancellationToken token)
+    internal static async Task WriteAsync(AppSettings settings, LyricsTrack track, LyricsContent content, CancellationToken token)
     {
-        if (!AppSettings.LyricsCacheEnabled) return;
+        if (!settings.LyricsCacheEnabled) return;
         await IoGate.WaitAsync(token).ConfigureAwait(false);
         string? temporary = null;
         try
         {
-            if (!AppSettings.LyricsCacheEnabled) return;
-            string folder = Folder;
+            if (!settings.LyricsCacheEnabled) return;
+            string folder = GetFolder(settings);
             Directory.CreateDirectory(folder);
             string file = Path.Combine(folder, track.CacheKey + ".lyrics.json");
             temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -81,7 +80,7 @@ internal static class LyricsDiskCache
             if (Encoding.UTF8.GetByteCount(json) > LyricsTextFile.MaxBytes) return;
             await File.WriteAllTextAsync(temporary, json, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            if (!AppSettings.LyricsCacheEnabled || !string.Equals(folder, Folder, StringComparison.OrdinalIgnoreCase)) return;
+            if (!settings.LyricsCacheEnabled || !string.Equals(folder, GetFolder(settings), StringComparison.OrdinalIgnoreCase)) return;
             File.Move(temporary, file, true);
             temporary = null;
         }

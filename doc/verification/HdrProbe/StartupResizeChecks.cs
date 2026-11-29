@@ -23,7 +23,7 @@ internal static class StartupResizeChecks
             Require(ReferenceEquals(work, warmup.Start(EffectHost.Win2D)), "Warmup must be single-flight");
             Require(Stopwatch.GetElapsedTime(started).TotalMilliseconds < 1000, "Start blocked the caller");
             using (var live = new GpuGraphics(input, static (_, _, _) => { }, 320, 180,
-                static () => new SonicGpuEffect(), new(50, ReconstructionMode.Dlss, 80), deferReconstruction: true))
+                static () => new SonicGpuEffect(ProbeSignal.Settings), new(50, ReconstructionMode.Dlss, 80), deferReconstruction: true))
             {
                 Require(live.Reconstruction.Active == ReconstructionMode.Fxaa, "Startup must render spatial fallback");
                 int frames = 0;
@@ -88,7 +88,7 @@ internal static class StartupResizeChecks
     {
         using var resized = new AutoResetEvent(false);
         int callbacks = 0, width = 0, height = 0, failed = 0;
-        var effect = new EffectDescriptor("probe-sonic", "", EffectHost.Gpu, false, static () => new SonicGpuEffect(), null);
+        var effect = new EffectDescriptor("probe-sonic", "", EffectHost.Gpu, false, static () => new SonicGpuEffect(ProbeSignal.Settings), null);
         var settings = new GpuRenderSettings(320, 180, true, false, 200, 1000, 60, effect, new(100, ReconstructionMode.Fsr, 80));
         var worker = new GpuRenderer(input, 0, (chain, w, h) =>
             {
@@ -98,7 +98,7 @@ internal static class StartupResizeChecks
                 Interlocked.Increment(ref callbacks);
                 resized.Set();
             }, status => { if (status == HdrOutputMode.Failed) Interlocked.Increment(ref failed); }, settings,
-            static _ => { }, new RenderDebugStatistics(), warmup);
+            static _ => { }, new RenderDebugStatistics(), warmup, new WinExSpectrumTest.Service.RenderDiagnostics(Guid.NewGuid()));
         worker.Start();
         try
         {

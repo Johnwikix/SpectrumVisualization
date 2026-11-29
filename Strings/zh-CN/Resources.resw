@@ -249,6 +249,39 @@
     <value>关于</value>
   </data>
   <data name="GeneralEffectSection.Text" xml:space="preserve"><value>效果</value></data>
+  <data name="VisualizerWindowSettings.Header" xml:space="preserve"><value>窗口和显示器</value></data>
+  <data name="VisualizerWindowName.Header" xml:space="preserve"><value>窗口名称</value></data>
+  <data name="VisualizerWindowNameInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>窗口名称</value></data>
+  <data name="VisualizerDisplay.Header" xml:space="preserve"><value>首选显示器</value></data>
+  <data name="VisualizerDisplay.Description" xml:space="preserve"><value>选择此窗口及其壁纸使用的显示器。</value></data>
+  <data name="VisualizerDisplayInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>首选显示器</value></data>
+  <data name="VisualizerOtherSettings.Header" xml:space="preserve"><value>其他窗口</value></data>
+  <data name="VisualizerOtherWindowInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>选择其他窗口</value></data>
+  <data name="VisualizerOtherSettingsOpen.Content" xml:space="preserve"><value>打开设置</value></data>
+  <data name="VisualizerCreateWindow.Header" xml:space="preserve"><value>创建可视化窗口</value></data>
+  <data name="VisualizerCreateWindowButton.Content" xml:space="preserve"><value>新建窗口</value></data>
+  <data name="VisualizerCloseWindow.Header" xml:space="preserve"><value>关闭此可视化窗口</value></data>
+  <data name="VisualizerCloseWindow.Description" xml:space="preserve"><value>打开至少两个可视化窗口时可用。</value></data>
+  <data name="VisualizerCloseWindowButton.Content" xml:space="preserve"><value>关闭窗口</value></data>
+  <data name="WindowSettingsTitle" xml:space="preserve"><value>{0}设置</value></data>
+  <data name="WindowDisplayAutomatic" xml:space="preserve"><value>自动</value></data>
+  <data name="WindowDisplayPrimary" xml:space="preserve"><value>{0}（主显示器）</value></data>
+  <data name="WindowDisplayDisconnected" xml:space="preserve"><value>显示器已断开</value></data>
+  <data name="WindowDefaultLabel" xml:space="preserve"><value>窗口 {0}</value></data>
+  <data name="WindowDuplicateLabel" xml:space="preserve"><value>{0}（窗口 {1}）</value></data>
+  <data name="WindowSaveError" xml:space="preserve"><value>无法保存此窗口的设置。</value></data>
+  <data name="WindowMoveError" xml:space="preserve"><value>无法将此窗口移到所选显示器。</value></data>
+  <data name="WindowCreateError" xml:space="preserve"><value>无法创建可视化窗口。</value></data>
+  <data name="WindowCloseError" xml:space="preserve"><value>无法关闭此可视化窗口。</value></data>
+  <data name="WindowCloseDialogTitle" xml:space="preserve"><value>关闭此可视化窗口？</value></data>
+  <data name="WindowCloseDialogMessage" xml:space="preserve"><value>此窗口将关闭并从启动恢复列表移除。</value></data>
+  <data name="WindowCloseDialogConfirm" xml:space="preserve"><value>关闭窗口</value></data>
+  <data name="TrayWindows.Text" xml:space="preserve"><value>可视化窗口</value></data>
+  <data name="TrayWindowActions" xml:space="preserve"><value>窗口操作</value></data>
+  <data name="TrayCreateWindowItem.Text" xml:space="preserve"><value>新建窗口</value></data>
+  <data name="TrayCreateWindow" xml:space="preserve"><value>新建窗口</value></data>
+  <data name="TrayShowWindow" xml:space="preserve"><value>显示窗口</value></data>
+  <data name="TrayOpenWindowSettings" xml:space="preserve"><value>打开设置</value></data>
   <data name="GeneralQualitySection.Text" xml:space="preserve"><value>画质与渲染</value></data>
   <data name="GeneralAudioSection.Text" xml:space="preserve"><value>音频</value></data>
   <data name="GeneralAppearanceSection.Text" xml:space="preserve"><value>外观</value></data>
@@ -263,7 +296,7 @@
   <data name="FoliaFontSection.Text" xml:space="preserve"><value>歌词字体</value></data>
   <data name="FoliaSourceSection.Text" xml:space="preserve"><value>歌词来源</value></data>
   <data name="WallpaperMode.Text" xml:space="preserve">
-    <value>壁纸模式（主屏幕）</value>
+    <value>壁纸模式</value>
   </data>
   <data name="WallpaperErrorTitle" xml:space="preserve">
     <value>壁纸模式不可用</value>
@@ -322,19 +355,19 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
 {2} | 由 Win2D 与合成器调度</value></data>
   <data name="RenderDebugTearing" xml:space="preserve"><value>已启用无垂直同步呈现</value></data>
   <data name="RenderDebugComposed" xml:space="preserve"><value>兼容呈现（可能受合成器限速）</value></data>
-  <data name="ResetSettings.Header" xml:space="preserve"><value>重置所有设置</value></data>
-  <data name="ResetSettings.Description" xml:space="preserve"><value>将全部设置恢复为默认值；壁纸模式会被关闭，当前效果与窗口外观立即还原。</value></data>
+  <data name="ResetSettings.Header" xml:space="preserve"><value>重置窗口设置</value></data>
+  <data name="ResetSettings.Description" xml:space="preserve"><value>恢复此窗口的默认可视化设置并关闭壁纸模式。</value></data>
   <data name="ResetSettingsButton.Content" xml:space="preserve"><value>重置</value></data>
-  <data name="ResetSettingsDialogTitle" xml:space="preserve"><value>重置所有设置</value></data>
-  <data name="ResetSettingsDialogMessage" xml:space="preserve"><value>所有设置将恢复为默认值，此操作无法撤销。是否继续？</value></data>
+  <data name="ResetSettingsDialogTitle" xml:space="preserve"><value>重置此窗口的设置？</value></data>
+  <data name="ResetSettingsDialogMessage" xml:space="preserve"><value>恢复默认可视化设置，保留窗口名称、位置和首选显示器。</value></data>
   <data name="ResetSettingsDialogConfirm" xml:space="preserve"><value>重置</value></data>
   <data name="ResetSettingsDialogCancel" xml:space="preserve"><value>取消</value></data>
   <data name="GpuSettingsScope.Text" xml:space="preserve"><value>GPU 画质适用于直接使用交换链绘制的效果，包括音域回响和辞曲新境。町景可在专属设置中覆盖抗锯齿和渲染比例。</value></data>
   <data name="GpuAntiAliasing.Description" xml:space="preserve"><value>FXAA / SMAA 处理画面边缘；XeSS / FSR / DLSS 使用时域重建，需要效果提供深度与运动矢量。不支持时自动回退到 FXAA。</value></data>
   <data name="GpuReconstructionStatus.Header" xml:space="preserve"><value>当前 GPU 渲染状态</value></data>
   <data name="GpuReconstructionWin2D" xml:space="preserve"><value>当前为 Win2D 效果；已保存的 GPU 画质设置会在切换到 GPU 效果时生效。</value></data>
-  <data name="WallpaperButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>切换壁纸模式（主显示器）</value></data>
-  <data name="WallpaperButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>切换壁纸模式（主显示器）；可通过托盘恢复窗口</value></data>
+  <data name="WallpaperButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>切换壁纸模式</value></data>
+  <data name="WallpaperButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>切换此窗口的壁纸模式。可通过托盘恢复窗口。</value></data>
   <data name="RenderDebugAa" xml:space="preserve"><value>抗锯齿 / 重建 GPU</value></data>
   <data name="RenderDebugAaOutput" xml:space="preserve"><value>抗锯齿＋输出 GPU</value></data>
   <data name="FoliaEffectName" xml:space="preserve"><value>辞曲新境</value></data>
@@ -594,7 +627,7 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="FoliaThemeOption_system.Content" xml:space="preserve"><value>跟随系统</value></data>
   <data name="FoliaKeywordColors.Description" xml:space="preserve"><value>根据音节时长自动选择延长音，并生成与主题协调的颜色；普通行级歌词不推断强调。</value></data>
   <data name="RunInBackground.Header" xml:space="preserve"><value>关闭后在后台运行</value></data>
-  <data name="RunInBackground.Description" xml:space="preserve"><value>关闭窗口时保留托盘和壁纸；从托盘菜单选择“退出”可完全退出。</value></data>
+  <data name="RunInBackground.Description" xml:space="preserve"><value>关闭此窗口后，可通过托盘恢复窗口。此窗口的壁纸继续运行。</value></data>
   <data name="RunInBackgroundToggle.AutomationProperties.Name" xml:space="preserve"><value>关闭后在后台运行</value></data>
   <data name="DiagnosticLogs.Header" xml:space="preserve"><value>诊断日志</value></data>
   <data name="DiagnosticLogs.Description" xml:space="preserve"><value>记录启动、壁纸挂接和异常详情。复现问题后，请将日志文件提供给开发者。</value></data>

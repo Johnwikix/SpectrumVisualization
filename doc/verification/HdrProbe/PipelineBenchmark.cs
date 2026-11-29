@@ -12,7 +12,7 @@ internal static class PipelineBenchmark
         int grid = args.Contains("--grid80") ? 80 : args.Contains("--grid320") ? 320 : 160;
         bool reverse = args.Contains("--reverse");
         using var device = GraphicsDevice.GetDefault();
-        AppSettings.SonicAutoRotate = true;
+        ProbeSignal.Settings.SonicAutoRotate = true;
         Console.WriteLine($"OFFSCREEN device={device.Name} output=3840x2160 grid={grid} syntheticAudio=true debugLayer=false reverse={reverse}");
         var configurations = new (ReconstructionMode Mode, int Scale, string Preset)[]
         {
@@ -32,7 +32,7 @@ internal static class PipelineBenchmark
             // Fresh simulation/history gives each mode identical camera/audio trajectories.
             using var input = new SpectrumAnalyzer(captureAudio: false);
             using var renderer = new GpuGraphics(input, static (_, _, _) => { }, 3840, 2160,
-                static () => new SonicGpuEffect(), new(config.Scale, config.Mode, grid, config.Preset));
+                static () => new SonicGpuEffect(ProbeSignal.Settings), new(config.Scale, config.Mode, grid, config.Preset));
             if (renderer.Reconstruction.Active != config.Mode)
                 throw new InvalidOperationException($"Requested {config.Mode}, active {renderer.Reconstruction.Active}");
             using var queries = renderer.CreateTimingQueries();

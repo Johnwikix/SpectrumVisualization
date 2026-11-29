@@ -2,12 +2,13 @@ using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
+using Windows.Graphics;
 using WinExSpectrumTest.Service;
 
 namespace WinExSpectrumTest.Helper;
 
 /// <summary>
-/// Embeds a window below Explorer's icons, on the primary monitor (including the
+/// Embeds a window below Explorer's icons, on one monitor (including the
 /// taskbar area). Does not change the user's wallpaper file or Explorer's styles.
 /// All calls must run on the window's UI thread.
 /// </summary>
@@ -36,7 +37,7 @@ internal sealed class DesktopWallpaperHost
         AppLog.Info($"Wallpaper snapshot: HWND=0x{window:X}, parent=0x{_originalParent:X}, style=0x{_style:X}, exStyle=0x{_exStyle:X}, bounds=({_bounds.Left},{_bounds.Top})-({_bounds.Right},{_bounds.Bottom}), DPI={GetDpiForWindow(window)}.");
     }
 
-    public void Attach()
+    public void Attach(RectInt32 bounds)
     {
         AppLog.Info("Wallpaper attach: locating Explorer desktop host.");
         (_desktop, _icons) = FindDesktop();
@@ -52,21 +53,21 @@ internal sealed class DesktopWallpaperHost
         WindowHelper.EnsureLayered(_window);
         AppLog.Info($"Wallpaper attach: styles applied; reparenting HWND=0x{_window:X} to host=0x{_desktop:X}, icons=0x{_icons:X}.");
         ChangeParent(_desktop);
-        FitPrimaryMonitor(force: true);
+        FitMonitor(bounds, force: true);
         AppLog.Info($"Wallpaper attach completed; actual parent=0x{GetParent(_window):X}, DPI={GetDpiForWindow(_window)}.");
     }
 
-    /// <summary>Handle primary-display changes and desktop host recreation.</summary>
-    public void Refresh()
+    /// <summary>Handle changes in monitor geometry and desktop host recreation.</summary>
+    public void Refresh(RectInt32 bounds)
     {
         if (!IsWindow(_desktop) || GetParent(_window) != _desktop ||
             (_icons != IntPtr.Zero && !IsWindow(_icons)))
         {
             AppLog.Info($"Wallpaper host changed: host=0x{_desktop:X}, parent=0x{GetParent(_window):X}, icons=0x{_icons:X}; reattaching.");
-            Attach();
+            Attach(bounds);
             return;
         }
-        FitPrimaryMonitor(force: false);
+        FitMonitor(bounds, force: false);
     }
 
     public void Restore()
@@ -83,25 +84,34 @@ internal sealed class DesktopWallpaperHost
         AppLog.Info("Wallpaper widget restore completed.");
     }
 
-    private void FitPrimaryMonitor(bool force)
+    private void FitMonitor(RectInt32 bounds, bool force)
     {
-        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        Check(GetMonitorInfo(MonitorFromPoint(default, 1 /* MONITOR_DEFAULTTOPRIMARY */), ref info));
-        Rect bounds = info.Monitor;
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+            throw new ArgumentException("The wallpaper monitor has invalid bounds.", nameof(bounds));
         // Also compare the actual screen rectangle: moving a secondary monitor
         // changes Progman's origin even when the primary monitor is unchanged.
         Check(GetWindowRect(_window, out Rect current));
-        bool correctLayer = _icons == IntPtr.Zero || GetWindow(_window, 3 /* GW_HWNDPREV */) == _icons;
-        if (!force && bounds.Equals(current) && correctLayer) return;
+        if (!force && bounds.X == current.Left && bounds.Y == current.Top &&
+            bounds.Width == current.Right - current.Left && bounds.Height == current.Bottom - current.Top &&
+            IsBelowDesktopIcons()) return;
 
         // Explorer's host can start at a negative virtual-screen coordinate.
-        // Convert the physical primary-monitor origin to parent-client coordinates.
-        var origin = new WindowHelper.POINT { X = bounds.Left, Y = bounds.Top };
+        // Convert the physical monitor origin to parent-client coordinates.
+        var origin = new WindowHelper.POINT { X = bounds.X, Y = bounds.Y };
         Check(ScreenToClient(_desktop, ref origin));
-        AppLog.Info($"Wallpaper fit: host=0x{_desktop:X}, monitor=({bounds.Left},{bounds.Top})-({bounds.Right},{bounds.Bottom}), client origin=({origin.X},{origin.Y}), DPI={GetDpiForWindow(_window)}, force={force}.");
-        Check(SetWindowPos(_window, _icons, origin.X, origin.Y,
-            bounds.Right - bounds.Left, bounds.Bottom - bounds.Top,
+        AppLog.Info($"Wallpaper fit: host=0x{_desktop:X}, monitor={bounds}, client origin=({origin.X},{origin.Y}), DPI={GetDpiForWindow(_window)}, force={force}.");
+        Check(SetWindowPos(_window, _icons, origin.X, origin.Y, bounds.Width, bounds.Height,
             SwpNoActivate | SwpFrameChanged | SwpShowWindow));
+    }
+
+    private bool IsBelowDesktopIcons()
+    {
+        if (_icons == IntPtr.Zero) return true;
+        // Other wallpaper windows may share this parent. They can also sit below the icons.
+        const uint previousSibling = 3;
+        for (nint sibling = GetWindow(_window, previousSibling); sibling != 0; sibling = GetWindow(sibling, previousSibling))
+            if (sibling == _icons) return true;
+        return false;
     }
 
     private static (IntPtr Host, IntPtr Icons) FindDesktop()
@@ -179,19 +189,9 @@ internal sealed class DesktopWallpaperHost
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct Rect : IEquatable<Rect>
+    private struct Rect
     {
         public int Left, Top, Right, Bottom;
-        public readonly bool Equals(Rect other) => Left == other.Left && Top == other.Top &&
-            Right == other.Right && Bottom == other.Bottom;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MonitorInfo
-    {
-        public int Size;
-        public Rect Monitor, Work;
-        public uint Flags;
     }
 
     private delegate bool EnumWindowProc(IntPtr hwnd, IntPtr parameter);
@@ -223,10 +223,6 @@ internal sealed class DesktopWallpaperHost
     private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool ScreenToClient(IntPtr hwnd, ref WindowHelper.POINT point);
-    [DllImport("user32.dll")]
-    private static extern IntPtr MonitorFromPoint(WindowHelper.POINT point, uint flags);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr window);
 }

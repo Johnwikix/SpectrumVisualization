@@ -5,11 +5,12 @@ using Vortice.Direct3D;
 using Vortice.Direct3D12;
 using Vortice.DXGI;
 using WinExSpectrumTest.Rendering;
+using WinExSpectrumTest.Model;
 
 namespace WinExSpectrumTest.Effects.Sonic;
 
 /// <summary>Renders instanced terrain and projected particles into the host's linear scene.</summary>
-internal sealed unsafe partial class SonicGpuEffect : IGpuVisualizerEffect, ITemporalGpuEffect, IBufferedGpuEffect
+internal sealed unsafe partial class SonicGpuEffect(AppSettings settings) : IGpuVisualizerEffect, ITemporalGpuEffect, IBufferedGpuEffect
 {
     private const int ParticleCapacity = (40 * 2 + 200) * 6;
     // 29 float4 scene constants, rounded to the 256-byte CBV alignment.
@@ -82,7 +83,8 @@ internal sealed unsafe partial class SonicGpuEffect : IGpuVisualizerEffect, ITem
     {
         _device = services.Device;
         SelectFrame(0);
-        _simulation = new SonicTopographyEffect(services.Compute, services.Analyzer);
+        _simulation = new SonicTopographyEffect(services.Compute, services.Analyzer, settings);
+        _simulation.PrepareHeightFieldPipeline();
         _srv = _device.CreateDescriptorHeap(new(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView, 4, DescriptorHeapFlags.ShaderVisible));
         _dsv = _device.CreateDescriptorHeap(new(DescriptorHeapType.DepthStencilView, 2));
         _temporalRtv = _device.CreateDescriptorHeap(new(DescriptorHeapType.RenderTargetView, 4));

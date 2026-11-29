@@ -15,13 +15,15 @@ namespace WinExSpectrumTest.Effects.Folia;
 internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITemporalGpuEffect, IMachiRenderEffect
 {
     private readonly FoliaPlaybackState playback;
+    private readonly AppSettings _settings;
     private readonly bool _forceCpuGlyphs;
     private readonly FoliaGlyphStore _glyphStore;
     private FoliaGpuGlyphAtlas _glyphAtlas = null!;
     private int _glyphVersion;
-    internal FoliaGpuEffect(FoliaPlaybackState playback, bool forceCpuGlyphs = false)
+    internal FoliaGpuEffect(FoliaPlaybackState playback, AppSettings settings, bool forceCpuGlyphs = false)
     {
         this.playback = playback;
+        _settings = settings;
         _forceCpuGlyphs = forceCpuGlyphs;
         _glyphStore = new();
         _preparation = new(_glyphStore);
@@ -81,12 +83,12 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             if (_nativeStage == FoliaNativeStage.Metaphor)
             {
                 int shot = ShowsSong(request.Song) ? _metaphor!.ShotAt(_sampledPosition) : -1;
-                metaphorCut = _negativeInk != AppSettings.FoliaMetaphorNegative
+                metaphorCut = _negativeInk != _settings.FoliaMetaphorNegative
                     || _metaphorShot >= 0 && shot >= 0 && shot != _metaphorShot;
             }
             return _upload is { Complete: true } upload && upload.Scene.Request.Matches(request) && ChangesSceneTopology(request)
                 && (request.Mode != "machi" || MachiPipelinePrepared)
-                || _lastImageEffect != AppSettings.FoliaImageEffect || _lastCoverBackground != AppSettings.FoliaCoverBackground
+                || _lastImageEffect != _settings.FoliaImageEffect || _lastCoverBackground != _settings.FoliaCoverBackground
                 || _nativeStage == FoliaNativeStage.Nebbia && NebbiaWindowSetting() != _nebbiaWindowSetting
                 || metaphorCut;
         }
@@ -304,22 +306,24 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         bool motionReset = songChanged || modeChanged || seek || elapsedSeconds > .25;
         bool localHistoryCut = showedSong != _lyricsVisible || !ReferenceEquals(previousScene, _activeScene)
             || _lyricsVisible && seek;
-        var motion = _realtimeMotion.Update(_analyzer.LatestFeatures, elapsedSeconds,
-            AppSettings.FoliaRealtimeMotion && (native || mode is "sonnet" or "diorama" or "pendolo"), clock.Playing, motionReset);
-        _sonnet.Motion = mode == "sonnet" ? motion.Scale(AppSettings.FoliaSonnetMotionStrength) : default;
-        _diorama.SetMotion(mode == "diorama" ? motion.Scale(AppSettings.FoliaDioramaMotionStrength) : default, position, motionReset);
-        _pendolo.Motion = mode == "pendolo" ? motion.Scale(AppSettings.FoliaPendoloMotionStrength) : default;
+        using var audio = _analyzer.ReadFrame();
+        ReadOnlySpan<float> features = audio.Features;
+        var motion = _realtimeMotion.Update(features, elapsedSeconds,
+            _settings.FoliaRealtimeMotion && (native || mode is "sonnet" or "diorama" or "pendolo"), clock.Playing, motionReset);
+        _sonnet.Motion = mode == "sonnet" ? motion.Scale(_settings.FoliaSonnetMotionStrength) : default;
+        _diorama.SetMotion(mode == "diorama" ? motion.Scale(_settings.FoliaDioramaMotionStrength) : default, position, motionReset);
+        _pendolo.Motion = mode == "pendolo" ? motion.Scale(_settings.FoliaPendoloMotionStrength) : default;
         _lastMode = mode;
         _lastBackground = backgroundMode;
-        _lastImageEffect = AppSettings.FoliaImageEffect;
-        _lastCoverBackground = AppSettings.FoliaCoverBackground;
+        _lastImageEffect = _settings.FoliaImageEffect;
+        _lastCoverBackground = _settings.FoliaCoverBackground;
         _lastPosition = position;
         if (_lyricsVisible)
             _stagePosition = position;
         else if (ambientPlaying)
             _stagePosition += delta;
-        float energy = Math.Clamp(_analyzer.LatestFeatures[FeatureIndex.Energy], 0, 1);
-        _sonnet.SetAudio(_analyzer.LatestFeatures, elapsedSeconds, clock.Playing && mode == "sonnet");
+        float energy = Math.Clamp(features[FeatureIndex.Energy], 0, 1);
+        _sonnet.SetAudio(features, elapsedSeconds, clock.Playing && mode == "sonnet");
         if (backgroundChanged)
         {
             _backgroundTime = 0;
@@ -340,7 +344,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         bool windowBackdrop = nebbia && _nebbiaWindowSetting % 3 == 2;
         // PrepareFrame follows the preceding-frame fence. Exclusive mode resources can
         // be released here instead of retaining the largest visited mode until shutdown.
-        bool needsBloom = mode is "lumiere" or "hanabi" || mode == "machi" && AppSettings.FoliaMachiBloom;
+        bool needsBloom = mode is "lumiere" or "hanabi" || mode == "machi" && _settings.FoliaMachiBloom;
         if (!needsBloom && _bloom != null)
         {
             _bloom.Dispose();
@@ -377,14 +381,14 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         }
         _data[0] = new(_size.Width, _size.Height, _size.OutputWidth, _size.OutputHeight);
         _data[1] = new(backgroundMode is "monet" or "nomand" ? (float)_backgroundTime : (float)_animation, (float)position, energy, (float)elapsedSeconds);
-        _data[2] = new(FoliaSettings.IndexOf(FoliaSettings.BackgroundModes, backgroundMode), FoliaSettings.IndexOf(FoliaSettings.LyricModes, mode), FoliaSettings.IndexOf(FoliaSettings.ImageEffects, AppSettings.FoliaImageEffect), 1);
+        _data[2] = new(FoliaSettings.IndexOf(FoliaSettings.BackgroundModes, backgroundMode), FoliaSettings.IndexOf(FoliaSettings.LyricModes, mode), FoliaSettings.IndexOf(FoliaSettings.ImageEffects, _settings.FoliaImageEffect), 1);
         _data[27] = _data[3];
         _data[3] = new(_temporal ? _frame.JitterX : 0, _temporal ? _frame.JitterY : 0,
             _frame.Reset ? 1 : 0, localHistoryCut ? 1 : 0);
         for (int i = 0; i < 10; i++)
             _data[4 + i] = new(song.Palette[i % song.Palette.Length], 1);
         _data[14] = new(_atlas!.Width, _atlas.Height, song.CoverWidth, song.CoverHeight);
-        _data[15] = new(AppSettings.FoliaCoverBackground ? 1 : 0, FoliaDistanceField.Range, _size.PixelsPerDip, _temporal ? 1 : 0);
+        _data[15] = new(_settings.FoliaCoverBackground ? 1 : 0, FoliaDistanceField.Range, _size.PixelsPerDip, _temporal ? 1 : 0);
         _data[16] = new(_monetDrift.At(_backgroundTime), 0);
         _data[17] = _data[6];
         _data[18] = _data[5];
@@ -397,7 +401,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             if (_latentTarget == null)
                 ResizeLatent();
         }
-        _latent.Update(backgroundMode == "latent", !ambientPlaying, elapsedSeconds, _analyzer.LatestFeatures,
+        _latent.Update(_settings, backgroundMode == "latent", !ambientPlaying, elapsedSeconds, features,
             _data.AsSpan(17, 6), out _data[23], out _data[24], out _data[25]);
         // Upload heaps are write-combined. Layout and camera passes read earlier instances;
         // perform those passes in cached CPU memory, then upload once with the SIMD span copy.
@@ -412,10 +416,10 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             if (clock.Playing)
                 _nebbiaTime = (_nebbiaTime + delta) % 3600;
         }
-        _backgroundCount = (native && !windowBackdrop) || (mode == "fume" && backgroundMode == "common") ? 0 : _geometry.Write(instances, song, (int)_data[2].X, (float)_animation, energy, layoutWidth, layoutHeight, !ambientPlaying, _analyzer.LatestFeatures);
+        _backgroundCount = (native && !windowBackdrop) || (mode == "fume" && backgroundMode == "common") ? 0 : _geometry.Write(instances, song, (int)_data[2].X, (float)_animation, energy, layoutWidth, layoutHeight, !ambientPlaying, features);
         if ((int)_data[2].Y == 12)
         {
-            _lumiere.Update(new Span<Vector4>(_lightData, 52), song, _stagePosition, _size.Width, _size.Height, _analyzer.LatestFeatures[FeatureIndex.Bass]);
+            _lumiere.Update(_settings, new Span<Vector4>(_lightData, 52), song, _stagePosition, _size.Width, _size.Height, features[FeatureIndex.Bass]);
         }
         if ((int)_data[2].Y == 1)
         {
@@ -424,20 +428,20 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         }
         if ((int)_data[2].Y == 3)
         {
-            _fume.SetAudio(_analyzer.LatestFeatures, clock.Playing);
+            _fume.SetAudio(features, clock.Playing);
         }
         if ((int)_data[2].Y == 8)
         {
             _diorama.Energy = energy;
             _diorama.FrameDelta = (float)elapsedSeconds;
-            _diorama.SetSurfaceAudio(_analyzer.LatestFeatures, elapsedSeconds, position, clock.Playing, motionReset);
+            _diorama.SetSurfaceAudio(features, elapsedSeconds, position, clock.Playing, motionReset);
             if (modeChanged)
                 _diorama.ResetMotion();
         }
         if (mode == "pendolo" && _pendolo.Mesh.Length > 0)
         {
             int active = _atlas.Timeline.FindActive(lineIndex, position);
-            _pendolo.Update(elapsedSeconds, position, active, _analyzer.LatestFeatures[FeatureIndex.Bass], ambientPlaying, lineIndex, _atlas.Lines.Length);
+            _pendolo.Update(elapsedSeconds, position, active, features[FeatureIndex.Bass], ambientPlaying, lineIndex, _atlas.Lines.Length);
             _pendolo.WriteTransforms(new Span<Vector4>(_clockTransforms, 33));
             if (!ReferenceEquals(_clockMesh, _pendolo.Mesh))
             {
@@ -461,17 +465,17 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _monet.FrameDelta = (float)elapsedSeconds;
         _glowWords.Begin(lineIndex, (int)_data[2].Y, position);
         _data[38] = _data[39] = default;
-        _count = native ? WriteNativeStage(instances[_backgroundCount..], _stagePosition, layoutWidth, layoutHeight, fontScale, lineIndex, motion, motionReset)
-            : FoliaLyricLayout.Write(instances[_backgroundCount..], _atlas, song, _stagePosition, (float)_lineAmbient, (int)_data[2].Y, layoutWidth, layoutHeight, fontScale, _lumiere, _cadenza, _tempera, _sonnet, _diorama, _fume, _tilt, _pendolo, _glowWords, _partita, _monet, _lyricsVisible, lineIndex);
+        _count = native ? WriteNativeStage(instances[_backgroundCount..], _stagePosition, layoutWidth, layoutHeight, fontScale, lineIndex, motion, motionReset, features)
+            : FoliaLyricLayout.Write(_settings, instances[_backgroundCount..], _atlas, song, _stagePosition, (float)_lineAmbient, (int)_data[2].Y, layoutWidth, layoutHeight, fontScale, _lumiere, _cadenza, _tempera, _sonnet, _diorama, _fume, _tilt, _pendolo, _glowWords, _partita, _monet, _lyricsVisible, lineIndex);
         if (mode == "sonnet")
         {
             var overlay = new FoliaPainter(instances[(_backgroundCount + _count)..], layoutWidth, layoutHeight);
-            _sonnet.WriteOverlay(ref overlay, song.Palette[1]);
+            _sonnet.WriteOverlay(_settings, ref overlay, song.Palette[1]);
             _count += overlay.Count;
         }
         _data[26] = mode == "sonnet" ? _sonnet.PostProcess : new(_tempera.PostSeed, 0, 0, 0);
         _data[28] = mode == "pendolo" ? new(_pendolo.Motion.Onset, _pendolo.Motion.Low, 0, 0) : Vector4.Zero;
-        _data[29] = new(AppSettings.FoliaSonnetPostProcess ? 1 : 0, 0, 0, 0);
+        _data[29] = new(_settings.FoliaSonnetPostProcess ? 1 : 0, 0, 0, 0);
         WriteTuning();
         _stageGraphicsCount = mode switch { "tempera" => _tempera.GraphicsCount, "sonnet" => _sonnet.GraphicsCount,
             "pendolo" => _pendolo.GraphicsCount, _ => 0 };
@@ -577,7 +581,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         Bind(commands, 2);
         DrawSprites(commands, _backgroundCount + _stageGraphicsCount, _count - _stageGraphicsCount);
         commands.ResourceBarrierTransition(_textures[4]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
-        if (!AppSettings.FoliaTemperaPostProcess)
+        if (!_settings.FoliaTemperaPostProcess)
             CopyScratch(commands, 4, 3, ResourceStates.PixelShaderResource);
         else
         {

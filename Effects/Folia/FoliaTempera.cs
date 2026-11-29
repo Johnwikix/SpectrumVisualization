@@ -21,6 +21,7 @@ internal sealed partial class FoliaTempera
     internal Vector3 InkColor { get; private set; } = Ink;
     internal Vector3 PaperColor { get; private set; } = Paper;
     private Vector3[]? _palette;
+    private bool _decor;
     private long _atlasIdentity;
     private float _width, _height, _scale;
     private Shot[] _shots = [];
@@ -29,18 +30,19 @@ internal sealed partial class FoliaTempera
     {
         get; private set;
     }
-    internal void Prepare(FoliaTextAtlas atlas, float width, float height, float scale, string family, int weight, CancellationToken token = default, Vector3[]? palette = null)
+    internal void Prepare(FoliaTextAtlas atlas, float width, float height, float scale, string family, int weight, CancellationToken token = default, Vector3[]? palette = null, bool decor = true)
     {
         GraphicsCount = 0;
-        if (atlas.Identity == _atlasIdentity && width == _width && height == _height && scale == _scale && ReferenceEquals(_palette, palette))
+        if (atlas.Identity == _atlasIdentity && width == _width && height == _height && scale == _scale && ReferenceEquals(_palette, palette) && _decor == decor)
             return;
-        string input = FoliaSourcePlanner.CreateInput(atlas, width, height, scale, family, weight, palette, token: token);
+        string input = FoliaSourcePlanner.CreateInput(atlas, width, height, scale, family, weight, palette, token: token, temperaDecor: decor);
         _shots = Plans.Read(atlas, input, token, ReadShots);
         _atlasIdentity = atlas.Identity;
         _width = width;
         _height = height;
         _scale = scale;
         _palette = palette;
+        _decor = decor;
         InkColor = palette is null ? Ink : palette[1];
         PaperColor = palette is null ? Paper : palette[0];
     }
@@ -84,7 +86,7 @@ internal sealed partial class FoliaTempera
     private static float F(JsonElement value, string name, float fallback = 0) => value.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.Number ? field.GetSingle() : fallback;
     private static bool B(JsonElement value, string name) => value.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.True;
     private static Vector4 Camera(JsonElement value) => new(F(value, "x"), F(value, "y"), F(value, "zoom", 1), F(value, "rotation"));
-    internal void Write(ref FoliaPainter p, FoliaTextAtlas atlas, int index, double time, float scale, bool showLyrics = true)
+    internal void Write(AppSettings settings, ref FoliaPainter p, FoliaTextAtlas atlas, int index, double time, float scale, bool showLyrics = true)
     {
         GraphicsCount = 0;
         if (_shots.Length == 0)
@@ -94,19 +96,19 @@ internal sealed partial class FoliaTempera
             current++;
         PostSeed = _shots[current].PostSeed;
         // Both compositions coexist during a push hand-off; retain their individual absolute-time poses.
-        bool incoming = AppSettings.FoliaTemperaTransitions && current + 1 < _shots.Length && _shots[current + 1].Paragraph != _shots[current].Paragraph
+        bool incoming = settings.FoliaTemperaTransitions && current + 1 < _shots.Length && _shots[current + 1].Paragraph != _shots[current].Paragraph
             && _shots[current].Exit is { Kind: not "block-wipe" } transition && time >= transition.Start;
         int last = incoming ? current + 1 : current;
         for (int i = Math.Max(0, current - 1); i <= last; i++)
-            if (AppSettings.FoliaTemperaBlocks) DrawGraphics(ref p, _shots[i], time);
+            if (settings.FoliaTemperaBlocks) DrawGraphics(ref p, _shots[i], time, settings.FoliaTemperaTransitions);
         GraphicsCount = p.Count;
         if (showLyrics)
             for (int i = Math.Max(0, current - 1); i <= last; i++)
-                DrawGlyphs(ref p, _shots[i], time);
-        WriteWipe(ref p, _shots[current], time);
+                DrawGlyphs(settings, ref p, _shots[i], time);
+        WriteWipe(ref p, _shots[current], time, settings.FoliaTemperaTransitions);
     }
     private readonly record struct Pose(Matrix3x2 Matrix, float Alpha, float Duration, float Carry, Vector2 Flow, float Blur);
-    private static Pose ResolvePose(Shot shot, double time, float width, float height)
+    private static Pose ResolvePose(Shot shot, double time, float width, float height, bool transitions)
     {
         float duration = Math.Max(.001f, (float)(shot.End - shot.Start)), progress = (float)(time - shot.Start) / duration;
         float t = Math.Clamp(progress, 0, 1), eased = t * .5f + (t < .5f ? 4 * t * t * t : 1 - MathF.Pow(-2 * t + 2, 3) * .5f) * .5f + Math.Max(0, progress - 1) * .35f;
@@ -116,14 +118,14 @@ internal sealed partial class FoliaTempera
         Vector2 flow = new(MathF.Cos(shot.Flow), MathF.Sin(shot.Flow));
         Vector2 center = new(width * .5f, height * .5f), translation = center + new Vector2(camera.X * width, camera.Y * height) + flow * travel;
         var matrix = Matrix3x2.CreateTranslation(-center) * Matrix3x2.CreateScale(camera.Z * (1 - exit * .08f)) * Matrix3x2.CreateRotation(camera.W) * Matrix3x2.CreateTranslation(translation);
-        var transition = ResolveTransition(shot, time);
+        var transition = ResolveTransition(shot, time, transitions);
         var boundary = Matrix3x2.CreateTranslation(-center) * Matrix3x2.CreateScale(transition.Scale)
             * Matrix3x2.CreateTranslation(center + transition.Offset * span);
         return new(matrix * boundary, (1 - exit) * transition.Alpha, duration, span * .09f, flow, transition.Blur);
     }
-    private static void DrawGraphics(ref FoliaPainter p, Shot shot, double time)
+    private static void DrawGraphics(ref FoliaPainter p, Shot shot, double time, bool transitions)
     {
-        var pose = ResolvePose(shot, time, p.Width, p.Height);
+        var pose = ResolvePose(shot, time, p.Width, p.Height, transitions);
         if (pose.Alpha < .001f)
             return;
         float pace = Math.Max(.2f, (float)(shot.LyricEnd - shot.Start));
@@ -155,9 +157,10 @@ internal sealed partial class FoliaTempera
             }
         }
     }
-    private void DrawGlyphs(ref FoliaPainter p, Shot shot, double time)
+    private void DrawGlyphs(AppSettings settings, ref FoliaPainter p, Shot shot, double time)
     {
-        var pose = ResolvePose(shot, time, p.Width, p.Height);
+        bool transitions = settings.FoliaTemperaTransitions;
+        var pose = ResolvePose(shot, time, p.Width, p.Height, transitions);
         if (pose.Alpha < .001f)
             return;
         float cameraScale = MathF.Sqrt(pose.Matrix.M11 * pose.Matrix.M11 + pose.Matrix.M12 * pose.Matrix.M12), cameraRotation = MathF.Atan2(pose.Matrix.M12, pose.Matrix.M11);
@@ -204,9 +207,9 @@ internal sealed partial class FoliaTempera
             Vector2 point = Vector2.Transform(g.Position + offset + g.Tracking * (release * .055f), pose.Matrix);
             float font = g.Font * uniform * cameraScale, angle = g.Rotation + rotation + cameraRotation;
             Vector3 glyphColor = g.ActiveColor ?? InkColor;
-            float inversion = g.ActiveColor is null && AppSettings.FoliaTemperaInversion ? 2 : 0;
+            float inversion = g.ActiveColor is null && settings.FoliaTemperaInversion ? 2 : 0;
             // Print misregistration shares the inversion pass, so it cannot contaminate its own backdrop.
-            if (AppSettings.FoliaTemperaDecor)
+            if (settings.FoliaTemperaDecor)
                 p.Glyph(g.Shape, point.X - g.Shape.Advance * font * .5f + g.Font * .06f, point.Y - font * .6f + g.Font * .08f, font, glyphColor, alpha * .34f, angle, blur: pose.Blur, difference: inversion);
             p.Glyph(g.Shape, point.X - g.Shape.Advance * font * .5f, point.Y - font * .6f, font, glyphColor, alpha, angle, blur: pose.Blur, difference: inversion);
             float echoAlpha = echo * (1 - FoliaMotion.Enter(reveal)) * .5f;

@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 using WinExSpectrumTest.Effects.Folia;
+using WinExSpectrumTest.Model;
 using WinExSpectrumTest.Services.Lyrics;
 
 namespace WinExSpectrumTest.Services;
@@ -16,6 +17,7 @@ namespace WinExSpectrumTest.Services;
 internal sealed class FoliaPlaybackService
 {
     private readonly MediaInfoService _media;
+    private readonly AppSettings _settings;
     private readonly OriginalSoundLyricsSource _playerLyrics;
     private readonly LyricsOnlineSearch _onlineLyrics;
     private readonly Func<IRandomAccessStreamReference?, CancellationToken, Task<(byte[] Bytes, int Width, int Height)>> _decodeCover;
@@ -39,10 +41,11 @@ internal sealed class FoliaPlaybackService
     internal event Action? Changed;
     internal static bool PreviewEnabled => Environment.GetEnvironmentVariable("SPECTRUM_FOLIA_PREVIEW") == "1";
 
-    internal FoliaPlaybackService(MediaInfoService media, OriginalSoundLyricsSource? playerLyrics = null, LyricsOnlineSearch? onlineLyrics = null,
+    internal FoliaPlaybackService(MediaInfoService media, AppSettings settings, OriginalSoundLyricsSource? playerLyrics = null, LyricsOnlineSearch? onlineLyrics = null,
         Func<IRandomAccessStreamReference?, CancellationToken, Task<(byte[] Bytes, int Width, int Height)>>? decodeCover = null)
     {
         _media = media;
+        _settings = settings;
         _playerLyrics = playerLyrics ?? new();
         _onlineLyrics = onlineLyrics ?? new();
         _decodeCover = decodeCover ?? DecodeCoverAsync;
@@ -301,7 +304,7 @@ internal sealed class FoliaPlaybackService
             track = track with { Duration = State.Clock.Duration };
             var player = await _playerLyrics.ReadAsync(track, sourceId, token).ConfigureAwait(false);
             var content = player.Content ?? ((!retry || !player.AllowOnline) && player.AllowCache
-                ? await LyricsDiskCache.ReadAsync(track, token).ConfigureAwait(false) : null);
+                ? await LyricsDiskCache.ReadAsync(_settings, track, token).ConfigureAwait(false) : null);
             var status = LyricsSearchStatus.NoResult;
             if (content is null && player.AllowOnline)
             {
@@ -347,7 +350,7 @@ internal sealed class FoliaPlaybackService
             // Persistence must not hold up publication or scene preparation. This operation
             // remains observed by StopAsync and is cancelled when the track is superseded.
             if (content is not null && player.Content is null && status == LyricsSearchStatus.Found)
-                await LyricsDiskCache.WriteAsync(track, content, token).ConfigureAwait(false);
+                await LyricsDiskCache.WriteAsync(_settings, track, content, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {

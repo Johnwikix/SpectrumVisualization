@@ -180,22 +180,18 @@ namespace WinExSpectrumTest.Effects
             if (_isPlaying) _timelineWatch.Start();
 
             // 背景亮度轮询：驱动文字黑/白自适应
-            if (_adaptiveColorTimer == null)
+            if (_services.WindowHandle != 0)
             {
                 _adaptiveColorTimer = _control.DispatcherQueue.CreateTimer();
                 _adaptiveColorTimer.Interval = TimeSpan.FromSeconds(1);
                 _adaptiveColorTimer.Tick += (_, _) => RefreshAdaptiveTextColor();
             }
-            _adaptiveColorTimer.Start();
         }
 
         /// <summary>采样窗口外围环带亮度，经滞回判定黑/白文字色（DesktopLyrics 同款）。</summary>
         private void RefreshAdaptiveTextColor()
         {
-            var window = App.MainWindow;
-            if (window == null) return;
-            IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
-            if (!Helper.ScreenLuminanceSampler.TrySampleWindowLuminance(hwnd, out double luminance)) return;
+            if (!Helper.ScreenLuminanceSampler.TrySampleWindowLuminance(_services.WindowHandle, out double luminance)) return;
 
             bool isDark;
             if (_adaptiveIsDarkBackground is { } previous)
@@ -379,7 +375,7 @@ namespace WinExSpectrumTest.Effects
         private void EnsureBandMapping()
         {
             int rate = _services.Analyzer.SampleRate;
-            _spectrum.Configure(AppSettings.BarCount, rate, SpectrumAnalyzer.BandCount);
+            _spectrum.Configure(_services.Settings.BarCount, rate, SpectrumAnalyzer.BandCount);
             _barCount = _spectrum.Levels.Length;
             _smoothed = _spectrum.Levels;
             _peaks = _spectrum.Peaks;
@@ -391,7 +387,7 @@ namespace WinExSpectrumTest.Effects
         public void Update(double elapsedSeconds)
         {
             float dt = (float)Math.Clamp(elapsedSeconds, 0.0, 0.1);
-            string textAnimation = AnimatedTrackText.NormalizeEffect(AppSettings.SmtcTextAnimation);
+            string textAnimation = AnimatedTrackText.NormalizeEffect(_services.Settings.SmtcTextAnimation);
             if (_textAnimation != textAnimation)
             {
                 _textAnimation = textAnimation;
@@ -409,25 +405,24 @@ namespace WinExSpectrumTest.Effects
                 }
             }
             if (_titleText.Update(dt) | _artistText.Update(dt)) _textLayerDirty = true;
-            if (_lastFontOpacity != AppSettings.FontOpacity)
+            if (_lastFontOpacity != _services.Settings.FontOpacity)
             {
-                _lastFontOpacity = AppSettings.FontOpacity;
+                _lastFontOpacity = _services.Settings.FontOpacity;
                 _textLayerDirty = true;
             }
             EnsureBandMapping();
-            ReadOnlySpan<float> bandsL = _services.Analyzer.LatestBandsLeft;
-            ReadOnlySpan<float> bandsR = _services.Analyzer.LatestBandsRight;
+            using var audio = _services.Analyzer.ReadFrame();
 
-            float gain = AppSettings.Sensitivity * 0.1f;
-            float smoothing = Math.Clamp(AppSettings.SmoothingFactor, 0f, 0.99f);
+            float gain = _services.Settings.Sensitivity * 0.1f;
+            float smoothing = Math.Clamp(_services.Settings.SmoothingFactor, 0f, 0.99f);
             float bassSum = 0f;
 
-            _spectrum.Update(bandsL, bandsR, gain, smoothing,
-                100f / Math.Clamp(AppSettings.PowCoe, 50, 500), dt);
+            _spectrum.Update(audio.Left, audio.Right, gain, smoothing,
+                100f / Math.Clamp(_services.Settings.PowCoe, 50, 500), dt);
 
             // 节拍检测用混音频段（低频两声道几乎一致，与改造前行为相同）；
             // 低频能量驱动节拍涟漪与封面的呼吸缩放。
-            ReadOnlySpan<float> bandsMixed = _services.Analyzer.LatestBands;
+            ReadOnlySpan<float> bandsMixed = audio.Bands;
             for (int b = 0; b <= _bassBandEnd; b++)
             {
                 bassSum += bandsMixed[b];
@@ -469,7 +464,7 @@ namespace WinExSpectrumTest.Effects
                 }
             }
 
-            _rotation += dt * AppSettings.RotationSpeed * 0.006f;
+            _rotation += dt * _services.Settings.RotationSpeed * 0.006f;
             if (_textFade < 0.999f)
             {
                 _textFade = Math.Min(1f, _textFade + Math.Clamp(dt * 3f, 0f, 1f));
@@ -545,7 +540,7 @@ namespace WinExSpectrumTest.Effects
                 _clipDirty = false;
             }
 
-            if (AppSettings.IsDrawRoundSpectrum)
+            if (_services.Settings.IsDrawRoundSpectrum)
             {
                 DrawProgressRing(session);
                 DrawRippleRings(session);
@@ -554,7 +549,7 @@ namespace WinExSpectrumTest.Effects
                 DrawTrackInfo(session);
             }
 
-            if (AppSettings.IsDrawPlainSpectrum)
+            if (_services.Settings.IsDrawPlainSpectrum)
             {
                 DrawPlainSpectrum(session, width, height);
             }
@@ -571,9 +566,9 @@ namespace WinExSpectrumTest.Effects
             // 跟随自适应文字色（深色模式白、亮色模式黑），与文字保持一致的可读性；
             // 之前用封面主色，深色封面在深背景上整条弧几乎不可见。
             Color c = _textColor;
-            c.A = (byte)(200 * AppSettings.SpectrumOpacity);
+            c.A = (byte)(200 * _services.Settings.SpectrumOpacity);
             Color glow = c;
-            glow.A = (byte)(40 * AppSettings.SpectrumOpacity);
+            glow.A = (byte)(40 * _services.Settings.SpectrumOpacity);
 
             // 先取整段顶点，再补一段从最后整段顶点到圆点精确角度的部分段，
             // 让弧线与圆点严格同步平滑运动（而不是按 1/96 进度跳格）。
@@ -619,7 +614,7 @@ namespace WinExSpectrumTest.Effects
                 float alpha = _ringAlpha[i];
                 if (alpha <= 0f) continue;
                 Color c = _primary;
-                c.A = (byte)(alpha * 255f * AppSettings.SpectrumOpacity);
+                c.A = (byte)(alpha * 255f * _services.Settings.SpectrumOpacity);
                 session.DrawCircle(new Vector2(_centerX, _centerY), _ringRadius[i], c, 2f);
             }
         }
@@ -648,7 +643,7 @@ namespace WinExSpectrumTest.Effects
             float spectrumRange = _outerRadius * 0.33f;
             float angleStep = MathF.PI * 2f / _barCount;
             float lineWidth = angleStep * _spectrumInner * 0.62f;
-            byte baseAlpha = (byte)(255 * AppSettings.SpectrumOpacity);
+            byte baseAlpha = (byte)(255 * _services.Settings.SpectrumOpacity);
 
             for (int i = 0; i < _barCount; i++)
             {
@@ -687,7 +682,7 @@ namespace WinExSpectrumTest.Effects
             if ((_albumArt == null && _previousAlbumArt == null) || _clipCircle == null) return;
             // Quantize the pulse radius so the clip geometry is only rebuilt when the
             // quantized value flips (avoids allocating a new geometry every frame).
-            float radius = MathF.Round(_albumRadius * (1f + (AppSettings.CoverPulseEnabled ? Math.Clamp(_bass, 0f, 1f) * 0.05f : 0f)) * 2f) * 0.5f;
+            float radius = MathF.Round(_albumRadius * (1f + (_services.Settings.CoverPulseEnabled ? Math.Clamp(_bass, 0f, 1f) * 0.05f : 0f)) * 2f) * 0.5f;
             if (_clipDirty || _clipCircleRadius != radius)
             {
                 _clipCircle?.Dispose();
@@ -736,7 +731,7 @@ namespace WinExSpectrumTest.Effects
                     bitmap,
                     new Rect(_centerX - drawWidth * 0.5f, _centerY - drawHeight * 0.5f, drawWidth, drawHeight),
                     new Rect(0, 0, bitmap.Size.Width, bitmap.Size.Height),
-                    AppSettings.CoverOpacity * opacity,
+                    _services.Settings.CoverOpacity * opacity,
                     CanvasImageInterpolation.Linear);
             }
             finally { session.Transform = transform; }
@@ -744,7 +739,7 @@ namespace WinExSpectrumTest.Effects
 
         private void DrawTrackInfo(CanvasDrawingSession session)
         {
-            byte alpha = (byte)(255 * AppSettings.FontOpacity * _textFade);
+            byte alpha = (byte)(255 * _services.Settings.FontOpacity * _textFade);
             if (alpha == 0) return;
 
             EnsureTextLayer();
@@ -755,7 +750,7 @@ namespace WinExSpectrumTest.Effects
             // 可调软阴影（music_player Win2D 渲染器同款）：文字以白色离屏渲染进
             // _textLayer，ShadowEffect 从其 alpha 生成高斯模糊阴影；阴影色 = 文字色
             // 反相，强度 0-100 拆内外两层（模糊量与偏移分层，观感与参考一致）。
-            float strength = Math.Clamp(AppSettings.FontShadow, 0f, 100f) / 100f;
+            float strength = Math.Clamp(_services.Settings.FontShadow, 0f, 100f) / 100f;
             if (strength > 0f && _textLayer != null)
             {
                 Color inverse = Color.FromArgb(255, (byte)(255 - textColor.R), (byte)(255 - textColor.G), (byte)(255 - textColor.B));
@@ -840,7 +835,7 @@ namespace WinExSpectrumTest.Effects
             if (!_textLayerDirty) return;
             _textLayerDirty = false;
 
-            byte alpha = (byte)(255 * AppSettings.FontOpacity * _textFade);
+            byte alpha = (byte)(255 * _services.Settings.FontOpacity * _textFade);
             using CanvasDrawingSession s = _textLayer.CreateDrawingSession();
             s.Clear(Color.FromArgb(0, 0, 0, 0));
             if (alpha == 0) return;
@@ -872,7 +867,7 @@ namespace WinExSpectrumTest.Effects
             float maxHeight = height * 0.3f;
             float barWidth = width / _barCount;
             float lineWidth = MathF.Max(barWidth - 2f, 1.5f);
-            byte baseAlpha = (byte)(255 * AppSettings.SpectrumOpacity);
+            byte baseAlpha = (byte)(255 * _services.Settings.SpectrumOpacity);
             float frequencySpan = 1f / MathF.Max(_barCount - 1, 1);
 
             for (int i = 0; i < _barCount; i++)

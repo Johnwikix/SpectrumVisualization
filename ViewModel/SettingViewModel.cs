@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Dispatching;
 using System;
 using System.Diagnostics;
 using System.Reflection;
@@ -7,37 +8,39 @@ using System.Threading.Tasks;
 using Windows.UI;
 using WinExSpectrumTest.Model;
 using WinExSpectrumTest.Service;
-//using WinExSpectrumTest.Service;
 
 namespace WinExSpectrumTest.ViewModel
 {
-    public partial class SettingViewModel : ObservableObject
+    public partial class SettingViewModel : ObservableObject, IDisposable
     {
         public string CopyrightNotice => $"© {DateTime.Now.Year} Sennpei Studio";
 
-        private bool _isInitialized = false;
-        private readonly Microsoft.UI.Dispatching.DispatcherQueue _dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _hdrSaveTimer;
+        private readonly MainWindow _owner;
+        private readonly AppSettings _settings;
+        private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
+        private readonly DispatcherQueueTimer _settingsSaveTimer;
+        private bool _isInitialized;
+        private bool _disposed;
 
         public bool HdrEnabled
         {
-            get => AppSettings.HdrEnabled;
-            set => AppSettings.HdrEnabled = value;
+            get => _settings.HdrEnabled;
+            set => _settings.HdrEnabled = value;
         }
         public double HdrWhiteNits
         {
-            get => AppSettings.HdrWhiteNits;
-            set => AppSettings.HdrWhiteNits = (float)value;
+            get => _settings.HdrWhiteNits;
+            set => _settings.HdrWhiteNits = (float)value;
         }
         public double HdrPeakNits
         {
-            get => AppSettings.HdrPeakNits;
-            set => AppSettings.HdrPeakNits = (float)value;
+            get => _settings.HdrPeakNits;
+            set => _settings.HdrPeakNits = (float)value;
         }
-        public string HdrWhiteLabel => $"{AppSettings.HdrWhiteNits:0} nit";
-        public string HdrPeakLabel => $"{AppSettings.HdrPeakNits:0} nit";
+        public string HdrWhiteLabel => $"{_settings.HdrWhiteNits:0} nit";
+        public string HdrPeakLabel => $"{_settings.HdrPeakNits:0} nit";
         public string HdrStatusText => new Microsoft.Windows.ApplicationModel.Resources.ResourceLoader().GetString(
-            WinExSpectrumTest.Rendering.HdrStatus.Mode switch
+            _owner.HdrStatus.Mode switch
             {
                 WinExSpectrumTest.Rendering.HdrOutputMode.Unsupported => "HdrStatusUnsupported",
                 WinExSpectrumTest.Rendering.HdrOutputMode.Starting => "HdrStatusStarting",
@@ -46,7 +49,16 @@ namespace WinExSpectrumTest.ViewModel
                 WinExSpectrumTest.Rendering.HdrOutputMode.Failed => "HdrStatusFailed",
                 _ => "HdrStatusDisabled"
             });
-        private void OnHdrStatusChanged() => OnPropertyChanged(nameof(HdrStatusText));
+        private void OnHdrStatusChanged()
+        {
+            if (_disposed) return;
+            if (!_dispatcher.HasThreadAccess)
+            {
+                _dispatcher.TryEnqueue(OnHdrStatusChanged);
+                return;
+            }
+            OnPropertyChanged(nameof(HdrStatusText));
+        }
 
         private float _rotationSpeed = 10.0f;
         public float RotationSpeed
@@ -57,7 +69,7 @@ namespace WinExSpectrumTest.ViewModel
                 if (SetProperty(ref _rotationSpeed, value)) {
                     if (_isInitialized)
                     {
-                        AppSettings.RotationSpeed = value;
+                        _settings.RotationSpeed = value;
                     }
                 }
             }
@@ -72,7 +84,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.CoverOpacity = value / 100;
+                        _settings.CoverOpacity = value / 100;
                     }
                 }
             }
@@ -87,7 +99,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.SpectrumOpacity = value / 100;
+                        _settings.SpectrumOpacity = value / 100;
                     }
                 }
             }
@@ -102,7 +114,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.FontOpacity = value / 100;
+                        _settings.FontOpacity = value / 100;
                     }
                 }
             }
@@ -118,7 +130,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.FontShadow = value;
+                        _settings.FontShadow = value;
                     }
                 }
             }
@@ -133,7 +145,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.SmoothingFactor = value / 100;
+                        _settings.SmoothingFactor = value / 100;
                     }
                 }
             }
@@ -148,7 +160,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.IsDrawPlainSpectrum = value;
+                        _settings.IsDrawPlainSpectrum = value;
                     }
                 }
             }
@@ -163,7 +175,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.IsDrawRoundSpectrum = value;
+                        _settings.IsDrawRoundSpectrum = value;
                     }
                 }
             }
@@ -179,7 +191,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.Sensitivity = value;
+                        _settings.Sensitivity = value;
                     }
                 }
             }
@@ -193,7 +205,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.PowCoe = value;
+                        _settings.PowCoe = value;
                     }
                 }
             }
@@ -208,7 +220,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.AppStyle = value;
+                        _settings.AppStyle = value;
                     }
                 }
             }
@@ -229,11 +241,11 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.CustomColorAlpha = value.A;
-                        AppSettings.CustomColorRed = value.R;
-                        AppSettings.CustomColorGreen = value.G;
-                        AppSettings.CustomColorBlue = value.B;
-                        App.MainWindow?.SetCustomAppStyle();
+                        _settings.CustomColorAlpha = value.A;
+                        _settings.CustomColorRed = value.R;
+                        _settings.CustomColorGreen = value.G;
+                        _settings.CustomColorBlue = value.B;
+                        _owner.SetCustomAppStyle();
                     }
                 }
             }
@@ -248,8 +260,8 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.CustomAcrylicOpacity = value / 100;
-                        App.MainWindow?.SetCustomAppStyle();
+                        _settings.CustomAcrylicOpacity = value / 100;
+                        _owner.SetCustomAppStyle();
                     }
                 }
             }
@@ -264,15 +276,15 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.IsUpdateBackDrop = value;
+                        _settings.IsUpdateBackDrop = value;
                     }
                 }
             }
         }
         public bool ShowDebugOverlay
         {
-            get => AppSettings.ShowDebugOverlay;
-            set { if (_isInitialized) AppSettings.ShowDebugOverlay = value; }
+            get => _settings.ShowDebugOverlay;
+            set { if (_isInitialized) _settings.ShowDebugOverlay = value; }
         }
         private float _refreshRate = 60.0f;
         private float[] _refreshRates = [];
@@ -320,13 +332,13 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.RefreshRate = value;
+                        _settings.RefreshRate = value;
                     }
                 }
                 OnPropertyChanged(nameof(RefreshRateIndex));
             }
         }
-        private string _appVersion;
+        private string _appVersion = "";
         public string AppVersion
         {
             get => _appVersion;
@@ -345,7 +357,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.BarCount = value;
+                        _settings.BarCount = value;
                     }
                 }
             }
@@ -362,8 +374,8 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        App.MainWindow?.SwitchToEffect(value);
-                        AppSettings.VisualEffect = value;
+                        _owner.SwitchToEffect(value);
+                        _settings.VisualEffect = value;
                     }
                     // Sonic 参数区仅在 Sonic 页激活时展示，避免误导
                     OnPropertyChanged(nameof(SonicSectionVisibility));
@@ -389,7 +401,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.SonicTheme = value;
+                        _settings.SonicTheme = value;
                     }
                 }
             }
@@ -405,7 +417,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.SonicAudioIntensity = value / 100f;
+                        _settings.SonicAudioIntensity = value / 100f;
                     }
                 }
             }
@@ -421,7 +433,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.SonicResponseRange = value / 100f;
+                        _settings.SonicResponseRange = value / 100f;
                     }
                 }
             }
@@ -430,11 +442,11 @@ namespace WinExSpectrumTest.ViewModel
         /// <summary>Uses a typed index so NativeAOT does not reflect over ComboBoxItem.Tag.</summary>
         public int GpuAntiAliasingIndex
         {
-            get => GetGpuAntiAliasingIndex(AppSettings.GpuAntiAliasing);
+            get => GetGpuAntiAliasingIndex(_settings.GpuAntiAliasing);
             set
             {
                 if (_isInitialized && value is >= 0 and <= 5)
-                    AppSettings.GpuAntiAliasing = GetGpuAntiAliasingMode(value);
+                    _settings.GpuAntiAliasing = GetGpuAntiAliasingMode(value);
             }
         }
 
@@ -447,29 +459,29 @@ namespace WinExSpectrumTest.ViewModel
         /// <summary>Gets or sets the explicitly requested DLSS model.</summary>
         public int GpuDlssPresetIndex
         {
-            get => AppSettings.GpuDlssPreset switch { "j" => 0, "l" => 2, "m" => 3, _ => 1 };
+            get => _settings.GpuDlssPreset switch { "j" => 0, "l" => 2, "m" => 3, _ => 1 };
             set
             {
                 if (_isInitialized && value is >= 0 and <= 3)
-                    AppSettings.GpuDlssPreset = value switch { 0 => "j", 2 => "l", 3 => "m", _ => "k" };
+                    _settings.GpuDlssPreset = value switch { 0 => "j", 2 => "l", 3 => "m", _ => "k" };
             }
         }
 
-        public bool GpuDlssSelected => AppSettings.GpuAntiAliasing == "dlss" ||
-                                       AppSettings.EffectiveFoliaMachiGpuQuality.AntiAliasing == "dlss";
-        public bool GpuXeSSAvailable => Rendering.ReconstructionAvailability.Supports(Rendering.ReconstructionMode.XeSS);
-        public bool GpuFsrAvailable => Rendering.ReconstructionAvailability.Supports(Rendering.ReconstructionMode.Fsr);
-        public bool GpuDlssAvailable => Rendering.ReconstructionAvailability.Supports(Rendering.ReconstructionMode.Dlss);
+        public bool GpuDlssSelected => _settings.GpuAntiAliasing == "dlss" ||
+                                       _settings.EffectiveFoliaMachiGpuQuality.AntiAliasing == "dlss";
+        public bool GpuXeSSAvailable => _owner.Reconstruction.Supports(Rendering.ReconstructionMode.XeSS);
+        public bool GpuFsrAvailable => _owner.Reconstruction.Supports(Rendering.ReconstructionMode.Fsr);
+        public bool GpuDlssAvailable => _owner.Reconstruction.Supports(Rendering.ReconstructionMode.Dlss);
         public string GpuReconstructionStatus
         {
             get
             {
-                if (Effects.EffectRegistry.Resolve(AppSettings.VisualEffect).Host != Effects.EffectHost.Gpu)
+                if (Effects.EffectRegistry.Resolve(_settings.VisualEffect).Host != Effects.EffectHost.Gpu)
                     return new Microsoft.Windows.ApplicationModel.Resources.ResourceLoader().GetString("GpuReconstructionWin2D");
-                var status = Rendering.ReconstructionAvailability.Status;
-                if (AppSettings.VisualEffect == Effects.Folia.FoliaGpuEffect.EffectId && AppSettings.FoliaLyricMode == "machi" && status.Machi != Rendering.MachiRenderStatus.Idle)
+                var status = _owner.Reconstruction.Status;
+                if (_settings.VisualEffect == Effects.Folia.FoliaGpuEffect.EffectId && _settings.FoliaLyricMode == "machi" && status.Machi != Rendering.MachiRenderStatus.Idle)
                     return MachiRendererStatus;
-                string key = !Rendering.ReconstructionAvailability.Known ? "GpuReconstructionPending" :
+                string key = !_owner.Reconstruction.Known ? "GpuReconstructionPending" :
                     status.UnsupportedScale ? "GpuReconstructionScaleUnsupported" :
                     status.Requested != status.Active ? "GpuReconstructionFallback" : "GpuReconstructionReady";
                 return new Microsoft.Windows.ApplicationModel.Resources.ResourceLoader().GetString(key);
@@ -478,6 +490,12 @@ namespace WinExSpectrumTest.ViewModel
 
         private void OnReconstructionChanged()
         {
+            if (_disposed) return;
+            if (!_dispatcher.HasThreadAccess)
+            {
+                _dispatcher.TryEnqueue(OnReconstructionChanged);
+                return;
+            }
             OnPropertyChanged(nameof(MachiAvailable));
             OnPropertyChanged(nameof(MachiRendererStatus));
             OnPropertyChanged(nameof(GpuXeSSAvailable));
@@ -489,21 +507,21 @@ namespace WinExSpectrumTest.ViewModel
         /// <summary>Gets or sets the internal resolution percentage selected in the settings view.</summary>
         public double GpuRenderScale
         {
-            get => AppSettings.GpuRenderScalePercent;
+            get => _settings.GpuRenderScalePercent;
             set
             {
-                if (_isInitialized && double.IsFinite(value)) AppSettings.GpuRenderScalePercent = (int)Math.Clamp(Math.Round(value), 1, 100);
+                if (_isInitialized && double.IsFinite(value)) _settings.GpuRenderScalePercent = (int)Math.Clamp(Math.Round(value), 1, 100);
             }
         }
-        public string GpuRenderScaleLabel => $"{AppSettings.GpuRenderScalePercent}%";
+        public string GpuRenderScaleLabel => $"{_settings.GpuRenderScalePercent}%";
 
         /// <summary>Gets or sets the number of terrain cells per axis.</summary>
         public string SonicGridSize
         {
-            get => AppSettings.SonicGridSize.ToString();
+            get => _settings.SonicGridSize.ToString();
             set
             {
-                if (_isInitialized && int.TryParse(value, out int gridSize)) AppSettings.SonicGridSize = gridSize;
+                if (_isInitialized && int.TryParse(value, out int gridSize)) _settings.SonicGridSize = gridSize;
             }
         }
 
@@ -517,7 +535,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.SonicIdleWaveEnabled = value;
+                        _settings.SonicIdleWaveEnabled = value;
                     }
                 }
             }
@@ -533,7 +551,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.SonicRippleEnabled = value;
+                        _settings.SonicRippleEnabled = value;
                     }
                 }
             }
@@ -549,7 +567,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.SonicMeteorEnabled = value;
+                        _settings.SonicMeteorEnabled = value;
                     }
                 }
             }
@@ -565,7 +583,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.SonicAutoRotate = value;
+                        _settings.SonicAutoRotate = value;
                     }
                 }
             }
@@ -581,7 +599,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.SonicRotateSpeed = value;
+                        _settings.SonicRotateSpeed = value;
                     }
                 }
             }
@@ -597,7 +615,7 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.SonicPeakColorEnabled = value;
+                        _settings.SonicPeakColorEnabled = value;
                     }
                 }
             }
@@ -613,26 +631,21 @@ namespace WinExSpectrumTest.ViewModel
                 {
                     if (_isInitialized)
                     {
-                        AppSettings.SonicPeakIntensity = value / 100f;
+                        _settings.SonicPeakIntensity = value / 100f;
                     }
                 }
             }
         }
 
-        public SettingViewModel(WinExSpectrumTest.Audio.SpectrumAnalyzer analyzer)
+        internal SettingViewModel(WinExSpectrumTest.Audio.SpectrumAnalyzer analyzer, MainWindow owner)
         {
-            _hdrSaveTimer = _dispatcher.CreateTimer();
-            _hdrSaveTimer.Interval = TimeSpan.FromMilliseconds(500);
-            _hdrSaveTimer.IsRepeating = false;
-            _hdrSaveTimer.Tick += async (_, _) => await DataJsonService.SaveSettingAsync();
+            _owner = owner;
+            _settings = owner.Settings;
+            _settingsSaveTimer = _dispatcher.CreateTimer();
+            _settingsSaveTimer.Interval = TimeSpan.FromMilliseconds(500);
+            _settingsSaveTimer.IsRepeating = false;
             _analyzer = analyzer;
-            var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-            _analyzer.SampleRateChanged += () => dispatcher.TryEnqueue(() => OnPropertyChanged(nameof(SampleRate)));
             ReloadSettings();
-            AppSettings.Changed += OnSettingsChanged;
-            App.FoliaPlayback.Changed += OnFoliaStatusChanged;
-            WinExSpectrumTest.Rendering.HdrStatus.Changed += OnHdrStatusChanged;
-            Rendering.ReconstructionAvailability.Changed += OnReconstructionChanged;
             try
             {
                 AppVersion = $"{Windows.ApplicationModel.Package.Current.Id.Version.Major}.{Windows.ApplicationModel.Package.Current.Id.Version.Minor}.{Windows.ApplicationModel.Package.Current.Id.Version.Build}.{Windows.ApplicationModel.Package.Current.Id.Version.Revision}";
@@ -640,31 +653,75 @@ namespace WinExSpectrumTest.ViewModel
             catch (global::System.Exception caughtException)
             {
                 AppLog.Caught(caughtException);
-                string assemblyLocation = Assembly.GetExecutingAssembly().Location;
-                if (string.IsNullOrEmpty(assemblyLocation))
+                if (Environment.ProcessPath is { } executablePath)
                 {
-                    assemblyLocation = Environment.ProcessPath;
+                    FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(executablePath);
+                    AppVersion = $"{fvi.FileMajorPart}.{fvi.FileMinorPart}.{fvi.FileBuildPart}.{fvi.FilePrivatePart}";
                 }
-                FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(assemblyLocation);
-                AppVersion = $"{fvi.FileMajorPart}.{fvi.FileMinorPart}.{fvi.FileBuildPart}.{fvi.FilePrivatePart}";
+                else AppVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.0.0.0";
             }
-            finally {
-                _isInitialized = true;
+            _isInitialized = true;
+            _settingsSaveTimer.Tick += OnSaveSettingsTick;
+            _settings.Changed += OnSettingsChanged;
+            _owner.FoliaPlayback.Changed += OnFoliaStatusChanged;
+            _owner.HdrStatus.Changed += OnHdrStatusChanged;
+            _owner.Reconstruction.Changed += OnReconstructionChanged;
+            _analyzer.SampleRateChanged += OnSampleRateChanged;
+        }
+
+        private void OnSampleRateChanged()
+        {
+            if (_disposed) return;
+            if (!_dispatcher.HasThreadAccess)
+            {
+                _dispatcher.TryEnqueue(OnSampleRateChanged);
+                return;
             }
+            OnPropertyChanged(nameof(SampleRate));
+        }
+
+        private async void OnSaveSettingsTick(DispatcherQueueTimer sender, object args)
+        {
+            if (!_disposed && !App.IsExiting && !await DataJsonService.SaveSettingAsync(_settings))
+                ShowWindowError("WindowSaveError");
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            UnbindWindowManagement();
+            _settingsSaveTimer.Stop();
+            _settingsSaveTimer.Tick -= OnSaveSettingsTick;
+            _analyzer.SampleRateChanged -= OnSampleRateChanged;
+            _settings.Changed -= OnSettingsChanged;
+            _owner.FoliaPlayback.Changed -= OnFoliaStatusChanged;
+            _owner.HdrStatus.Changed -= OnHdrStatusChanged;
+            _owner.Reconstruction.Changed -= OnReconstructionChanged;
         }
 
         private void OnSettingsChanged(string name)
         {
+            if (_disposed) return;
             if (!_dispatcher.HasThreadAccess)
             {
                 _dispatcher.TryEnqueue(() => OnSettingsChanged(name));
                 return;
             }
+            if (name is nameof(AppSettings.WindowName) or nameof(AppSettings.TargetDisplayId))
+            {
+                OnWindowPreferenceChanged(name);
+                return;
+            }
+            // Placement, display selection and wallpaper attachment have their own save boundary.
+            if (name != nameof(AppSettings.WallpaperEnabled) && name != nameof(AppSettings.IsLocked))
+            {
+                _settingsSaveTimer.Stop();
+                _settingsSaveTimer.Start();
+            }
             if (name is nameof(AppSettings.LyricsCacheEnabled) or nameof(AppSettings.LyricsCacheFolder))
             {
                 NotifyLyricsSettings();
-                _hdrSaveTimer.Stop();
-                _hdrSaveTimer.Start();
                 return;
             }
             if (name.StartsWith("Folia", StringComparison.Ordinal))
@@ -682,8 +739,6 @@ namespace WinExSpectrumTest.ViewModel
                     OnPropertyChanged(nameof(SelectedFoliaFont));
                 if (name is nameof(AppSettings.FoliaLyricMode) or nameof(AppSettings.FoliaMachiScene))
                     NotifySceneSelection();
-                _hdrSaveTimer.Stop();
-                _hdrSaveTimer.Start();
                 return;
             }
             if (name is nameof(AppSettings.HdrEnabled) or nameof(AppSettings.HdrWhiteNits) or nameof(AppSettings.HdrPeakNits))
@@ -691,29 +746,21 @@ namespace WinExSpectrumTest.ViewModel
                 OnPropertyChanged(name);
                 OnPropertyChanged(nameof(HdrWhiteLabel));
                 OnPropertyChanged(nameof(HdrPeakLabel));
-                _hdrSaveTimer.Stop();
-                _hdrSaveTimer.Start();
                 return;
             }
             if (name == nameof(AppSettings.ShowDebugOverlay))
             {
                 OnPropertyChanged(nameof(ShowDebugOverlay));
-                _hdrSaveTimer.Stop();
-                _hdrSaveTimer.Start();
                 return;
             }
             if (name == nameof(AppSettings.GpuQuality))
             {
                 NotifyGpuQuality();
-                _hdrSaveTimer.Stop();
-                _hdrSaveTimer.Start();
                 return;
             }
             if (name == nameof(AppSettings.SonicGridSize))
             {
                 OnPropertyChanged(nameof(SonicGridSize));
-                _hdrSaveTimer.Stop();
-                _hdrSaveTimer.Start();
                 return;
             }
             if (name == nameof(AppSettings.WallpaperEnabled))
@@ -724,7 +771,6 @@ namespace WinExSpectrumTest.ViewModel
             if (name == nameof(AppSettings.IsRunningBackend))
             {
                 OnPropertyChanged(nameof(IsRunningBackend));
-                DataJsonService.SaveSettingNow();
                 return;
             }
             ReloadSettings();
@@ -747,16 +793,16 @@ namespace WinExSpectrumTest.ViewModel
         {
             bool initialized = _isInitialized;
             _isInitialized = false;
-            RotationSpeed = AppSettings.RotationSpeed;
-            CoverOpacity = AppSettings.CoverOpacity * 100;
-            SpectrumOpacity = AppSettings.SpectrumOpacity * 100;
-            FontOpacity = AppSettings.FontOpacity * 100;
-            FontShadow = AppSettings.FontShadow;
-            SmoothingFactor = AppSettings.SmoothingFactor * 100;
-            IsDrawPlainSpectrum = AppSettings.IsDrawPlainSpectrum;
-            IsDrawRoundSpectrum = AppSettings.IsDrawRoundSpectrum;
-            Sensitivity = AppSettings.Sensitivity;
-            BackdropType = AppSettings.AppStyle;
+            RotationSpeed = _settings.RotationSpeed;
+            CoverOpacity = _settings.CoverOpacity * 100;
+            SpectrumOpacity = _settings.SpectrumOpacity * 100;
+            FontOpacity = _settings.FontOpacity * 100;
+            FontShadow = _settings.FontShadow;
+            SmoothingFactor = _settings.SmoothingFactor * 100;
+            IsDrawPlainSpectrum = _settings.IsDrawPlainSpectrum;
+            IsDrawRoundSpectrum = _settings.IsDrawRoundSpectrum;
+            Sensitivity = _settings.Sensitivity;
+            BackdropType = _settings.AppStyle;
             if (BackdropType != "CustomAcrylicStyle")
             {
                 IsColorPickerVisible = false;
@@ -765,36 +811,36 @@ namespace WinExSpectrumTest.ViewModel
             {
                 IsColorPickerVisible = true;
             }
-            CustomOpacity = AppSettings.CustomAcrylicOpacity * 100;
-            CustomColor = Color.FromArgb(AppSettings.CustomColorAlpha,
-                                                 AppSettings.CustomColorRed,
-                                                 AppSettings.CustomColorGreen,
-                                                 AppSettings.CustomColorBlue);
-            IsUpdateBackDrop = AppSettings.IsUpdateBackDrop;
-            RefreshRate = AppSettings.RefreshRate;
+            CustomOpacity = _settings.CustomAcrylicOpacity * 100;
+            CustomColor = Color.FromArgb(_settings.CustomColorAlpha,
+                                                 _settings.CustomColorRed,
+                                                 _settings.CustomColorGreen,
+                                                 _settings.CustomColorBlue);
+            IsUpdateBackDrop = _settings.IsUpdateBackDrop;
+            RefreshRate = _settings.RefreshRate;
             OnPropertyChanged(nameof(ShowDebugOverlay));
             OnPropertyChanged(nameof(SampleRate));
-            BarCount = Math.Clamp(AppSettings.BarCount, 128, 512);
-            PowCoe = AppSettings.PowCoe;
-            VisualEffect = AppSettings.VisualEffect;
+            BarCount = Math.Clamp(_settings.BarCount, 128, 512);
+            PowCoe = _settings.PowCoe;
+            VisualEffect = _settings.VisualEffect;
             NotifyFoliaSettings();
             NotifyLyricsSettings();
-            SonicTheme = AppSettings.SonicTheme;
-            SonicAudioIntensity = AppSettings.SonicAudioIntensity * 100f;
-            SonicResponseRange = AppSettings.SonicResponseRange * 100f;
+            SonicTheme = _settings.SonicTheme;
+            SonicAudioIntensity = _settings.SonicAudioIntensity * 100f;
+            SonicResponseRange = _settings.SonicResponseRange * 100f;
             NotifyGpuQuality();
             OnPropertyChanged(nameof(SonicGridSize));
             OnPropertyChanged(nameof(WallpaperEnabled));
             OnPropertyChanged(nameof(IsRunningBackend));
-            SonicIdleWaveEnabled = AppSettings.SonicIdleWaveEnabled;
-            SonicRippleEnabled = AppSettings.SonicRippleEnabled;
-            SonicMeteorEnabled = AppSettings.SonicMeteorEnabled;
-            SonicAutoRotate = AppSettings.SonicAutoRotate;
-            SonicRotateSpeed = AppSettings.SonicRotateSpeed;
-            SonicPeakColorEnabled = AppSettings.SonicPeakColorEnabled;
-            SonicPeakIntensity = AppSettings.SonicPeakIntensity * 100f;
-            CoverPulseEnabled = AppSettings.CoverPulseEnabled;
-            SmtcTextAnimation = AppSettings.SmtcTextAnimation;
+            SonicIdleWaveEnabled = _settings.SonicIdleWaveEnabled;
+            SonicRippleEnabled = _settings.SonicRippleEnabled;
+            SonicMeteorEnabled = _settings.SonicMeteorEnabled;
+            SonicAutoRotate = _settings.SonicAutoRotate;
+            SonicRotateSpeed = _settings.SonicRotateSpeed;
+            SonicPeakColorEnabled = _settings.SonicPeakColorEnabled;
+            SonicPeakIntensity = _settings.SonicPeakIntensity * 100f;
+            CoverPulseEnabled = _settings.CoverPulseEnabled;
+            SmtcTextAnimation = _settings.SmtcTextAnimation;
             NotifySceneSelection();
             _isInitialized = initialized;
         }
@@ -808,7 +854,7 @@ namespace WinExSpectrumTest.ViewModel
             {
                 if (string.IsNullOrEmpty(value)) return;
                 if (SetProperty(ref _smtcTextAnimation, value) && _isInitialized)
-                    AppSettings.SmtcTextAnimation = value;
+                    _settings.SmtcTextAnimation = value;
             }
         }
 
@@ -818,7 +864,7 @@ namespace WinExSpectrumTest.ViewModel
             set
             {
                 if (SetProperty(ref _coverPulseEnabled, value) && _isInitialized)
-                    AppSettings.CoverPulseEnabled = value;
+                    _settings.CoverPulseEnabled = value;
             }
         }
 
@@ -835,14 +881,14 @@ namespace WinExSpectrumTest.ViewModel
         }
 
         [RelayCommand]
-        private void ShowSettings() => WinExSpectrumTest.Helper.WindowHelper.OpenWindow<WinExSpectrumTest.View.SettingWindow>();
+        private void ShowSettings() => _owner.ShowSettings();
 
-        public bool WallpaperEnabled => AppSettings.WallpaperEnabled;
+        public bool WallpaperEnabled => _settings.WallpaperEnabled;
 
         [RelayCommand]
         private void ToggleWallpaperMode()
         {
-            try { App.MainWindow?.SetWallpaperMode(!AppSettings.WallpaperEnabled); }
+            try { _owner.SetWallpaperMode(!_settings.WallpaperEnabled); }
             finally
             {
                 // The flyout toggles its check before executing. Republish confirmed state
@@ -852,31 +898,42 @@ namespace WinExSpectrumTest.ViewModel
         }
 
         [RelayCommand]
-        private void NextEffect() => App.MainWindow?.SwitchEffect(1);
+        private void NextEffect() => _owner.SwitchEffect(1);
 
         [RelayCommand]
-        private void PreviousEffect() => App.MainWindow?.SwitchEffect(-1);
+        private void PreviousEffect() => _owner.SwitchEffect(-1);
 
         [RelayCommand]
-        private void PersistSettings() => DataJsonService.SaveSettingNow();
+        private void PersistSettings()
+        {
+            _settingsSaveTimer.Stop();
+            if (!DataJsonService.SaveSettingNow(_settings) && !App.IsExiting)
+            {
+                ShowWindowError("WindowSaveError");
+                _windowManager?.ShowTrayWarning(SettingsWindowTitle, WindowManagementError);
+            }
+        }
 
         [RelayCommand]
         private async Task ResetSettingsAsync()
         {
             // 壁纸模式持有宿主与窗口形态，必须先走正规入口退出；只翻转标志位会让会话状态不一致。
-            if (AppSettings.WallpaperEnabled)
+            if (_settings.WallpaperEnabled)
             {
-                App.MainWindow?.SetWallpaperMode(false);
+                _owner.SetWallpaperMode(false);
+                if (_settings.WallpaperEnabled) return;
             }
-            await DataJsonService.ResetSettingAsync();
+            bool saved = await DataJsonService.ResetSettingAsync(_settings);
+            if (_disposed || App.IsExiting) return;
+            ShowWindowError(saved ? null : "WindowSaveError");
             // Changed 事件只刷新绑定值与渲染参数；效果宿主切换和窗口材质/主题需按默认值补发。
-            App.MainWindow?.SwitchToEffect(AppSettings.VisualEffect);
-            App.MainWindow?.SetAppTheme();
+            _owner.SwitchToEffect(_settings.VisualEffect);
+            _owner.SetAppTheme();
         }
 
         public async Task SaveSettings()
         {
-            await DataJsonService.SaveSettingAsync();
+            await DataJsonService.SaveSettingAsync(_settings);
         }
 
 
@@ -888,27 +945,27 @@ namespace WinExSpectrumTest.ViewModel
                 switch (type)
                 {
                     case "Acrylic":
-                        AppSettings.AppStyle = "Acrylic";
+                        _settings.AppStyle = "Acrylic";
                         IsColorPickerVisible = false;
                         break;
                     case "TransparentAcrylic":
-                        AppSettings.AppStyle = "TransparentAcrylic";
+                        _settings.AppStyle = "TransparentAcrylic";
                         IsColorPickerVisible = false;
                         break;
                     case "Mica":
-                        AppSettings.AppStyle = "Mica";
+                        _settings.AppStyle = "Mica";
                         IsColorPickerVisible = false;
                         break;
                     case "TransparentTint":
-                        AppSettings.AppStyle = "TransparentTint";
+                        _settings.AppStyle = "TransparentTint";
                         IsColorPickerVisible = false;
                         break;
                     case "CustomAcrylicStyle":
-                        AppSettings.AppStyle = "CustomAcrylicStyle";
+                        _settings.AppStyle = "CustomAcrylicStyle";
                         IsColorPickerVisible = true;
                         break;
                 }
-                App.MainWindow?.SetAppStyle();
+                _owner.SetAppStyle();
             }
             catch (Exception ex)
             {

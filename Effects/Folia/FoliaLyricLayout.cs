@@ -1,12 +1,13 @@
 using System;
 using System.Numerics;
+using WinExSpectrumTest.Model;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
 /// <summary>Native lyric stage entry. Specialized layouts share timing / glyph coverage, never a XAML text overlay.</summary>
 internal static partial class FoliaLyricLayout
 {
-    internal static int Write(Span<FoliaInstance> output, FoliaTextAtlas atlas, FoliaSong song,
+    internal static int Write(AppSettings settings, Span<FoliaInstance> output, FoliaTextAtlas atlas, FoliaSong song,
         double time, float animationTime, int mode, float width, float height, float fontScale, FoliaLumiere lumiere, FoliaCadenza cadenza, FoliaTempera tempera, FoliaSonnet sonnet, FoliaDiorama diorama, FoliaFume fume, FoliaTilt tilt, FoliaPendolo pendolo, FoliaGlowWords glowWords, FoliaPartita partita, FoliaMonet monet, bool showSong = true, int? lineAnchor = null)
     {
         var painter = new FoliaPainter(output, width, height);
@@ -18,9 +19,9 @@ internal static partial class FoliaLyricLayout
             {
                 case 7 when showSong: monet.Write(ref painter, atlas, song, 0, time); break;
                 case 9: pendolo.Write(ref painter, atlas, -1, time, primary, secondary); break;
-                case 10: sonnet.Write(ref painter, time, primary, secondary, accent, showLyrics: false); break;
-                case 11: tempera.Write(ref painter, atlas, -1, time, fontScale, showLyrics: false); break;
-                case 12: lumiere.Write(ref painter, atlas, time, fontScale, showLyrics: false); break;
+                case 10: sonnet.Write(settings, ref painter, time, primary, secondary, accent, showLyrics: false); break;
+                case 11: tempera.Write(settings, ref painter, atlas, -1, time, fontScale, showLyrics: false); break;
+                case 12: lumiere.Write(settings, ref painter, atlas, time, fontScale, showLyrics: false); break;
             }
             return painter.Count;
         }
@@ -42,7 +43,7 @@ internal static partial class FoliaLyricLayout
                 partita.Write(ref painter, atlas.Lines[index], index, time, animationTime, fontScale, primary, accent, glowWords);
                 break;
             case 3:
-                fume.Write(ref painter, atlas, index, time, primary, secondary, accent);
+                fume.Write(settings, ref painter, atlas, index, time, primary, secondary, accent);
                 break;
             case 4:
                 Cappella(ref painter, atlas, index, time, fontScale, palette[0], primary, secondary, accent, glowWords.Chat!);
@@ -57,19 +58,19 @@ internal static partial class FoliaLyricLayout
                 monet.Write(ref painter, atlas, song, index, time);
                 break;
             case 8:
-                diorama.Write(ref painter, atlas, index, time, fontScale, primary, secondary, accent, palette[0]);
+                diorama.Write(settings, ref painter, atlas, index, time, fontScale, primary, secondary, accent, palette[0]);
                 break;
             case 9:
                 pendolo.Write(ref painter, atlas, index, time, primary, secondary);
                 break;
             case 10:
-                sonnet.Write(ref painter, time, primary, secondary, accent);
+                sonnet.Write(settings, ref painter, time, primary, secondary, accent);
                 break;
             case 11:
-                tempera.Write(ref painter, atlas, index, time, fontScale);
+                tempera.Write(settings, ref painter, atlas, index, time, fontScale);
                 break;
             case 12:
-                lumiere.Write(ref painter, atlas, time, fontScale);
+                lumiere.Write(settings, ref painter, atlas, time, fontScale);
                 break;
             default:
                 Classic(ref painter, glowWords.ClassicLine(index, atlas.Lines[index]), time, animationTime, fontScale, primary, accent, glowWords);

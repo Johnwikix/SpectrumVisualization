@@ -14,7 +14,7 @@ internal static class DlssNativeChecks
         {
             if (debugLayer && D3D12.D3D12GetDebugInterface<ID3D12Debug>(out var debug).Success)
                 using (debug) debug!.EnableDebugLayer();
-            AppSettings.SonicAutoRotate = true;
+            ProbeSignal.Settings.SonicAutoRotate = true;
             Console.WriteLine($"DLSS native regression: 3840x2160, synthetic audio, unpaced, debugLayer={debugLayer}");
             foreach (string preset in new[] { "m", "l", "k", "j" })
             foreach (int scale in new[] { 100, 99 })
@@ -43,7 +43,7 @@ internal static class DlssNativeChecks
             }
             using var input = new SpectrumAnalyzer(captureAudio: false);
             using var renderer = new GpuGraphics(input, static (_, _, _) => { }, 960, 540,
-                static () => new SonicGpuEffect(), new(100, ReconstructionMode.Dlss, 160, "m"));
+                static () => new SonicGpuEffect(ProbeSignal.Settings), new(100, ReconstructionMode.Dlss, 160, "m"));
             renderer.VerifyDlssSceneOverlap();
             renderer.VerifyDispatchFailureWithFramesInFlight();
             renderer.VerifyDebugMessages();
@@ -56,7 +56,7 @@ internal static class DlssNativeChecks
     {
         using var input = new SpectrumAnalyzer(captureAudio: false);
         using var renderer = new GpuGraphics(input, static (_, _, _) => { }, 3840, 2160,
-            static () => new SonicGpuEffect(), new(scale, ReconstructionMode.Dlss, 160, preset));
+            static () => new SonicGpuEffect(ProbeSignal.Settings), new(scale, ReconstructionMode.Dlss, 160, preset));
         if (renderer.Reconstruction.Active != ReconstructionMode.Dlss)
             throw new InvalidOperationException("DLSS unavailable");
         renderer.SeedSimulationForProbe();

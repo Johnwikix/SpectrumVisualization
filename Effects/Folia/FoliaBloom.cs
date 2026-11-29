@@ -1,5 +1,4 @@
 using WinExSpectrumTest.Service;
-using WinExSpectrumTest.Model;
 using System;
 using Vortice.Mathematics;
 using Vortice.Direct3D;
@@ -111,7 +110,7 @@ internal sealed unsafe class FoliaBloom : IDisposable
         commands.ResourceBarrierTransition(_textures[target]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
     }
     internal void Apply(ID3D12GraphicsCommandList commands, ID3D12Resource output, CpuDescriptorHandle target, bool text,
-        float? strength = null, bool linearHdr = false, float streaks = 0, bool hanabiScreen = false)
+        float strength, bool linearHdr = false, float streaks = 0, bool hanabiScreen = false)
     {
         commands.ResourceBarrierTransition(_textures[0]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
         commands.SetDescriptorHeaps(_srv);
@@ -119,8 +118,7 @@ internal sealed unsafe class FoliaBloom : IDisposable
         commands.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
         float threshold = linearHdr ? .85f : hanabiScreen ? .5f : text ? .12f : .42f;
         float knee = text ? .2f : .3f, spread = hanabiScreen ? .85f : text ? .95f : .9f;
-        float multiplier = strength ?? (text ? AppSettings.FoliaLumiereTextBloom : AppSettings.FoliaLumiereBloom);
-        int count = multiplier <= 0 ? 0 : text || hanabiScreen ? 5 : 6;
+        int count = strength <= 0 ? 0 : text || hanabiScreen ? 5 : 6;
         while (count > 1 && Math.Min(_width >> count, _height >> count) < 2)
             count--;
         int source = 0;
@@ -142,7 +140,7 @@ internal sealed unsafe class FoliaBloom : IDisposable
         }
         Bind(commands, 0, source);
         Constants(commands, 0, threshold, knee, hanabiScreen ? 1 : 0, spread,
-            linearHdr || hanabiScreen ? multiplier : (text ? 1.15f : 1.5f) * multiplier,
+            linearHdr || hanabiScreen ? strength : (text ? 1.15f : 1.5f) * strength,
             linearHdr ? streaks : text || hanabiScreen ? 1 : .25f);
         commands.SetPipelineState(linearHdr ? _combineLinear : _combine);
         commands.ResourceBarrierTransition(output, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);

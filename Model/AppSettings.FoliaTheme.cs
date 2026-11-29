@@ -4,12 +4,12 @@ namespace WinExSpectrumTest.Model;
 
 public partial class AppSettings
 {
-    private static FoliaThemeSettings _foliaTheme = FoliaThemeSettings.Default;
-    private static FoliaThemeSettings _foliaResolvedTheme = FoliaThemeSettings.Default;
-    private static readonly object FoliaThemeGate = new();
-    private static bool _foliaSystemLight;
-    internal static FoliaThemeSettings FoliaResolvedTheme => Volatile.Read(ref _foliaResolvedTheme);
-    public static FoliaThemeSettings FoliaTheme
+    private FoliaThemeSettings _foliaTheme = FoliaThemeSettings.Default;
+    private FoliaThemeSettings _foliaResolvedTheme = FoliaThemeSettings.Default;
+    private readonly object FoliaThemeGate = new();
+    private bool _foliaSystemLight;
+    internal FoliaThemeSettings FoliaResolvedTheme => Volatile.Read(ref _foliaResolvedTheme);
+    public FoliaThemeSettings FoliaTheme
     {
         get => Volatile.Read(ref _foliaTheme);
         set
@@ -25,7 +25,7 @@ public partial class AppSettings
         }
     }
 
-    internal static void UpdateFoliaSystemTheme(bool light)
+    internal void UpdateFoliaSystemTheme(bool light)
     {
         lock (FoliaThemeGate)
         {
@@ -37,6 +37,6 @@ public partial class AppSettings
         Changed?.Invoke(nameof(FoliaTheme));
     }
 
-    private static void ResolveFoliaTheme() => Volatile.Write(ref _foliaResolvedTheme,
+    private void ResolveFoliaTheme() => Volatile.Write(ref _foliaResolvedTheme,
         _foliaTheme.Variant == "system" ? _foliaTheme with { Variant = _foliaSystemLight ? "light" : "dark" } : _foliaTheme);
 }

@@ -13,18 +13,19 @@ namespace WinExSpectrumTest.Backdrop
 {
     public class ThemeStyleHelper
     {
-        public event EventHandler ThemeChanged;
-        public event EventHandler StyleChanged;
-        public event EventHandler CustomStyleChanged;
+        public event EventHandler? ThemeChanged;
+        public event EventHandler? StyleChanged;
+        public event EventHandler? CustomStyleChanged;
 
-        private Window _window;
-        private AppWindow _appWindow;
+        private readonly Window _window;
+        private readonly AppWindow _appWindow;
+        private readonly AppSettings _settings;
 
-        public ThemeStyleHelper(Window window, AppWindow appWindow)
+        public ThemeStyleHelper(Window window, AppWindow appWindow, AppSettings settings)
         {
             _window = window;
             _appWindow = appWindow;
-
+            _settings = settings;
         }
 
         public void SetTransparent()
@@ -45,7 +46,7 @@ namespace WinExSpectrumTest.Backdrop
             try
             {
                 var uiColor = Color.FromArgb(255, 32, 32, 32);
-                if (AppSettings.AppTheme == "Default")
+                if (_settings.AppTheme == "Default")
                 {
                     if (Application.Current.RequestedTheme != ApplicationTheme.Dark)
                     {
@@ -54,13 +55,13 @@ namespace WinExSpectrumTest.Backdrop
                 }
                 else
                 {
-                    if (AppSettings.AppTheme == "Light")
+                    if (_settings.AppTheme == "Light")
                     {
                         uiColor = Color.FromArgb(255, 255, 255, 255);
                     }
                 }
                 var backdrop = _window.SystemBackdrop as CustomAcrylicSystemBackdrop;
-                switch (AppSettings.AppStyle)
+                switch (_settings.AppStyle)
                 {
                     case "Acrylic":
                         if (backdrop != null)
@@ -115,11 +116,11 @@ namespace WinExSpectrumTest.Backdrop
                         if (backdrop != null)
                         {
                             backdrop.UpdateProperties(1.0,
-                                            AppSettings.CustomAcrylicOpacity,
-                                            Color.FromArgb(AppSettings.CustomColorAlpha,
-                                                AppSettings.CustomColorRed,
-                                                AppSettings.CustomColorGreen,
-                                                AppSettings.CustomColorBlue));
+                                            _settings.CustomAcrylicOpacity,
+                                            Color.FromArgb(_settings.CustomColorAlpha,
+                                                _settings.CustomColorRed,
+                                                _settings.CustomColorGreen,
+                                                _settings.CustomColorBlue));
                         }
                         else
                         {
@@ -127,11 +128,11 @@ namespace WinExSpectrumTest.Backdrop
                             var customAcrylic = new CustomAcrylicSystemBackdrop
                             {
                                 TintOpacity = 1.0,
-                                LuminosityOpacity = AppSettings.CustomAcrylicOpacity,
-                                TintColor = Color.FromArgb(AppSettings.CustomColorAlpha,
-                                                AppSettings.CustomColorRed,
-                                                AppSettings.CustomColorGreen,
-                                                AppSettings.CustomColorBlue)
+                                LuminosityOpacity = _settings.CustomAcrylicOpacity,
+                                TintColor = Color.FromArgb(_settings.CustomColorAlpha,
+                                                _settings.CustomColorRed,
+                                                _settings.CustomColorGreen,
+                                                _settings.CustomColorBlue)
                             };
                             _window.SystemBackdrop = customAcrylic;
                         }
@@ -157,16 +158,16 @@ namespace WinExSpectrumTest.Backdrop
 
         public void ChangeCustomAcrylicStyle()
         {
-            if (AppSettings.AppStyle == "CustomAcrylicStyle")
+            if (_settings.AppStyle == "CustomAcrylicStyle")
             {
                 if (_window.SystemBackdrop is CustomAcrylicSystemBackdrop backdrop)
                 {
                     backdrop.UpdateProperties(1.0,
-                        AppSettings.CustomAcrylicOpacity,
-                        Color.FromArgb(AppSettings.CustomColorAlpha,
-                            AppSettings.CustomColorRed,
-                            AppSettings.CustomColorGreen,
-                            AppSettings.CustomColorBlue));
+                        _settings.CustomAcrylicOpacity,
+                        Color.FromArgb(_settings.CustomColorAlpha,
+                            _settings.CustomColorRed,
+                            _settings.CustomColorGreen,
+                            _settings.CustomColorBlue));
                     CustomStyleChanged?.Invoke(this, EventArgs.Empty);
                 }
             }
@@ -198,7 +199,7 @@ namespace WinExSpectrumTest.Backdrop
                 AppWindowTitleBar titleBar = _appWindow.TitleBar;
                 if (_window.Content is FrameworkElement rootElement)
                 {
-                    switch (AppSettings.AppTheme)
+                    switch (_settings.AppTheme)
                     {
                         case "Default":
                             titleBar.ButtonForegroundColor = null;
@@ -207,11 +208,11 @@ namespace WinExSpectrumTest.Backdrop
                             titleBar.ButtonHoverBackgroundColor = null;
                             titleBar.ButtonPressedBackgroundColor = null;
                             rootElement.RequestedTheme = ElementTheme.Default;
-                            AppSettings.elementTheme = ElementTheme.Default;
+                            _settings.elementTheme = ElementTheme.Default;
                             break;
                         case "Dark":
                             rootElement.RequestedTheme = ElementTheme.Dark;
-                            AppSettings.elementTheme = ElementTheme.Dark;
+                            _settings.elementTheme = ElementTheme.Dark;
                             titleBar.ButtonForegroundColor = Colors.White;
                             titleBar.ButtonHoverForegroundColor = Colors.White;
                             titleBar.ButtonPressedForegroundColor = Colors.White;
@@ -220,7 +221,7 @@ namespace WinExSpectrumTest.Backdrop
                             break;
                         case "Light":
                             rootElement.RequestedTheme = ElementTheme.Light;
-                            AppSettings.elementTheme = ElementTheme.Light;
+                            _settings.elementTheme = ElementTheme.Light;
                             titleBar.ButtonForegroundColor = Colors.Black;
                             titleBar.ButtonHoverForegroundColor = Colors.Black;
                             titleBar.ButtonPressedForegroundColor = Colors.Black;
@@ -234,7 +235,7 @@ namespace WinExSpectrumTest.Backdrop
                             titleBar.ButtonHoverBackgroundColor = null;
                             titleBar.ButtonPressedBackgroundColor = null;
                             rootElement.RequestedTheme = ElementTheme.Default;
-                            AppSettings.elementTheme = ElementTheme.Default;
+                            _settings.elementTheme = ElementTheme.Default;
                             break;
                     }
                     ThemeChanged?.Invoke(this, EventArgs.Empty);

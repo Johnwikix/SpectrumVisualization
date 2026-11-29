@@ -27,21 +27,21 @@ public partial class SettingViewModel
     {
         get
         {
-            string id = EffectRegistry.Resolve(AppSettings.VisualEffect).Id;
+            string id = EffectRegistry.Resolve(_settings.VisualEffect).Id;
             string name = EffectRegistry.GetDisplayName(id);
             if (id != FoliaGpuEffect.EffectId) return name;
             name += " · " + CurrentFoliaModeName;
-            return AppSettings.FoliaLyricMode == "machi" ? name + " · " + CurrentMachiSceneName : name;
+            return _settings.FoliaLyricMode == "machi" ? name + " · " + CurrentMachiSceneName : name;
         }
     }
     public string FoliaSceneMenuTitle => EffectRegistry.GetDisplayName(FoliaGpuEffect.EffectId) + " · " + CurrentFoliaModeName;
-    public bool IsAuroraSelected => EffectRegistry.Resolve(AppSettings.VisualEffect).Id == AuroraRingEffect.EffectId;
-    public bool IsSonicSelected => EffectRegistry.Resolve(AppSettings.VisualEffect).Id == SonicTopographyEffect.EffectId;
-    private static string CurrentFoliaModeName =>
-        new ResourceLoader().GetString("FoliaModeName_" + FoliaSettings.NormalizeLyricMode(AppSettings.FoliaLyricMode));
-    private static string CurrentMachiSceneName =>
-        new ResourceLoader().GetString("MachiSceneName_" + AppSettings.FoliaMachiScene);
-    private static string MachiSceneMenuTitle =>
+    public bool IsAuroraSelected => EffectRegistry.Resolve(_settings.VisualEffect).Id == AuroraRingEffect.EffectId;
+    public bool IsSonicSelected => EffectRegistry.Resolve(_settings.VisualEffect).Id == SonicTopographyEffect.EffectId;
+    private string CurrentFoliaModeName =>
+        new ResourceLoader().GetString("FoliaModeName_" + FoliaSettings.NormalizeLyricMode(_settings.FoliaLyricMode));
+    private string CurrentMachiSceneName =>
+        new ResourceLoader().GetString("MachiSceneName_" + _settings.FoliaMachiScene);
+    private string MachiSceneMenuTitle =>
         new ResourceLoader().GetString("FoliaModeName_machi") + " · " + CurrentMachiSceneName;
 
     public ObservableCollection<MenuModel> SceneMenu => _sceneMenu ??= CreateSceneMenu();
@@ -51,9 +51,9 @@ public partial class SettingViewModel
     [RelayCommand]
     private void PrepareSceneMenu()
     {
-        string active = EffectRegistry.Resolve(AppSettings.VisualEffect).Id;
-        string lyricMode = AppSettings.FoliaLyricMode;
-        string machiScene = AppSettings.FoliaMachiScene;
+        string active = EffectRegistry.Resolve(_settings.VisualEffect).Id;
+        string lyricMode = _settings.FoliaLyricMode;
+        string machiScene = _settings.FoliaMachiScene;
         foreach (var item in SceneMenu)
         {
             if (item.Children is { } children)
@@ -112,7 +112,7 @@ public partial class SettingViewModel
 
     private ObservableCollection<MenuModel> CreateSceneMenu()
     {
-        string active = EffectRegistry.Resolve(AppSettings.VisualEffect).Id;
+        string active = EffectRegistry.Resolve(_settings.VisualEffect).Id;
         var menu = new ObservableCollection<MenuModel>();
         foreach (var (id, name) in EffectRegistry.GetCatalog())
         {
@@ -139,7 +139,7 @@ public partial class SettingViewModel
     private MenuModel[] CreateFoliaSceneMenu()
     {
         var resources = new ResourceLoader();
-        string lyricMode = AppSettings.FoliaLyricMode;
+        string lyricMode = _settings.FoliaLyricMode;
         var items = new MenuModel[FoliaSettings.LyricModes.Length];
         for (int i = 0; i < items.Length; i++)
         {
@@ -181,7 +181,7 @@ public partial class SettingViewModel
                 Title = resources.GetString("MachiSceneName_" + scene),
                 Tag = scene,
                 GroupName = MachiSceneGroup,
-                IsChecked = scene == AppSettings.FoliaMachiScene,
+                IsChecked = scene == _settings.FoliaMachiScene,
                 AutomationId = "SwitchEffect_" + FoliaGpuEffect.EffectId + "_machi_" + scene,
                 Command = SelectFoliaMachiSceneCommand
             };

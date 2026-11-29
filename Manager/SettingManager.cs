@@ -1,136 +1,235 @@
-using WinExSpectrumTest.Service;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
-using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using System.Threading;
 using System.Threading.Tasks;
+using WinExSpectrumTest.Model;
+using WinExSpectrumTest.Service;
 
-namespace WinExSpectrumTest.Manager
+namespace WinExSpectrumTest.Manager;
+
+/// <summary>Persists each window separately and records which windows should reopen.</summary>
+internal sealed class SettingManager
 {
-    using System;
-    using System.IO;
-    using System.Text.Json;
-    using System.Threading.Tasks;
-    using System.Threading;
-    using Windows.Storage;
-    using WinExSpectrumTest.Model; // 确保引用了你的 SaveSetting 类所在的命名空间
+    // A stable migration ID lets startup retry after writing the profile but before publishing the session.
+    private static readonly Guid InitialWindowId = new("6a6db90e-7bb9-4470-a879-9fb41a96a8c2");
+    private readonly string _profilesDirectory;
+    private readonly string _legacyPath;
+    private readonly string _sessionPath;
+    private readonly Lock _queueGate = new();
+    private Task _pendingOperation = Task.CompletedTask;
+    private Guid? _recoveryWindowId;
 
-    public static class SettingManager
+    internal SettingManager(string directory, string legacyFile = "appsettings.json", string profilesFolder = "Windows")
     {
-        // 配置文件的名称
-        private static readonly string FileName = "appsettings.json";
-        private static readonly SemaphoreSlim SaveGate = new(1, 1);
-        private static long _saveVersion;
+        _legacyPath = Path.Combine(directory, legacyFile);
+        _profilesDirectory = Path.Combine(directory, profilesFolder);
+        _sessionPath = Path.Combine(_profilesDirectory, "session.json");
+    }
 
-        /// <summary>
-        /// 获取配置文件路径（通常位于应用本地数据文件夹）
-        /// </summary>
-        private static string GetSettingFilePath()
+    internal Task<IReadOnlyList<StoredWindowSettings>> LoadWindowsAsync() => Enqueue(LoadWindows);
+
+    internal Task<bool> AddWindowAsync(Guid windowId, SaveSetting settings) =>
+        Enqueue(() => TryWrite(() => EnrollWindow(windowId, settings)));
+
+    internal Task<bool> RemoveWindowAsync(Guid windowId) => Enqueue(() =>
+    {
+        try
         {
-            // The opt-in verification process has its own settings; it never edits the user's profile.
-            if (Environment.GetEnvironmentVariable("SPECTRUM_FOLIA_PREVIEW") == "1")
-                return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "folia-preview-settings.json");
-            try
+            if (_recoveryWindowId == windowId)
             {
-                var localFolder = Windows.Storage.ApplicationData.Current.LocalFolder.Path;
-                return Path.Combine(localFolder, FileName);
-            }
-            catch (global::System.Exception caughtException) {
-                AppLog.Caught(caughtException);
-                return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, FileName);
-            }
-        }
-
-        // -------------------------------------------------------------
-
-        /// <summary>
-        /// 异步加载配置
-        /// </summary>
-        /// <returns>配置对象，如果加载失败或文件不存在则返回一个带有默认值的新对象</returns>
-        public static async Task<SaveSetting> LoadSettingsAsync()
-        {
-            string filePath = GetSettingFilePath();
-
-            if (!File.Exists(filePath))
-            {
-                // 如果文件不存在，返回默认配置
-                var newSetting = new SaveSetting();
-                await SaveSettingsAsync(newSetting);
-                return newSetting;
-            }
-
-            try
-            {
-                // 异步读取文件内容
-                using FileStream openStream = File.OpenRead(filePath);
-                var settings = await JsonSerializer.DeserializeAsync(openStream, SettingsJsonContext.Default.SaveSetting);
-                return settings ?? new SaveSetting();
-            }
-            catch (Exception ex)
-            {
-                AppLog.Caught(ex);
-                System.Diagnostics.Debug.WriteLine($"加载配置失败: {ex.Message}");
-                return new SaveSetting();
-            }
-        }
-
-        // -------------------------------------------------------------
-
-        /// <summary>
-        /// 异步保存配置
-        /// </summary>
-        /// <param name="settings">要保存的配置对象</param>
-        /// <returns>保存操作是否成功</returns>
-        public static async Task<bool> SaveSettingsAsync(SaveSetting settings)
-        {
-            long version = Interlocked.Increment(ref _saveVersion);
-            string filePath = GetSettingFilePath();
-            await SaveGate.WaitAsync().ConfigureAwait(false);
-            try
-            {
-                if (version != Volatile.Read(ref _saveVersion)) return true;
-                // Readers always see a complete document, including while sliders trigger a save.
-                // Synchronous disposal cannot capture the UI context while SaveSettingsNow waits for the gate.
-                using (FileStream createStream = File.Create(filePath + ".tmp"))
-                {
-                    await JsonSerializer.SerializeAsync(createStream, settings, SettingsJsonContext.Default.SaveSetting).ConfigureAwait(false);
-                }
-                File.Move(filePath + ".tmp", filePath, overwrite: true);
+                _recoveryWindowId = null;
                 return true;
             }
-            catch (Exception ex)
+            Guid[] windowIds = ReadSessionIds();
+            if (!windowIds.Contains(windowId)) return true;
+            if (windowIds.Length == 1) return false;
+            WriteSession(windowIds.Where(id => id != windowId).ToArray());
+            return true;
+        }
+        catch (Exception ex) when (IsStorageFailure(ex))
+        {
+            AppLog.Caught(ex);
+            return false;
+        }
+    });
+
+    internal Task<bool> SaveSettingsAsync(Guid windowId, SaveSetting settings) => Enqueue(() => TryWrite(() =>
+    {
+        // A window opened during a read failure can become restorable once the session
+        // can be read again. Other saves never change the session membership.
+        if (_recoveryWindowId == windowId)
+            EnrollWindow(windowId, settings);
+        else
+            WriteProfile(windowId, settings);
+    }));
+
+    internal bool SaveSettingsNow(Guid windowId, SaveSetting settings) =>
+        SaveSettingsAsync(windowId, settings).GetAwaiter().GetResult();
+
+    private void EnrollWindow(Guid windowId, SaveSetting settings)
+    {
+        Guid[] windowIds = ReadSessionIds();
+        if (windowIds.Length == 0 && windowId != InitialWindowId)
+        {
+            // A share or access error may have interrupted first-run migration.
+            // Preserve any recovered legacy settings as their own window.
+            if (ReadProfile(InitialWindowId) is not null)
             {
-                AppLog.Caught(ex);
-                // 捕获写入文件或序列化过程中的任何异常
-                System.Diagnostics.Debug.WriteLine($"保存配置失败: {ex.Message}");
-                return false;
+                windowIds = [InitialWindowId];
             }
-            finally { SaveGate.Release(); }
+            else if (ReadWithBackup(_legacyPath, SettingsJsonContext.Default.SaveSetting) is { } legacy)
+            {
+                WriteProfile(InitialWindowId, legacy);
+                windowIds = [InitialWindowId];
+            }
         }
 
-        /// <summary>
-        /// 同步保存配置。供应用退出路径使用：异步写入会在 Environment.Exit 时被
-        /// 直接终止（表现为设置丢失），退出前必须走同步落盘。
-        /// </summary>
-        public static bool SaveSettingsNow(SaveSetting settings)
+        WriteProfile(windowId, settings);
+        if (!windowIds.Contains(windowId))
+            WriteSession([.. windowIds, windowId]);
+        if (_recoveryWindowId == windowId)
+            _recoveryWindowId = null;
+    }
+
+    private Task<T> Enqueue<T>(Func<T> operation)
+    {
+        // File operations run in call order, including when shutdown blocks for the final snapshot.
+        // Running on the default scheduler lets shutdown wait without holding the UI context.
+        lock (_queueGate)
         {
-            long version = Interlocked.Increment(ref _saveVersion);
-            SaveGate.Wait();
-            try
-            {
-                if (version != Volatile.Read(ref _saveVersion)) return true;
-                string filePath = GetSettingFilePath();
-                File.WriteAllText(filePath + ".tmp", JsonSerializer.Serialize(settings, SettingsJsonContext.Default.SaveSetting));
-                File.Move(filePath + ".tmp", filePath, overwrite: true);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                AppLog.Caught(ex);
-                System.Diagnostics.Debug.WriteLine($"同步保存配置失败: {ex.Message}");
-                return false;
-            }
-            finally { SaveGate.Release(); }
+            Task<T> queued = _pendingOperation.ContinueWith(_ => operation(), CancellationToken.None,
+                TaskContinuationOptions.None, TaskScheduler.Default);
+            _pendingOperation = queued;
+            return queued;
         }
     }
+
+    private IReadOnlyList<StoredWindowSettings> LoadWindows()
+    {
+        try
+        {
+            Guid[] windowIds = ReadSessionIds();
+            if (windowIds.Length != 0)
+            {
+                var windows = new List<StoredWindowSettings>(windowIds.Length);
+                foreach (Guid windowId in windowIds)
+                {
+                    try { windows.Add(new StoredWindowSettings(windowId, ReadProfile(windowId) ?? new SaveSetting())); }
+                    catch (Exception ex) when (IsStorageFailure(ex)) { AppLog.Caught(ex); }
+                }
+                if (windows.Count != 0) return windows;
+                return CreateRecoveryWindow();
+            }
+
+            SaveSetting settings = ReadProfile(InitialWindowId)
+                ?? ReadWithBackup(_legacyPath, SettingsJsonContext.Default.SaveSetting)
+                ?? new SaveSetting();
+
+            TryWrite(() =>
+            {
+                WriteProfile(InitialWindowId, settings);
+                WriteSession([InitialWindowId]);
+            });
+            return new[] { new StoredWindowSettings(InitialWindowId, settings) };
+        }
+        catch (Exception ex) when (IsStorageFailure(ex))
+        {
+            AppLog.Caught(ex);
+            return CreateRecoveryWindow();
+        }
+    }
+
+    private StoredWindowSettings[] CreateRecoveryWindow()
+    {
+        Guid windowId = _recoveryWindowId ??= Guid.NewGuid();
+        return [new StoredWindowSettings(windowId, new SaveSetting())];
+    }
+
+    private Guid[] ReadSessionIds()
+    {
+        var typeInfo = SettingsJsonContext.Default.WindowSession;
+        Guid[] ids = ValidWindowIds(ReadFile(_sessionPath, typeInfo, out bool hasSession));
+        if (ids.Length > 0) return ids;
+        ids = ValidWindowIds(ReadFile(_sessionPath + ".bak", typeInfo, out bool hasBackup));
+        if (ids.Length > 0 || (!hasSession && !hasBackup)) return ids;
+        throw new JsonException("The window session and its backup contain no usable window identifiers.");
+    }
+
+    private static Guid[] ValidWindowIds(WindowSession? session) =>
+        session?.WindowIds?.Where(id => id != Guid.Empty).Distinct().ToArray() ?? [];
+
+    private string GetProfilePath(Guid windowId) => Path.Combine(_profilesDirectory, $"{windowId:N}.json");
+
+    private SaveSetting? ReadProfile(Guid windowId) =>
+        ReadWithBackup(GetProfilePath(windowId), SettingsJsonContext.Default.SaveSetting);
+
+    private void WriteProfile(Guid windowId, SaveSetting settings) =>
+        WriteAtomic(GetProfilePath(windowId), settings, SettingsJsonContext.Default.SaveSetting);
+
+    private void WriteSession(Guid[] windowIds) =>
+        WriteAtomic(_sessionPath, new WindowSession { WindowIds = windowIds }, SettingsJsonContext.Default.WindowSession);
+
+    private static T? ReadWithBackup<T>(string path, JsonTypeInfo<T> typeInfo) where T : class =>
+        ReadFile(path, typeInfo, out _) ?? ReadFile(path + ".bak", typeInfo, out _);
+
+    private static T? ReadFile<T>(string path, JsonTypeInfo<T> typeInfo, out bool exists) where T : class
+    {
+        exists = true;
+        try
+        {
+            using var file = File.OpenRead(path);
+            return JsonSerializer.Deserialize(file, typeInfo);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            exists = false;
+            return null;
+        }
+        catch (JsonException ex)
+        {
+            AppLog.Caught(ex);
+            return null;
+        }
+    }
+
+    private static void WriteAtomic<T>(string path, T settings, JsonTypeInfo<T> typeInfo)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                JsonSerializer.Serialize(file, settings, typeInfo);
+            if (File.Exists(path))
+                File.Replace(temporary, path, path + ".bak", ignoreMetadataErrors: true);
+            else
+                File.Move(temporary, path);
+        }
+        finally
+        {
+            try { File.Delete(temporary); }
+            catch (Exception ex) when (IsStorageFailure(ex)) { AppLog.Caught(ex); }
+        }
+    }
+
+    private static bool TryWrite(Action operation)
+    {
+        try
+        {
+            operation();
+            return true;
+        }
+        catch (Exception ex) when (IsStorageFailure(ex))
+        {
+            AppLog.Caught(ex);
+            return false;
+        }
+    }
+
+    private static bool IsStorageFailure(Exception ex) =>
+        ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException;
 }

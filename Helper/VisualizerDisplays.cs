@@ -1,0 +1,171 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using Microsoft.UI;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Windowing;
+using Windows.Graphics;
+using WinExSpectrumTest.Service;
+
+namespace WinExSpectrumTest.Helper;
+
+public sealed record VisualizerDisplay(string Id, string Name, bool IsPrimary)
+{
+    internal ulong RuntimeId { get; init; }
+    internal RectInt32 Bounds { get; init; }
+    internal RectInt32 WorkArea { get; init; }
+}
+
+/// <summary>Maps Windows desktop regions to persistent monitor device interfaces.</summary>
+internal sealed class VisualizerDisplays : IDisposable
+{
+    private readonly DispatcherQueue _dispatcher;
+    private readonly DispatcherQueueTimer _refreshTimer;
+    private DisplayAreaWatcher? _watcher;
+    private bool _disposed;
+
+    internal VisualizerDisplays(DispatcherQueue dispatcher)
+    {
+        _dispatcher = dispatcher;
+        _refreshTimer = dispatcher.CreateTimer();
+        _refreshTimer.Interval = TimeSpan.FromMilliseconds(300);
+        _refreshTimer.IsRepeating = false;
+        _refreshTimer.Tick += Refresh;
+    }
+
+    internal IReadOnlyList<VisualizerDisplay> Items { get; private set; } = [];
+    internal VisualizerDisplay? Primary => Items.FirstOrDefault();
+    internal event EventHandler? Changed;
+
+    internal void Start()
+    {
+        Items = Enumerate();
+        _watcher = DisplayArea.CreateWatcher();
+        _watcher.Added += DisplayChanged;
+        _watcher.Removed += DisplayChanged;
+        _watcher.Updated += DisplayChanged;
+        _watcher.Start();
+    }
+
+    internal VisualizerDisplay? Find(string? id) => Items.FirstOrDefault(display =>
+        string.Equals(display.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    internal VisualizerDisplay? Find(DisplayArea? area) => area is null ? null :
+        Items.FirstOrDefault(display => display.RuntimeId == area.DisplayId.Value);
+
+    private void DisplayChanged(DisplayAreaWatcher sender, DisplayArea area)
+    {
+        if (_dispatcher.HasThreadAccess) QueueRefresh();
+        else _dispatcher.TryEnqueue(QueueRefresh);
+    }
+
+    private void QueueRefresh()
+    {
+        if (_disposed) return;
+        _refreshTimer.Stop();
+        _refreshTimer.Start();
+    }
+
+    private void Refresh(DispatcherQueueTimer sender, object args)
+    {
+        if (_disposed) return;
+        try
+        {
+            var displays = Enumerate();
+            if (Items.SequenceEqual(displays)) return;
+            Items = displays;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception error)
+        {
+            AppLog.Caught(error, "Could not refresh the display topology.");
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _refreshTimer.Stop();
+        _refreshTimer.Tick -= Refresh;
+        if (_watcher is not { } watcher) return;
+        _watcher = null;
+        watcher.Added -= DisplayChanged;
+        watcher.Removed -= DisplayChanged;
+        watcher.Updated -= DisplayChanged;
+        watcher.Stop();
+    }
+
+    private static unsafe VisualizerDisplay[] Enumerate()
+    {
+        var displays = new List<VisualizerDisplay>();
+        foreach (DisplayArea area in DisplayArea.FindAll())
+        {
+            nint monitor = Win32Interop.GetMonitorFromDisplayId(area.DisplayId);
+            MonitorInfo info = new() { Size = (uint)sizeof(MonitorInfo) };
+            if (monitor == 0 || GetMonitorInfo(monitor, &info) == 0) continue;
+
+            string gdiName = new(info.DeviceName);
+            string name = gdiName;
+            string id = gdiName;
+            // The monitor interface belongs to the physical target. GDI names alone may
+            // be reassigned when displays reconnect. Clone mode exposes one desktop area.
+            DisplayDevice device = new() { Size = (uint)sizeof(DisplayDevice) };
+            for (uint index = 0; EnumDisplayDevices(gdiName, index, &device, 1) != 0; index++)
+            {
+                if ((device.StateFlags & 1) != 0 && device.Id[0] != '\0')
+                {
+                    id = new string(device.Id);
+                    name = device.Name[0] == '\0' ? gdiName : new string(device.Name);
+                    break;
+                }
+                device = new() { Size = (uint)sizeof(DisplayDevice) };
+            }
+
+            displays.Add(new VisualizerDisplay(id, name, area.IsPrimary)
+            {
+                RuntimeId = area.DisplayId.Value,
+                Bounds = info.Bounds.ToRect(),
+                WorkArea = info.WorkArea.ToRect(),
+            });
+        }
+
+        return displays.OrderByDescending(display => display.IsPrimary)
+            .ThenBy(display => display.Bounds.X).ThenBy(display => display.Bounds.Y).ToArray();
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left, Top, Right, Bottom;
+
+        internal readonly RectInt32 ToRect() => new(Left, Top, Right - Left, Bottom - Top);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private unsafe struct MonitorInfo
+    {
+        public uint Size;
+        public NativeRect Bounds, WorkArea;
+        public uint Flags;
+        public fixed char DeviceName[32];
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private unsafe struct DisplayDevice
+    {
+        public uint Size;
+        public fixed char DeviceName[32];
+        public fixed char Name[128];
+        public uint StateFlags;
+        public fixed char Id[128];
+        public fixed char Key[128];
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", ExactSpelling = true)]
+    private static extern unsafe int GetMonitorInfo(nint monitor, MonitorInfo* info);
+
+    [DllImport("user32.dll", EntryPoint = "EnumDisplayDevicesW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern unsafe int EnumDisplayDevices(string adapter, uint index, DisplayDevice* device, uint flags);
+}

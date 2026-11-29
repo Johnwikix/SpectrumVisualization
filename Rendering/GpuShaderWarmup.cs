@@ -64,7 +64,7 @@ internal sealed class GpuShaderWarmup
             // 仅用静默合成输入预热；禁止为了预热启动 WASAPI 环回采集。
             using var analyzer = new SpectrumAnalyzer(captureAudio: false);
             using var graphics = new GpuGraphics(analyzer, static (_, _, _) => { }, 256, 144,
-                static () => new SonicGpuEffect(), new(100, ReconstructionMode.Fxaa, 80));
+                static () => new SonicGpuEffect(new Model.AppSettings()), new(100, ReconstructionMode.Fxaa, 80));
             _capabilities = graphics.Reconstruction.Capabilities;
             foreach (var mode in new[] { ReconstructionMode.Off, ReconstructionMode.Fxaa, ReconstructionMode.Smaa,
                 ReconstructionMode.XeSS, ReconstructionMode.Fsr, ReconstructionMode.Dlss })

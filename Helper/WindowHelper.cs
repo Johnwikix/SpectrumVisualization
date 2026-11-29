@@ -5,7 +5,6 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Vanara.PInvoke;
 using Windows.Graphics;
-using WinExSpectrumTest.View;
 using WinRT.Interop;
 using WinUIEx;
 using Window = Microsoft.UI.Xaml.Window;
@@ -36,8 +35,6 @@ namespace WinExSpectrumTest.Helper
 
         private static readonly Dictionary<IntPtr, WindowStyle> _originalWindowStyles = [];
         private static readonly Dictionary<IntPtr, bool> _originalTopmostStates = [];
-        private static List<object> _activeWindows = [];
-        private static readonly Dictionary<IntPtr, (double X, double Y, double Width, double Height)> _originalWindowBounds = [];
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
@@ -212,46 +209,10 @@ namespace WinExSpectrumTest.Helper
             }
         }
 
-        public static void OpenWindow<T>()
+        internal static void ForgetLockState(IntPtr hwnd)
         {
-            var window = _activeWindows.Find(w => w is T);
-            if (window == null)
-            {
-                if (typeof(T) == typeof(SettingWindow))
-                {
-                    window = new SettingWindow();
-                    TrackWindow(window);
-                    var castedWindow = (Window)window;
-                    castedWindow.Restore();
-                    castedWindow.Activate();
-                }
-
-            }
-            else
-            {
-                var castedWindow = (Window)window;
-                castedWindow.Restore();
-                castedWindow.Activate();
-                castedWindow.SetForegroundWindow();
-            }
-        }
-
-        private static void TrackWindow(object window)
-        {
-            if (!_activeWindows.Contains(window))
-            {
-                _activeWindows.Add(window);
-                var castedWindow = (Window)window;
-                castedWindow.Closed += WindowHelper_Closed;
-            }
-        }
-
-        private static void WindowHelper_Closed(object sender, WindowEventArgs args)
-        {
-            if (_activeWindows.Contains(sender))
-            {
-                _activeWindows.Remove(sender);
-            }
+            _originalWindowStyles.Remove(hwnd);
+            _originalTopmostStates.Remove(hwnd);
         }
 
         public static IntPtr GetWindowHandle(Window window)

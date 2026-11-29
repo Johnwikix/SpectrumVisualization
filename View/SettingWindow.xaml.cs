@@ -1,8 +1,8 @@
 using WinExSpectrumTest.Service;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.Windows.ApplicationModel.Resources;
 using System;
 using System.IO;
 using WinExSpectrumTest.ViewModel;
@@ -19,17 +19,37 @@ namespace WinExSpectrumTest.View
     public sealed partial class SettingWindow : WindowEx
     {
         public SettingViewModel ViewModel { get; }
-        public SettingWindow()
+        private bool _closed;
+
+        internal SettingWindow(SettingViewModel viewModel, VisualizerWindowManager windows)
         {
-            ViewModel = App.Services.GetRequiredService<SettingViewModel>();
-            InitializeComponent();
-            ExtendsContentIntoTitleBar = true;
-            string iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets/icon.ico");
-            if (File.Exists(iconPath))
+            ViewModel = viewModel;
+            try
             {
-                this.SetIcon(iconPath);
+                ViewModel.BindWindowManagement(windows);
+                InitializeComponent();
+                ExtendsContentIntoTitleBar = true;
+                string iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets/icon.ico");
+                if (File.Exists(iconPath))
+                    this.SetIcon(iconPath);
+                AppWindow.Closing += AppWindow_Closing;
+                Closed += OnClosed;
             }
-            this.AppWindow.Closing += AppWindow_Closing;
+            catch
+            {
+                ViewModel.UnbindWindowManagement();
+                try { Close(); }
+                catch (Exception error) { AppLog.Caught(error, "Settings window initialization cleanup"); }
+                throw;
+            }
+        }
+
+        private void OnClosed(object sender, WindowEventArgs args)
+        {
+            _closed = true;
+            AppWindow.Closing -= AppWindow_Closing;
+            Closed -= OnClosed;
+            ViewModel.UnbindWindowManagement();
         }
 
         private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
@@ -58,12 +78,12 @@ namespace WinExSpectrumTest.View
                     WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
                     path = (await picker.PickSingleFolderAsync())?.Path;
                 }
-                if (path is not null) ViewModel.LyricsCacheFolder = path;
+                if (!_closed && path is not null) ViewModel.LyricsCacheFolder = path;
             }
             catch (Exception ex)
             {
                 App.WriteCrashLog("Lyrics cache folder picker", ex.Message, ex);
-                if (Content?.XamlRoot is { } root)
+                if (!_closed && Content?.XamlRoot is { } root)
                 {
                     var resources = new Microsoft.Windows.ApplicationModel.Resources.ResourceLoader();
                     await new ContentDialog
@@ -74,6 +94,23 @@ namespace WinExSpectrumTest.View
                 }
             }
             finally { button.IsEnabled = true; }
+        }
+
+        private async void OnCloseVisualizerClick(object sender, RoutedEventArgs e)
+        {
+            if (Content?.XamlRoot is not { } root || !ViewModel.CanCloseWindow) return;
+            var resources = new ResourceLoader();
+            var dialog = new ContentDialog
+            {
+                XamlRoot = root,
+                Title = resources.GetString("WindowCloseDialogTitle"),
+                Content = resources.GetString("WindowCloseDialogMessage"),
+                PrimaryButtonText = resources.GetString("WindowCloseDialogConfirm"),
+                CloseButtonText = resources.GetString("ResetSettingsDialogCancel"),
+                DefaultButton = ContentDialogButton.Close,
+            };
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary && !_closed)
+                await ViewModel.CloseWindowCommand.ExecuteAsync(null);
         }
 
         /// <summary>重置是破坏性操作，先经确认对话框再执行 ViewModel 命令。</summary>
@@ -90,7 +127,7 @@ namespace WinExSpectrumTest.View
                 CloseButtonText = resources.GetString("ResetSettingsDialogCancel"),
                 DefaultButton = ContentDialogButton.Close,
             };
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary && !_closed)
             {
                 await ViewModel.ResetSettingsCommand.ExecuteAsync(null);
             }

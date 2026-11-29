@@ -4,7 +4,6 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.ApplicationModel.Resources;
 using WinExSpectrumTest.Helper;
-using WinExSpectrumTest.Model;
 using WinExSpectrumTest.Service;
 
 namespace WinExSpectrumTest;
@@ -21,88 +20,170 @@ public sealed partial class MainWindow
     private Thickness _restoreVisualizerMargin;
     private OverlappedPresenterState _restoreWindowState;
 
-    public void SetWallpaperMode(bool enabled) => SetWallpaperMode(enabled, restoreFullScreen: false);
+    internal VisualizerDisplay? WallpaperDisplay { get; private set; }
 
-    internal void RestoreStartupWallpaper() => SetWallpaperMode(true,
-        restoreFullScreen: AppSettings.MainWindowPlacement is { HasValidBounds: true, IsFullScreen: true });
-
-    private void SetWallpaperMode(bool enabled, bool restoreFullScreen)
+    public void SetWallpaperMode(bool enabled)
     {
-        if (App.IsExiting) return;
-        if (_changingWallpaper || enabled == (_wallpaperHost != null)) return;
-        AppLog.Info($"Wallpaper mode requested: enabled={enabled}, effect={AppSettings.VisualEffect}, locked={AppSettings.IsLocked}, fullscreen={IsFullScreen}, visible={Visible}.");
+        if (App.IsExiting || _closing || _changingWallpaper || enabled == Settings.WallpaperEnabled) return;
+        if (enabled && GetWallpaperTarget() is { } target && !_windows.CanUseWallpaperDisplay(this, target))
+        {
+            ShowWallpaperError();
+            return;
+        }
+
+        Settings.WallpaperEnabled = enabled;
+        if (enabled)
+        {
+            if (!TryRestoreRequestedWallpaper(notifyOnError: true) && GetWallpaperTarget() is not null)
+                Settings.WallpaperEnabled = false;
+        }
+        else if (_wallpaperHost is not null)
+        {
+            if (!TryRestoreWidget())
+                Settings.WallpaperEnabled = true;
+        }
+
+        RememberWindowPlacement();
+        _windows.SaveWindowSettings(this);
+        if (!Settings.WallpaperEnabled) _windows.OnWallpaperDisabled();
+    }
+
+    private VisualizerDisplay? GetWallpaperTarget()
+    {
+        if (Settings.TargetDisplayId is not null) return _windows.PreferredDisplay(this);
+        return WallpaperDisplay is { } attached
+            ? _windows.DisplayById(attached.Id) ?? _windows.PrimaryDisplay : CurrentDisplay;
+    }
+
+    internal void RestoreStartupWallpaper()
+    {
+        if (App.IsExiting || _closing || !Settings.WallpaperEnabled || _wallpaperHost is not null) return;
+        TryRestoreRequestedWallpaper(notifyOnError: true);
+    }
+
+    internal void ReconcileDisplay(bool detachOnly)
+    {
+        if (_closing || _changingWallpaper) return;
+        var requestedDisplay = Settings.WallpaperEnabled ? GetWallpaperTarget() : null;
+        if (detachOnly)
+        {
+            if (_wallpaperHost is not null && (requestedDisplay is null ||
+                !string.Equals(WallpaperDisplay?.Id, requestedDisplay.Id, StringComparison.OrdinalIgnoreCase)))
+                TryRestoreWidget();
+            return;
+        }
+
+        if (_wallpaperHost is not null)
+        {
+            if (requestedDisplay is not null &&
+                string.Equals(WallpaperDisplay?.Id, requestedDisplay.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                _wallpaperHost.Refresh(requestedDisplay.Bounds);
+                WallpaperDisplay = requestedDisplay;
+            }
+            return;
+        }
+
+        // A display change must leave tray-hidden widgets hidden. A pending wallpaper may
+        // resume when its target becomes available again.
+        if (_hiddenToTray && (requestedDisplay is null || !_windows.CanUseWallpaperDisplay(this, requestedDisplay)))
+        {
+            if (Settings.TargetDisplayId is not null && _windows.PreferredDisplay(this) is null)
+                _usingFallbackDisplay = true;
+            return;
+        }
+
+        KeepWidgetOnAvailableDisplay();
+        if (Settings.WallpaperEnabled) TryRestoreRequestedWallpaper(notifyOnError: false);
+    }
+
+    private bool TryRestoreRequestedWallpaper(bool notifyOnError)
+    {
+        if (_changingWallpaper || _wallpaperHost is not null || GetWallpaperTarget() is not { } display ||
+            !_windows.CanUseWallpaperDisplay(this, display)) return false;
+
         _changingWallpaper = true;
         try
         {
-            if (enabled)
-            {
-                _widgetPlacementBeforeWallpaper = CaptureWidgetPlacement();
-                if (restoreFullScreen && _widgetPlacementBeforeWallpaper is { } placement)
-                    _widgetPlacementBeforeWallpaper = placement with { IsFullScreen = true };
-                _restoreLocked = AppSettings.IsLocked;
-                _restoreFullScreen = IsFullScreen || restoreFullScreen;
-                if (_restoreLocked) ExitLock();
-                SetFullScreen(false);
-                // Save widget layout only after fullscreen has restored it;
-                // otherwise its zero margin would survive the later round trip.
-                _restoreExtendsContentIntoTitleBar = ExtendsContentIntoTitleBar;
-                _restoreVisualizerMargin = VisualizerHost.Margin;
-
-                if (_appWindow.Presenter is OverlappedPresenter presenter)
+            _widgetPlacementBeforeWallpaper = CaptureWidgetPlacement();
+            _restoreLocked = Settings.IsLocked;
+            _restoreFullScreen = IsFullScreen || Settings.MainWindowPlacement is { IsFullScreen: true };
+            bool wasMaximized = Settings.MainWindowPlacement is { IsMaximized: true };
+            if (_widgetPlacementBeforeWallpaper is { } placement)
+                _widgetPlacementBeforeWallpaper = placement with
                 {
-                    _restoreWindowState = presenter.State;
-                    presenter.Restore(activateWindow: false);
-                }
+                    IsFullScreen = _restoreFullScreen,
+                    IsMaximized = placement.IsMaximized || wasMaximized,
+                };
+            if (_restoreLocked) ExitLock();
+            SetFullScreen(false);
+            // Save the widget layout after fullscreen has restored its insets.
+            _restoreExtendsContentIntoTitleBar = ExtendsContentIntoTitleBar;
+            _restoreVisualizerMargin = VisualizerHost.Margin;
+            if (_appWindow.Presenter is OverlappedPresenter presenter)
+            {
+                _restoreWindowState = wasMaximized ? OverlappedPresenterState.Maximized : presenter.State;
+                presenter.Restore(activateWindow: false);
+            }
 
-                // Snapshot the normal widget before removing chrome/parenting.
-                _wallpaperHost = new DesktopWallpaperHost(_hwnd);
-                // A widget hidden in the tray must be resumed before it is attached as wallpaper.
-                _appWindow.Show(activateWindow: false);
-                MyCanvas.SetRenderingSuspended(false);
-                StopIdleTimer();
-                StopHoverTimer();
-                AppTitleBar.Visibility = Visibility.Collapsed;
-                AppTitleBar.IsHitTestVisible = false;
-                _appWindow.TitleBar.SetDragRectangles([]);
-                _dragRegionRegistered = false;
-                // Custom title-bar extension leaves a one-pixel top inset in the
-                // XAML island even after Win32 chrome is removed. Disable it before
-                // hiding the system title bar, then let the canvas fill every edge.
-                ExtendsContentIntoTitleBar = false;
-                if (_appWindow.Presenter is OverlappedPresenter borderPresenter)
-                    borderPresenter.SetBorderAndTitleBar(false, false);
-                VisualizerHost.Margin = new Thickness(0);
-                themeStyleHelper.SetTransparent();
-                _wallpaperHost.Attach();
-                AppSettings.WallpaperEnabled = true;
-                StartWallpaperTimer();
-            }
-            else
-            {
-                RestoreWidget();
-            }
-            DataJsonService.SaveSettingNow();
-            AppLog.Info($"Wallpaper mode transition completed: enabled={AppSettings.WallpaperEnabled}.");
+            _wallpaperHost = new DesktopWallpaperHost(_hwnd);
+            _hiddenToTray = false;
+            _appWindow.Show(activateWindow: false);
+            MyCanvas.SetRenderingSuspended(false);
+            StopIdleTimer();
+            StopHoverTimer();
+            AppTitleBar.Visibility = Visibility.Collapsed;
+            AppTitleBar.IsHitTestVisible = false;
+            _appWindow.TitleBar.SetDragRectangles([]);
+            _dragRegionRegistered = false;
+            ExtendsContentIntoTitleBar = false;
+            if (_appWindow.Presenter is OverlappedPresenter borderPresenter)
+                borderPresenter.SetBorderAndTitleBar(false, false);
+            VisualizerHost.Margin = new Thickness(0);
+            themeStyleHelper.SetTransparent();
+            _wallpaperHost.Attach(display.Bounds);
+            WallpaperDisplay = display;
+            StartWallpaperTimer();
+            return true;
         }
-        catch (Exception ex)
+        catch (Exception error)
         {
-            App.WriteCrashLog("Wallpaper", ex.Message, ex);
-            try
-            {
-                RestoreWidget();
-                DataJsonService.SaveSettingNow();
-            }
-            catch (Exception restoreError)
-            {
-                App.WriteCrashLog("WallpaperRestore", restoreError.Message, restoreError);
-            }
-            ShowWallpaperError();
+            AppLog.Caught(error, "Wallpaper attach failed.");
+            try { RestoreWidget(); }
+            catch (Exception restoreError) { AppLog.Caught(restoreError, "Wallpaper recovery failed."); }
+            if (notifyOnError) ShowWallpaperError();
+            return false;
         }
         finally
         {
             _changingWallpaper = false;
             _panelScreenRectCache = null;
-            if (_wallpaperHost == null)
+            if (_wallpaperHost is null)
+            {
+                UpdateDragRegion();
+                UpdateMaximizeGlyph();
+            }
+        }
+    }
+
+    private bool TryRestoreWidget()
+    {
+        _changingWallpaper = true;
+        try
+        {
+            RestoreWidget();
+            return true;
+        }
+        catch (Exception error)
+        {
+            AppLog.Caught(error, "Wallpaper widget restore failed.");
+            return false;
+        }
+        finally
+        {
+            _changingWallpaper = false;
+            _panelScreenRectCache = null;
+            if (_wallpaperHost is null)
             {
                 UpdateDragRegion();
                 UpdateMaximizeGlyph();
@@ -112,25 +193,22 @@ public sealed partial class MainWindow
 
     private void RestoreWidget()
     {
+        _wallpaperHost?.Restore();
+        _wallpaperHost = null;
+        WallpaperDisplay = null;
         _wallpaperTimer?.Stop();
         _wallpaperVisibilityTimer?.Stop();
         _wallpaperOcclusion = null;
-        MyCanvas.SetRenderingSuspended(false);
-        _wallpaperHost?.Restore();
-        _wallpaperHost = null;
-        AppSettings.WallpaperEnabled = false;
+        MyCanvas.SetRenderingSuspended(_hiddenToTray);
         ExtendsContentIntoTitleBar = _restoreExtendsContentIntoTitleBar;
         VisualizerHost.Margin = _restoreVisualizerMargin;
         if (_appWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.SetBorderAndTitleBar(true, false);
             if (_restoreWindowState == OverlappedPresenterState.Maximized) presenter.Maximize();
-            else if (_restoreWindowState == OverlappedPresenterState.Minimized) presenter.Minimize();
+            else if (_restoreWindowState == OverlappedPresenterState.Minimized) presenter.Minimize(activateWindow: false);
         }
-        if (_restoreFullScreen)
-        {
-            SetFullScreen(true);
-        }
+        if (_restoreFullScreen) SetFullScreen(true);
         AppTitleBar.Visibility = Visibility.Visible;
         AppTitleBar.IsHitTestVisible = true;
         AppTitleBar.Opacity = 0;
@@ -160,28 +238,28 @@ public sealed partial class MainWindow
 
     private void WallpaperVisibilityTimer_Tick(DispatcherQueueTimer sender, object args)
     {
-        if (_changingWallpaper) return;
-        UpdateWallpaperRendering();
+        if (!_closing && !_changingWallpaper) UpdateWallpaperRendering();
     }
 
-    private void UpdateWallpaperRendering()
-    {
-        MyCanvas.SetRenderingSuspended(_wallpaperHost != null &&
-            _wallpaperOcclusion?.IsFullyCovered() == true);
-    }
+    private void UpdateWallpaperRendering() => MyCanvas.SetRenderingSuspended(_wallpaperHost is not null &&
+        _wallpaperOcclusion?.IsFullyCovered() == true);
 
     private void WallpaperTimer_Tick(DispatcherQueueTimer sender, object args)
     {
-        if (_wallpaperHost == null || _changingWallpaper) return;
+        if (_closing || _changingWallpaper || _wallpaperHost is null || WallpaperDisplay is not { } display) return;
         try
         {
-            _wallpaperHost.Refresh();
+            _wallpaperHost.Refresh(display.Bounds);
             UpdateWallpaperRendering();
         }
-        catch (Exception ex)
+        catch (Exception error)
         {
-            App.WriteCrashLog("WallpaperRefresh", ex.Message, ex);
-            SetWallpaperMode(false);
+            AppLog.Caught(error, "Wallpaper desktop refresh failed.");
+            if (TryRestoreWidget())
+            {
+                // Keep the requested monitor and mode for a later topology change or launch.
+                KeepWidgetOnAvailableDisplay();
+            }
             ShowWallpaperError();
         }
     }
@@ -191,32 +269,8 @@ public sealed partial class MainWindow
         try
         {
             var resources = new ResourceLoader();
-            AppNotifyIconControl.NotifyIcon.ShowNotification(
-                resources.GetString("WallpaperErrorTitle"),
-                resources.GetString("WallpaperErrorMessage"), H.NotifyIcon.Core.NotificationIcon.Warning);
+            _windows.ShowTrayWarning(resources.GetString("WallpaperErrorTitle"), resources.GetString("WallpaperErrorMessage"));
         }
-        catch (Exception ex)
-        {
-            App.WriteCrashLog("WallpaperNotification", ex.Message, ex);
-        }
-    }
-
-    /// <summary>Release Explorer's child before exit, preserving the saved mode.</summary>
-    internal void ReleaseWallpaper()
-    {
-        _wallpaperTimer?.Stop();
-        _wallpaperVisibilityTimer?.Stop();
-        _wallpaperOcclusion = null;
-        StopIdleTimer();
-        StopHoverTimer();
-        try
-        {
-            _wallpaperHost?.Restore();
-            _wallpaperHost = null;
-        }
-        finally
-        {
-            AppNotifyIconControl.Dispose();
-        }
+        catch (Exception error) { AppLog.Caught(error, "Wallpaper notification failed."); }
     }
 }

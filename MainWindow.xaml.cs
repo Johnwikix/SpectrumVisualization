@@ -1,14 +1,18 @@
 using WinExSpectrumTest.Service;
-using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using Windows.Graphics;
+using WinExSpectrumTest.Audio;
 using WinExSpectrumTest.Backdrop;
 using WinExSpectrumTest.Helper;
 using WinExSpectrumTest.Model;
+using WinExSpectrumTest.Rendering;
+using WinExSpectrumTest.Services;
 using WinRT.Interop;
 using WinUIEx;
 
@@ -18,9 +22,14 @@ namespace WinExSpectrumTest
     // 初始化；SetIsShownInSwitchers / ToggleWindowStyle 等 WinUIEx 扩展方法同样可用。
     public sealed partial class MainWindow : WindowEx
     {
-        private IntPtr _hwnd;
-        private ThemeStyleHelper themeStyleHelper;
-        private bool IsFullScreen = false;
+        private readonly IntPtr _hwnd;
+        private readonly VisualizerWindowManager _windows;
+        private readonly ThemeStyleHelper themeStyleHelper;
+        private readonly FoliaSystemThemeService _foliaSystemTheme;
+        private bool IsFullScreen;
+        private bool _closing;
+        private bool _hiddenToTray;
+        private bool _canvasInitialized;
         private bool _restoreFullScreenTitleBarExtension;
         private Thickness _restoreFullScreenVisualizerMargin;
         // WindowEx 基类构造中 WindowManager 已订阅 AppWindow 事件，此引用必定非 null：
@@ -40,21 +49,35 @@ namespace WinExSpectrumTest
         private RectInt32? _panelScreenRectCache;
 
         public ViewModel.SettingViewModel ViewModel { get; }
+        internal AppSettings Settings { get; }
+        internal FoliaPlaybackService FoliaPlayback { get; }
+        internal HdrStatus HdrStatus { get; } = new();
+        internal ReconstructionAvailability Reconstruction { get; } = new();
 
         /// <summary>标题栏命令与图标状态；实现按项目约定回跳本窗口的公共入口。</summary>
         public ViewModel.MainViewModel MainViewModel { get; }
 
-        public MainWindow()
+        internal MainWindow(AppSettings settings, VisualizerWindowManager windows, SpectrumAnalyzer analyzer)
         {
-            ViewModel = App.Services.GetRequiredService<ViewModel.SettingViewModel>();
-            MainViewModel = new ViewModel.MainViewModel();
-            InitializeComponent();
-            AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
-            AppWindow.TitleBar.ExtendsContentIntoTitleBar = true;
-            AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
-            // 窗口句柄与 AppWindow 引用只取一次，全程只用字段。
+            Settings = settings;
+            _windows = windows;
             _hwnd = WindowNative.GetWindowHandle(this);
             _appWindow = AppWindow;
+            themeStyleHelper = new ThemeStyleHelper(this, _appWindow, settings);
+            FoliaPlayback = new FoliaPlaybackService(App.MediaInfoService, settings);
+            _foliaSystemTheme = new FoliaSystemThemeService(settings);
+            ViewModel = new ViewModel.SettingViewModel(analyzer, this);
+            MainViewModel = new ViewModel.MainViewModel(this);
+        }
+
+        internal void InitializeWindow(SpectrumAnalyzer analyzer)
+        {
+            InitializeComponent();
+            _appWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
+            _appWindow.TitleBar.ExtendsContentIntoTitleBar = true;
+            _appWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
+            MyCanvas.Initialize(Settings, _hwnd, analyzer, FoliaPlayback, HdrStatus, Reconstruction);
+            _canvasInitialized = true;
             _appWindow.Resize(new SizeInt32(1024, 1024));
             string iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets/icon.ico");
             if (File.Exists(iconPath))
@@ -77,12 +100,25 @@ namespace WinExSpectrumTest
             AppTitleBar.SizeChanged += AppTitleBar_SizeChanged;
             // 首次激活时 AppWindow.TitleBar 才保证就绪（SizeChanged 可能早于它），补注册一次
             Activated += MainWindow_Activated;
-            themeStyleHelper = new ThemeStyleHelper(this, _appWindow);
-            themeStyleHelper.SetAppStyle();
+            SetAppTheme();
+        }
+
+        internal void UpdateWindowTitle() => Title = WinExSpectrumTest.ViewModel.SettingViewModel.GetWindowLabel(Settings, _windows);
+
+        internal void ShowInitial(bool activate)
+        {
+            _foliaSystemTheme.Start();
+            if (Settings.IsLocked && !Settings.WallpaperEnabled) ApplyLock();
+            if (activate && !Settings.WallpaperEnabled && !Settings.IsLocked) Activate();
+            else _appWindow.Show(activateWindow: false);
+            if (Settings.WallpaperEnabled)
+                DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, RestoreStartupWallpaper);
         }
 
         private void MainWindow_Activated(object sender, WindowActivatedEventArgs args)
         {
+            if (_closing) return;
+            if (args.WindowActivationState != WindowActivationState.Deactivated) _windows.MarkActive(this);
             if (_dragRegionRegistered) return;
             try
             {
@@ -98,32 +134,37 @@ namespace WinExSpectrumTest
         private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
         {
             args.Cancel = true;
-            RequestClose();
+            if (!_closing) RequestClose();
         }
 
         /// <summary>Shared close request for the custom title bar and Windows close affordances.</summary>
-        internal void RequestClose()
+        internal void RequestClose() => _windows.RequestClose(this);
+
+        internal void ShowSettings() => _windows.ShowSettings(this);
+
+        internal void HideWidget()
         {
-            if (App.IsExiting) return;
-            if (AppSettings.IsRunningBackend)
+            if (_wallpaperHost is not null || _closing) return;
+            _hiddenToTray = true;
+            StopIdleTimer();
+            StopHoverTimer();
+            if (Settings.IsLocked)
             {
-                // Wallpaper remains attached; a hidden widget can suspend its renderer until restored.
-                if (!AppSettings.WallpaperEnabled)
-                {
-                    this.Hide();
-                    MyCanvas.SetRenderingSuspended(true);
-                }
-                AppLog.Info("Window close requested; continuing in background (tray Exit ends the process).");
-                return;
+                AppTitleBar.Opacity = 0;
+                _cursorOverPanel = false;
+                WindowHelper.SetClickThrough(_hwnd, true);
             }
-            App.Current_Exit();
+            this.Hide();
+            MyCanvas.SetRenderingSuspended(true);
         }
 
         internal void ShowFromActivation()
         {
-            if (App.IsExiting) return;
-            AppLog.Info("Showing existing instance.");
-            if (AppSettings.WallpaperEnabled || AppSettings.IsLocked)
+            if (App.IsExiting || _closing) return;
+            bool wasHidden = _hiddenToTray;
+            _hiddenToTray = false;
+            if (wasHidden && _wallpaperHost is null) KeepWidgetOnAvailableDisplay();
+            if (_wallpaperHost is not null || Settings.IsLocked)
             {
                 // Preserve the desktop child's no-activation policy and the locked widget's focus policy.
                 if (!Visible)
@@ -131,7 +172,8 @@ namespace WinExSpectrumTest
                     _appWindow.Show(activateWindow: false);
                     MyCanvas.SetRenderingSuspended(false);
                 }
-                WindowHelper.OpenWindow<View.SettingWindow>();
+                if (_wallpaperHost is null && Settings.IsLocked) StartIdleTimer();
+                ShowSettings();
                 return;
             }
             this.Show();
@@ -143,20 +185,23 @@ namespace WinExSpectrumTest
 
         private void AppWindow_Changed(AppWindow sender, AppWindowChangedEventArgs args)
         {
+            if (_closing) return;
             // 锁定态：z 序变动后被挤出置顶层时幂等重申
-            if (AppSettings.IsLocked && !_changingWallpaper && _wallpaperHost == null && args.DidZOrderChange)
+            if (Settings.IsLocked && !_changingWallpaper && _wallpaperHost == null && args.DidZOrderChange)
             {
                 WindowHelper.EnsureTopmost(_hwnd);
             }
             if (args.DidPositionChange || args.DidSizeChange)
             {
                 _panelScreenRectCache = null;
+                TrackWidgetPlacement();
                 // AppWindow.Changed 在锁定/解锁的样式切换中途同步触发，
                 // 此刻改动 XAML/标题栏可能抛出 stowed exception，延迟到 UI 队列执行
                 _ = DispatcherQueue.TryEnqueue(() =>
                 {
                     try
                     {
+                        if (_closing) return;
                         UpdateDragRegion();
                         UpdateMaximizeGlyph();
                     }
@@ -182,7 +227,7 @@ namespace WinExSpectrumTest
 
         private void AppTitleBar_PointerEntered(object sender, PointerRoutedEventArgs e)
         {
-            if (!AppSettings.IsLocked)
+            if (!Settings.IsLocked)
             {
                 AppTitleBar.Opacity = 1;
             }
@@ -190,7 +235,7 @@ namespace WinExSpectrumTest
 
         private void AppTitleBar_PointerExited(object sender, PointerRoutedEventArgs e)
         {
-            if (!AppSettings.IsLocked)
+            if (!Settings.IsLocked)
             {
                 AppTitleBar.Opacity = 0;
             }
@@ -208,7 +253,7 @@ namespace WinExSpectrumTest
             args.Handled = true;
         }
 
-        // ==== 标题栏命令入口（MainViewModel 经 App.MainWindow 回调，窗口实现在此）====
+        // ==== 标题栏命令入口 ====
 
         public void MinimizeWindow()
         {
@@ -237,7 +282,7 @@ namespace WinExSpectrumTest
         /// <summary>锁定按钮可切换（DesktopLyrics 同款）：锁定态下悬停放行点击后可直接解锁。</summary>
         public void ToggleLock()
         {
-            if (AppSettings.IsLocked)
+            if (Settings.IsLocked)
             {
                 ExitLock();
             }
@@ -251,6 +296,7 @@ namespace WinExSpectrumTest
         {
             if (_wallpaperHost != null || _changingWallpaper) return;
             SetFullScreen(!IsFullScreen);
+            RememberWindowPlacement();
         }
 
         private void UpdateMaximizeGlyph() => MainViewModel.IsMaximized =
@@ -286,9 +332,9 @@ namespace WinExSpectrumTest
             themeStyleHelper?.SetTransparent();
             WindowHelper.Enable(this);
             WindowHelper.SetLock(this, true);
-            AppSettings.IsLocked = true;
+            Settings.IsLocked = true;
             _panelScreenRectCache = null;
-            StartIdleTimer();
+            if (!_hiddenToTray) StartIdleTimer();
         }
 
         /// <summary>退出锁定态：还原边框/穿透/置顶。</summary>
@@ -299,7 +345,7 @@ namespace WinExSpectrumTest
             _cursorOverPanel = false;
             WindowHelper.SetLock(this, false);
             WindowHelper.Disable(this);
-            AppSettings.IsLocked = false;
+            Settings.IsLocked = false;
             SetAppStyle();
             AppTitleBar.Opacity = 0;
         }
@@ -335,7 +381,7 @@ namespace WinExSpectrumTest
         {
             try
             {
-                if (!AppSettings.IsLocked)
+                if (!Settings.IsLocked)
                 {
                     sender.Stop();
                     return;
@@ -362,7 +408,7 @@ namespace WinExSpectrumTest
         {
             try
             {
-                if (!AppSettings.IsLocked || !WindowHelper.GetCursorPos(out WindowHelper.POINT cursor) || !IsCursorOverWindow(cursor))
+                if (!Settings.IsLocked || !WindowHelper.GetCursorPos(out WindowHelper.POINT cursor) || !IsCursorOverWindow(cursor))
                 {
                     // 离开窗口：还原按钮组与穿透，回到慢轮询
                     sender.Stop();
@@ -424,7 +470,7 @@ namespace WinExSpectrumTest
 
         public void SetAppStyle()
         {
-            if (_wallpaperHost != null || AppSettings.IsLocked)
+            if (_wallpaperHost != null || Settings.IsLocked)
             {
                 themeStyleHelper.SetTransparent();
                 return;
@@ -434,7 +480,7 @@ namespace WinExSpectrumTest
 
         public void SetCustomAppStyle()
         {
-            if (_wallpaperHost != null || AppSettings.IsLocked) return;
+            if (_wallpaperHost != null || Settings.IsLocked) return;
             themeStyleHelper.ChangeCustomAcrylicStyle();
         }
 
@@ -450,7 +496,53 @@ namespace WinExSpectrumTest
             MyCanvas.LoadEffect(id);
         }
 
-        internal System.Threading.Tasks.Task StopRenderingAsync() => MyCanvas.StopAsync();
+        internal Task StopRenderingAsync() => _canvasInitialized ? MyCanvas.StopAsync() : FoliaPlayback.StopAsync();
+
+        internal void PrepareToClose()
+        {
+            _closing = true;
+            StopIdleTimer();
+            if (_idleTimer is not null) _idleTimer.Tick -= OnIdleTimerTick;
+            StopHoverTimer();
+            if (_hoverTimer is not null) _hoverTimer.Tick -= OnHoverTimerTick;
+            if (_wallpaperTimer is not null)
+            {
+                _wallpaperTimer.Stop();
+                _wallpaperTimer.Tick -= WallpaperTimer_Tick;
+            }
+            if (_wallpaperVisibilityTimer is not null)
+            {
+                _wallpaperVisibilityTimer.Stop();
+                _wallpaperVisibilityTimer.Tick -= WallpaperVisibilityTimer_Tick;
+            }
+        }
+
+        internal void ReleaseWindowResources()
+        {
+            _appWindow.Closing -= AppWindow_Closing;
+            _appWindow.Changed -= AppWindow_Changed;
+            Activated -= MainWindow_Activated;
+            if (AppTitleBar is not null)
+            {
+                AppTitleBar.Loaded -= AppTitleBar_Loaded;
+                AppTitleBar.SizeChanged -= AppTitleBar_SizeChanged;
+            }
+            WindowHelper.ForgetLockState(_hwnd);
+            _wallpaperOcclusion = null;
+            WallpaperDisplay = null;
+
+            try { ViewModel.Dispose(); }
+            catch (Exception error) { AppLog.Caught(error, "Settings view model shutdown"); }
+            try { MainViewModel.Dispose(); }
+            catch (Exception error) { AppLog.Caught(error, "Window view model shutdown"); }
+            try { _foliaSystemTheme.Dispose(); }
+            catch (Exception error) { AppLog.Caught(error, "Folia theme shutdown"); }
+            if (_wallpaperHost is not null)
+            {
+                try { _wallpaperHost.Restore(); }
+                finally { _wallpaperHost = null; }
+            }
+        }
 
         /// <summary>Cycles to the next/previous effect page.</summary>
         public void SwitchEffect(int direction)
@@ -475,6 +567,8 @@ namespace WinExSpectrumTest
             else
             {
                 _appWindow.SetPresenter(AppWindowPresenterKind.Default);
+                if (_appWindow.Presenter is OverlappedPresenter presenter)
+                    presenter.SetBorderAndTitleBar(!Settings.IsLocked, false);
                 ExtendsContentIntoTitleBar = _restoreFullScreenTitleBarExtension;
                 VisualizerHost.Margin = _restoreFullScreenVisualizerMargin;
             }

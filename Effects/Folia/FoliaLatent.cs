@@ -35,7 +35,7 @@ internal sealed class FoliaLatent
         return song.CoverColors ?? FoliaCoverPalette.Extract(song.CoverRgba, song.CoverWidth, song.CoverHeight, token);
     }
 
-    internal void Update(bool active, bool paused, double elapsed, ReadOnlySpan<float> features, Span<Vector4> colors, out Vector4 frame, out Vector4 style, out Vector4 distortion)
+    internal void Update(AppSettings settings, bool active, bool paused, double elapsed, ReadOnlySpan<float> features, Span<Vector4> colors, out Vector4 frame, out Vector4 style, out Vector4 distortion)
     {
         if (!active)
         {
@@ -63,13 +63,13 @@ internal sealed class FoliaLatent
         _mid = Smooth(_mid, Math.Max(mid, vocal), .13f, ticks);
         _onset = Math.Max(_onset * MathF.Pow(.84f, ticks), Math.Clamp((energy - _previousEnergy) * 7, 0, 1));
         _previousEnergy = energy;
-        float beat = AppSettings.FoliaLatentBeat ? Math.Clamp(energy * .42f + _onset * .85f, 0, 1) : energy;
+        float beat = settings.FoliaLatentBeat ? Math.Clamp(energy * .42f + _onset * .85f, 0, 1) : energy;
         _beat = Smooth(_beat, beat, beat > _beat ? .42f : .14f, ticks);
-        _meshTime += dt * (paused ? .036f : Math.Clamp(AppSettings.FoliaLatentMeshSpeed + (AppSettings.FoliaLatentMeshAudioSpeed - AppSettings.FoliaLatentMeshSpeed) * _beat, 0, 2));
-        _ditherTime += dt * (paused ? .012f : Math.Clamp(AppSettings.FoliaLatentDitherSpeed + (AppSettings.FoliaLatentDitherAudioSpeed - AppSettings.FoliaLatentDitherSpeed) * _beat, 0, 2));
-        frame = new((float)_meshTime, (float)_ditherTime, Math.Max(.5f, AppSettings.FoliaLatentSize * (1 - _bass * .34f)), Math.Min(1, AppSettings.FoliaLatentOpacity + _bass * .25f));
+        _meshTime += dt * (paused ? .036f : Math.Clamp(settings.FoliaLatentMeshSpeed + (settings.FoliaLatentMeshAudioSpeed - settings.FoliaLatentMeshSpeed) * _beat, 0, 2));
+        _ditherTime += dt * (paused ? .012f : Math.Clamp(settings.FoliaLatentDitherSpeed + (settings.FoliaLatentDitherAudioSpeed - settings.FoliaLatentDitherSpeed) * _beat, 0, 2));
+        frame = new((float)_meshTime, (float)_ditherTime, Math.Max(.5f, settings.FoliaLatentSize * (1 - _bass * .34f)), Math.Min(1, settings.FoliaLatentOpacity + _bass * .25f));
         style = new(1.025f + _power * .018f, 1.015f + _bass * .025f, 1.04f + _mid * .34f, .94f + _power * .16f);
-        distortion = new(AppSettings.FoliaLatentDistortion + _power * .62f, AppSettings.FoliaLatentSwirl + _mid * .38f, 0, 0);
+        distortion = new(settings.FoliaLatentDistortion + _power * .62f, settings.FoliaLatentSwirl + _mid * .38f, 0, 0);
         // colors initially holds the theme fallback supplied by the effect.
         Vector4 primary = _colors.Length > 0 ? new(_colors[0], 1) : colors[0];
         Vector4 secondary = _colors.Length > 1 ? new(_colors[1], 1) : colors[1];

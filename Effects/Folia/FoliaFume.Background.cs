@@ -43,7 +43,7 @@ internal sealed partial class FoliaFume
         }
         _shapes = shapes.ToArray();
     }
-    private void WriteBackground(ref FoliaPainter p, Vector3 camera, double time, Vector3 secondary, Vector3 accent)
+    private void WriteBackground(AppSettings settings, ref FoliaPainter p, Vector3 camera, double time, Vector3 secondary, Vector3 accent)
     {
         var center = _world * .5f;
         var view = new Vector2(center.X + (camera.X - center.X) * .9f,
@@ -58,7 +58,7 @@ internal sealed partial class FoliaFume
             if (position.X + size < 0 || position.Y + size < 0 || position.X - size > p.Width || position.Y - size > p.Height)
                 continue;
             float rotation = shape.Rotation + (float)time * shape.Speed, cos = MathF.Cos(rotation), sin = MathF.Sin(rotation);
-            float alpha = AppSettings.FoliaFumeGeometryOpacity * 2 * shape.Alpha * (shape.AudioBand >= 0 ? .85f + .7f * audio : 1);
+            float alpha = settings.FoliaFumeGeometryOpacity * 2 * shape.Alpha * (shape.AudioBand >= 0 ? .85f + .7f * audio : 1);
             var points = shape.Kind == "spark" ? Spark : shape.Kind == "cross" ? Cross : Square;
             int segments = shape.Kind == "ring" ? 96 : points.Length;
             for (int segment = 0; segment < segments; segment++)

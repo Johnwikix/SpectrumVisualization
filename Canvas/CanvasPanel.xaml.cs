@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -8,10 +7,10 @@ using System.Threading.Tasks;
 using WinExSpectrumTest.Audio;
 using WinExSpectrumTest.Control;
 using WinExSpectrumTest.Effects;
-using WinExSpectrumTest.Effects.Sonic;
 using WinExSpectrumTest.Model;
 using WinExSpectrumTest.Rendering;
 using WinExSpectrumTest.Service;
+using WinExSpectrumTest.Services;
 using WinExSpectrumTest.ViewModel;
 
 namespace WinExSpectrumTest.Canvas;
@@ -20,9 +19,17 @@ namespace WinExSpectrumTest.Canvas;
 public sealed partial class CanvasPanel : UserControl
 {
     public RenderDebugViewModel DebugOverlay { get; } = new();
+    private AppSettings _settings = null!;
+    private nint _hwnd;
     private SpectrumAnalyzer _analyzer = null!;
+    private IDisposable? _captureLease;
+    private FoliaPlaybackService _foliaPlayback = null!;
+    private HdrStatus _hdrStatus = null!;
+    private ReconstructionAvailability _reconstruction = null!;
+    private RenderDiagnostics _diagnostics = null!;
     private AuroraRingEffect? _aurora;
     private GpuPanel? _gpu;
+    private EffectDescriptor? _activeGpuEffect;
     private SonicMediaViewModel? _media;
     private SonicMediaCard? _card;
     private XamlRoot? _root;
@@ -44,28 +51,45 @@ public sealed partial class CanvasPanel : UserControl
         RenderHost.SizeChanged += OnSizeChanged;
     }
 
+    internal void Initialize(AppSettings settings, nint hwnd, SpectrumAnalyzer analyzer,
+        FoliaPlaybackService foliaPlayback, HdrStatus hdrStatus, ReconstructionAvailability reconstruction)
+    {
+        _settings = settings;
+        _hwnd = hwnd;
+        _analyzer = analyzer;
+        _foliaPlayback = foliaPlayback;
+        _hdrStatus = hdrStatus;
+        _reconstruction = reconstruction;
+        _diagnostics = new RenderDiagnostics(settings.WindowId);
+    }
+
     private void OnLoaded(object sender, RoutedEventArgs args)
     {
         if (_disposed || _loaded) return;
         _loaded = true;
-        // XAML constructs the view; resolve services only at this initialization boundary.
-        _analyzer = App.Services.GetRequiredService<SpectrumAnalyzer>();
         _root = XamlRoot;
         if (_root != null) _root.Changed += OnRootChanged;
-        AppSettings.Changed += OnSettingsChanged;
+        _settings.Changed += OnSettingsChanged;
+        UpdateCaptureActivity();
         ChangeRefreshRate();
-        LoadEffect(AppSettings.VisualEffect);
+        RequestEffect(_settings.VisualEffect);
     }
 
     public void LoadEffect(string id)
     {
         if (_disposed) return;
-        _requestedId = EffectRegistry.Resolve(id).Id;
-        if (AppSettings.VisualEffect != _requestedId)
+        string requested = EffectRegistry.Resolve(id).Id;
+        if (_settings.VisualEffect != requested)
         {
-            AppSettings.VisualEffect = _requestedId;
-            _ = DataJsonService.SaveSettingAsync();
+            _settings.VisualEffect = requested;
+            _ = DataJsonService.SaveSettingAsync(_settings);
         }
+        RequestEffect(requested);
+    }
+
+    private void RequestEffect(string id)
+    {
+        _requestedId = EffectRegistry.Resolve(id).Id;
         if (!_loaded) return;
         if (_switchTask == null || _switchTask.IsCompleted) _switchTask = ApplyRequestedEffectAsync();
     }
@@ -73,7 +97,8 @@ public sealed partial class CanvasPanel : UserControl
     public void SwitchEffect(int direction)
     {
         var catalog = EffectRegistry.GetCatalog();
-        int index = Array.FindIndex(catalog, item => item.Id == AppSettings.VisualEffect);
+        string current = _settings.VisualEffect;
+        int index = Array.FindIndex(catalog, item => item.Id == current);
         LoadEffect(catalog[(Math.Max(0, index) + direction % catalog.Length + catalog.Length) % catalog.Length].Id);
     }
 
@@ -89,7 +114,7 @@ public sealed partial class CanvasPanel : UserControl
                 SpectrumCanvasControl.Paused = true;
                 _aurora?.SetActive(false);
                 _media?.SetActive(false);
-                App.FoliaPlayback.SetActive(false);
+                _foliaPlayback.SetActive(false);
                 // Paused does not mean an in-flight Draw has completed.
                 await SpectrumCanvasControl.RunOnGameLoopThreadAsync(static () => { });
                 if (_gpu != null) await _gpu.PauseAsync();
@@ -97,16 +122,17 @@ public sealed partial class CanvasPanel : UserControl
                 string id = _requestedId;
                 var descriptor = EffectRegistry.Resolve(id);
                 if (_activeId == Effects.Folia.FoliaGpuEffect.EffectId && id != _activeId)
-                    App.FoliaPlayback.ReleaseSong();
+                    _foliaPlayback.ReleaseSong();
                 if (descriptor.Host == EffectHost.Gpu)
                 {
                     ReleaseAuroraEffect();
                     EnsureGpuHost();
+                    _activeGpuEffect = EffectRegistry.BindGpu(id, _settings, _foliaPlayback.State);
                     SpectrumCanvasControl.Visibility = Visibility.Collapsed;
                     _gpu!.Visibility = Visibility.Visible;
                     _card!.Visibility = descriptor.UsesMedia ? Visibility.Visible : Visibility.Collapsed;
                     _activeId = id;
-                    HdrStatus.Set(_gpu.LastOutputMode);
+                    _hdrStatus.Set(_gpu.LastOutputMode);
                 }
                 else
                 {
@@ -125,7 +151,9 @@ public sealed partial class CanvasPanel : UserControl
                             {
                                 Control = SpectrumCanvasControl,
                                 Analyzer = _analyzer,
-                                Media = App.MediaInfoService
+                                Media = App.MediaInfoService,
+                                Settings = _settings,
+                                WindowHandle = _hwnd
                             });
                             effect.OnResize((float)RenderHost.ActualWidth, (float)RenderHost.ActualHeight);
                             _aurora = effect;
@@ -134,7 +162,7 @@ public sealed partial class CanvasPanel : UserControl
                     }
                     SpectrumCanvasControl.Visibility = Visibility.Visible;
                     _activeId = id;
-                    HdrStatus.Set(HdrOutputMode.Unsupported);
+                    _hdrStatus.Set(HdrOutputMode.Unsupported);
                 }
                 _switching = false;
                 ApplyActivity();
@@ -143,7 +171,7 @@ public sealed partial class CanvasPanel : UserControl
         catch (Exception ex)
         {
             App.WriteCrashLog("Effect switch", ex.Message, ex);
-            HdrStatus.Set(HdrOutputMode.Failed);
+            _hdrStatus.Set(HdrOutputMode.Failed);
         }
         finally
         {
@@ -154,7 +182,7 @@ public sealed partial class CanvasPanel : UserControl
     private void EnsureGpuHost()
     {
         if (_gpu != null) return;
-        _gpu = new GpuPanel(DebugOverlay.Statistics);
+        _gpu = new GpuPanel(DebugOverlay.Statistics, _reconstruction, _diagnostics);
         _gpu.OutputChanged += OnGpuOutputChanged;
         RenderHost.Children.Add(_gpu);
         _media = new SonicMediaViewModel(App.MediaInfoService, DispatcherQueue);
@@ -185,6 +213,7 @@ public sealed partial class CanvasPanel : UserControl
         var media = _media;
         var card = _card;
         _gpu = null;
+        _activeGpuEffect = null;
         _media = null;
         _card = null;
         if (gpu != null)
@@ -214,27 +243,26 @@ public sealed partial class CanvasPanel : UserControl
 
     private void OnGpuOutputChanged(HdrOutputMode mode)
     {
-        if (!_disposed && EffectRegistry.Resolve(_activeId).Host == EffectHost.Gpu) HdrStatus.Set(mode);
+        if (!_disposed && EffectRegistry.Resolve(_activeId).Host == EffectHost.Gpu) _hdrStatus.Set(mode);
     }
 
     private void ConfigureGpu()
     {
-        if (_gpu == null || _disposed) return;
+        if (_gpu == null || _activeGpuEffect is not { } effect || _disposed) return;
         double dpi = XamlRoot?.RasterizationScale ?? 1;
         if (!double.IsFinite(dpi) || dpi <= 0) dpi = 1;
         int width = (int)Math.Clamp(Math.Ceiling(RenderHost.ActualWidth * dpi), 0, 16384);
         int height = (int)Math.Clamp(Math.Ceiling(RenderHost.ActualHeight * dpi), 0, 16384);
-        nint hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
-        var effect = EffectRegistry.Resolve(_activeId);
-        _gpu.Configure(_analyzer, hwnd, new GpuRenderSettings(width, height,
+        _gpu.Configure(_analyzer, _hwnd, new GpuRenderSettings(width, height,
             effect.Host == EffectHost.Gpu && CanRender,
-            AppSettings.HdrEnabled, AppSettings.HdrWhiteNits, AppSettings.HdrPeakNits, AppSettings.RefreshRate,
-            effect, effect.GetSceneOptions((float)dpi)), dpi);
+            _settings.HdrEnabled, _settings.HdrWhiteNits, _settings.HdrPeakNits, _settings.RefreshRate,
+            effect, effect.GetSceneOptions(_settings, (float)dpi)), dpi);
     }
 
     private void ApplyActivity()
     {
-        if (_switching || _disposed) return;
+        UpdateCaptureActivity();
+        if (!_loaded || _switching || _disposed) return;
         bool aurora = _activeId == AuroraRingEffect.EffectId && CanRender;
         _drawAurora = aurora;
         _aurora?.SetActive(aurora);
@@ -242,24 +270,35 @@ public sealed partial class CanvasPanel : UserControl
         SpectrumCanvasControl.Paused = !aurora;
         ConfigureGpu();
         _media?.SetActive(EffectRegistry.Resolve(_activeId).UsesMedia && CanRender);
-        App.FoliaPlayback.SetActive(_activeId == Effects.Folia.FoliaGpuEffect.EffectId && CanRender);
+        _foliaPlayback.SetActive(_activeId == Effects.Folia.FoliaGpuEffect.EffectId && CanRender);
         UpdateDebugOverlay();
     }
 
-    private void UpdateDebugOverlay() => DebugOverlay.SetActive(_loaded && CanRender && _activeId != null && AppSettings.ShowDebugOverlay);
+    private void UpdateCaptureActivity()
+    {
+        if (_loaded && !_disposed && !_suspended && (_root?.IsHostVisible ?? true) && !FoliaPlaybackService.PreviewEnabled)
+        {
+            _captureLease ??= _analyzer.AcquireCapture();
+            return;
+        }
+        _captureLease?.Dispose();
+        _captureLease = null;
+    }
+
+    private void UpdateDebugOverlay() => DebugOverlay.SetActive(_loaded && CanRender && _activeId != null && _settings.ShowDebugOverlay);
 
     public void SetRenderingSuspended(bool suspended)
     {
         if (_disposed || _suspended == suspended) return;
         _suspended = suspended;
         ApplyActivity();
-        RenderDiagnostics.RecordRenderSuspension(suspended);
+        _diagnostics.RecordRenderSuspension(suspended);
     }
 
     public void ChangeRefreshRate()
     {
         if (_disposed) return;
-        float rate = AppSettings.RefreshRate;
+        float rate = _settings.RefreshRate;
         SpectrumCanvasControl.IsFixedTimeStep = rate != 0;
         if (rate != 0) SpectrumCanvasControl.TargetElapsedTime = TimeSpan.FromSeconds(1d / rate);
         ConfigureGpu();
@@ -273,6 +312,7 @@ public sealed partial class CanvasPanel : UserControl
             DispatcherQueue.TryEnqueue(() => OnSettingsChanged(name));
             return;
         }
+        if (name == nameof(AppSettings.VisualEffect)) { RequestEffect(_settings.VisualEffect); return; }
         if (name == nameof(AppSettings.ShowDebugOverlay)) { UpdateDebugOverlay(); return; }
         if (name == nameof(AppSettings.RefreshRate)) { ChangeRefreshRate(); return; }
         if (name is nameof(AppSettings.FoliaMachiGpuQualityOverride) or nameof(AppSettings.FoliaMachiGpuQuality)
@@ -305,8 +345,8 @@ public sealed partial class CanvasPanel : UserControl
             if (debugEnabled)
                 DebugOverlay.Statistics.Record(new RenderDebugFrame(false, false,
                     Stopwatch.GetElapsedTime(started).TotalMilliseconds, 0, 0, default,
-                    ReconstructionMode.Off, null, false, false, AppSettings.RefreshRate));
-            RenderDiagnostics.RecordFrame(AuroraRingEffect.EffectId, _analyzer.PublicationCount);
+                    ReconstructionMode.Off, null, false, false, _settings.RefreshRate));
+            _diagnostics.RecordFrame(AuroraRingEffect.EffectId, _analyzer.PublicationCount);
         }
         catch (Exception ex) { App.WriteCrashLog("Aurora draw", ex.Message, ex); }
     }
@@ -315,7 +355,8 @@ public sealed partial class CanvasPanel : UserControl
     private async Task StopCoreAsync()
     {
         _disposed = true;
-        App.FoliaPlayback.SetActive(false);
+        UpdateCaptureActivity();
+        _foliaPlayback.SetActive(false);
         DebugOverlay.Dispose();
         _drawAurora = false;
         SpectrumCanvasControl.Paused = true;
@@ -323,7 +364,8 @@ public sealed partial class CanvasPanel : UserControl
         Loaded -= OnLoaded;
         RenderHost.SizeChanged -= OnSizeChanged;
         if (_root != null) _root.Changed -= OnRootChanged;
-        AppSettings.Changed -= OnSettingsChanged;
+        _settings.Changed -= OnSettingsChanged;
+        Task stopPlayback = _foliaPlayback.StopAsync();
         if (_switchTask != null) await _switchTask;
         await ReleaseGpuHostAsync();
         try { await SpectrumCanvasControl.RunOnGameLoopThreadAsync(static () => { }); }
@@ -331,6 +373,6 @@ public sealed partial class CanvasPanel : UserControl
         catch (Exception ex) { App.WriteCrashLog("Aurora drain", ex.Message, ex); }
         ReleaseAuroraEffect();
         SpectrumCanvasControl.RemoveFromVisualTree();
-        // SpectrumAnalyzer belongs to the application service container, not either renderer.
+        await stopPlayback;
     }
 }

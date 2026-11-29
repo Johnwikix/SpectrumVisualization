@@ -62,12 +62,12 @@ internal sealed partial class FoliaLumiere
             result[i] = Floats(value[i]);
         return result;
     }
-    private void WriteMotes(ref FoliaPainter p, MoteField? field, double time, bool bokeh)
+    private void WriteMotes(AppSettings settings, ref FoliaPainter p, MoteField? field, double time, bool bokeh)
     {
-        if (field == null || AppSettings.FoliaLumiereTextOnly || AppSettings.FoliaLumiereMotes <= 0)
+        if (field == null || settings.FoliaLumiereTextOnly || settings.FoliaLumiereMotes <= 0)
             return;
         float t = (float)time, aspect = p.Width / p.Height, omega = MathF.Tau / Math.Max(field.Period, .1f);
-        int count = Math.Min(field.Items.Length, (int)(field.Items.Length * .5f * AppSettings.FoliaLumiereMotes));
+        int count = Math.Min(field.Items.Length, (int)(field.Items.Length * .5f * settings.FoliaLumiereMotes));
         for (int mi = 0; mi < count; mi++)
         {
             var mote = field.Items[mi];

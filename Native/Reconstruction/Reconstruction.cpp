@@ -11,6 +11,7 @@
 #include <cstring>
 #include <cmath>
 #include <limits>
+#include <unordered_map>
 #include <xess/xess_d3d12.h>
 #include <ffx_api_loader.h>
 #include <dx12/ffx_api_dx12.h>
@@ -79,6 +80,27 @@ template<class T> static T Symbol(HMODULE module, const char* name)
     return reinterpret_cast<T>(proc);
 }
 
+// NGX entry points are not thread safe. Feature state belongs to each window, while
+// initialization and shutdown belong to the device passing work to those features.
+static SRWLOCK ngxGate = SRWLOCK_INIT;
+struct NgxLock
+{
+    NgxLock() noexcept { AcquireSRWLockExclusive(&ngxGate); }
+    ~NgxLock() { ReleaseSRWLockExclusive(&ngxGate); }
+    NgxLock(const NgxLock&) = delete;
+    NgxLock& operator=(const NgxLock&) = delete;
+};
+
+struct NgxSession
+{
+    unsigned owners = 0;
+    std::wstring directory;
+    std::wstring cache;
+    const wchar_t* paths[1]{};
+    NVSDK_NGX_FeatureCommonInfo info{};
+};
+static std::unordered_map<ID3D12Device*, NgxSession> ngxSessions;
+
 struct Context
 {
     int mode = 0;
@@ -95,19 +117,24 @@ struct Context
     NVSDK_NGX_Parameter* parameters = nullptr;
     NVSDK_NGX_Handle* dlss = nullptr;
     bool ngx = false;
-    std::wstring ngxDirectory;
-    std::wstring ngxCache;
-    const wchar_t* ngxPaths[1]{};
-    NVSDK_NGX_FeatureCommonInfo ngxInfo{};
     uint32_t outputWidth = 0, outputHeight = 0;
 
     ~Context()
     {
         if (xess) xessDestroy(xess);
         if (fsr) ffx.DestroyContext(&fsr, nullptr);
-        if (dlss) NVSDK_NGX_D3D12_ReleaseFeature(dlss);
-        if (parameters) NVSDK_NGX_D3D12_DestroyParameters(parameters);
-        if (ngx) NVSDK_NGX_D3D12_Shutdown1(device);
+        if (ngx)
+        {
+            NgxLock lock;
+            if (dlss) NVSDK_NGX_D3D12_ReleaseFeature(dlss);
+            if (parameters) NVSDK_NGX_D3D12_DestroyParameters(parameters);
+            auto session = ngxSessions.find(device);
+            if (--session->second.owners == 0)
+            {
+                NVSDK_NGX_D3D12_Shutdown1(device);
+                ngxSessions.erase(session);
+            }
+        }
         if (library) FreeLibrary(library);
     }
 };
@@ -127,24 +154,43 @@ static ComPtr<IDXGIAdapter1> NvidiaAdapter(ID3D12Device* device)
 static constexpr NVSDK_NGX_ProjectIdDescription NgxProject{
     "8796023e-91c2-4811-8465-6b9756d1ef0a", NVSDK_NGX_ENGINE_TYPE_CUSTOM, "1.0" };
 
-static bool PrepareNgxInfo(Context& context)
+static bool PrepareNgxInfo(NgxSession& session)
 {
-    context.ngxDirectory = Directory();
-    context.ngxPaths[0] = context.ngxDirectory.c_str();
-    context.ngxInfo.PathListInfo.Path = context.ngxPaths;
-    context.ngxInfo.PathListInfo.Length = 1;
+    session.directory = Directory();
+    session.paths[0] = session.directory.c_str();
+    session.info.PathListInfo.Path = session.paths;
+    session.info.PathListInfo.Length = 1;
     wchar_t cache[32768];
-    if (!GetTempPathW(_countof(cache), cache)) return false;
-    context.ngxCache = cache;
+    auto length = GetTempPathW(_countof(cache), cache);
+    if (!length || length >= _countof(cache)) return false;
+    session.cache.assign(cache, length);
     return true;
 }
 
 static bool InitNgx(Context& context, bool rayReconstruction = false)
 {
-    if (!NvidiaAdapter(context.device) || !PrepareNgxInfo(context)) return false;
-    auto result = NVSDK_NGX_D3D12_Init_with_ProjectID(NgxProject.ProjectId, NgxProject.EngineType,
-        NgxProject.EngineVersion, context.ngxCache.c_str(), context.device, &context.ngxInfo);
-    if (!NgxResult(result, "NGX initialization")) return false;
+    // The caller holds ngxGate and releases it before disposing a failed context.
+    auto [entry, created] = ngxSessions.try_emplace(context.device);
+    auto& session = entry->second;
+    if (created)
+    {
+        try
+        {
+            if (!NvidiaAdapter(context.device) || !PrepareNgxInfo(session) ||
+                !NgxResult(NVSDK_NGX_D3D12_Init_with_ProjectID(NgxProject.ProjectId, NgxProject.EngineType,
+                    NgxProject.EngineVersion, session.cache.c_str(), context.device, &session.info), "NGX initialization"))
+            {
+                ngxSessions.erase(entry);
+                return false;
+            }
+        }
+        catch (...)
+        {
+            ngxSessions.erase(entry);
+            throw;
+        }
+    }
+    ++session.owners;
     context.ngx = true;
     if (NVSDK_NGX_FAILED(NVSDK_NGX_D3D12_GetCapabilityParameters(&context.parameters))) return false;
     int available = 0;
@@ -157,15 +203,17 @@ static bool SupportsNgxFeature(ID3D12Device* device, NVSDK_NGX_Feature feature)
     if (!adapter) return false;
     Context context;
     context.device = device;
-    if (!PrepareNgxInfo(context)) return false;
+    NgxSession discoveryPaths;
+    if (!PrepareNgxInfo(discoveryPaths)) return false;
     NVSDK_NGX_FeatureDiscoveryInfo discovery{};
     discovery.SDKVersion = NVSDK_NGX_Version_API;
     discovery.FeatureID = feature;
     discovery.Identifier.IdentifierType = NVSDK_NGX_Application_Identifier_Type_Project_Id;
     discovery.Identifier.v.ProjectDesc = NgxProject;
-    discovery.ApplicationDataPath = context.ngxCache.c_str();
-    discovery.FeatureInfo = &context.ngxInfo;
+    discovery.ApplicationDataPath = discoveryPaths.cache.c_str();
+    discovery.FeatureInfo = &discoveryPaths.info;
     NVSDK_NGX_FeatureRequirement requirements{};
+    NgxLock lock;
     if (NVSDK_NGX_D3D12_GetFeatureRequirements(adapter.Get(), &discovery, &requirements) == NVSDK_NGX_Result_Success)
     {
         if (requirements.FeatureSupported == NVSDK_NGX_FeatureSupportResult_Supported) return true;
@@ -282,6 +330,7 @@ API int ReconstructionCreateV3(ID3D12Device* device, ID3D12GraphicsCommandList* 
         }
         else if (mode == 5)
         {
+            NgxLock lock;
             if (!InitNgx(*ctx)) return -9;
             if (width < 32 || height < 32) return -30;
             if (preset < NVSDK_NGX_DLSS_Hint_Render_Preset_J || preset > NVSDK_NGX_DLSS_Hint_Render_Preset_M) return -1;
@@ -320,6 +369,7 @@ API int ReconstructionCreateV3(ID3D12Device* device, ID3D12GraphicsCommandList* 
         }
         else if (mode == 6)
         {
+            NgxLock lock;
             if (!InitNgx(*ctx, true)) return -9;
             if (width < 32 || height < 32) return -30;
             for (auto key : { NVSDK_NGX_Parameter_RayReconstruction_Hint_Render_Preset_DLAA,
@@ -398,6 +448,7 @@ API int ReconstructionExecute(Context* ctx, ID3D12GraphicsCommandList* commands,
         args.InRenderSubrectDimensions = { f.width, f.height };
         args.InReset = f.reset; args.InMVScaleX = args.InMVScaleY = 1;
         args.InPreExposure = args.InExposureScale = 1; args.InFrameTimeDeltaInMsec = f.milliseconds;
+        NgxLock lock;
         return NVSDK_NGX_SUCCEED(NGX_D3D12_EVALUATE_DLSS_EXT(commands, ctx->dlss, ctx->parameters, &args)) ? 0 : -22;
     }
     catch (...) { return -100; }
@@ -425,6 +476,7 @@ API int ReconstructionExecuteDlssd(Context* ctx, ID3D12GraphicsCommandList* comm
         args.InRenderSubrectDimensions = { f.width, f.height };
         args.InReset = f.reset; args.InMVScaleX = args.InMVScaleY = 1;
         args.InPreExposure = args.InExposureScale = 1; args.InFrameTimeDeltaInMsec = f.milliseconds;
+        NgxLock lock;
         return NgxResult(NGX_D3D12_EVALUATE_DLSSD_EXT(commands, ctx->dlss, ctx->parameters, &args), "DLSSD evaluation") ? 0 : -32;
     }
     catch (...) { return -100; }

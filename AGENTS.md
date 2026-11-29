@@ -45,8 +45,8 @@ SpectrumVisualization（WinExSpectrumTest）：WinUI 3 音频频谱可视化应�
 
 ## 设置体系（一处改动要同步多处）
 
-- 三层结构：`Model/AppSettings`（static 运行时状态 + `Changed` 事件，渲染侧消费）、`Model/SaveSetting`（持久化 DTO）、`Manager/SettingManager`（读写 `ApplicationData.LocalFolder` 下的 appsettings.json，源生成序列化）；`Service/DataJsonService` 负责双向映射。
-- 新增一个设置项至少同步 4 处：`AppSettings`、`SaveSetting`、`DataJsonService.LoadSettingAsync`、`CreateSaveSetting`；要进设置页再加 `SettingViewModel`、`SettingWindow.xaml` 和两份 resw。默认值在 `AppSettings` 与 `SaveSetting` 各写一份，必须保持一致。
+- 三层结构：每个可视化窗口持有独立的 `Model/AppSettings`（运行时状态 + `Changed` 事件，渲染侧消费），`Model/SaveSetting` 是持久化 DTO，`Manager/SettingManager` 源生成序列化至 `ApplicationData.LocalFolder` 下的 `Windows` 目录。旧 `appsettings.json` 在首次迁移时读取；`Service/DataJsonService` 负责双向映射。
+- 新增一个设置项至少同步 4 处：`AppSettings`、`SaveSetting`、`DataJsonService.ApplySettings`、`CreateSaveSetting`；要进设置页再加 `SettingViewModel`、`SettingWindow.xaml` 和两份 resw。默认值在 `AppSettings` 与 `SaveSetting` 各写一份，必须保持一致。
 - `SaveSetting` 的属性名即 JSON 字段名：不要重命名（包括小写开头的 `elementTheme`），否则存量用户的 appsettings.json 字段会静默失效。
 
 ## 本地化
@@ -59,7 +59,7 @@ SpectrumVisualization（WinExSpectrumTest）：WinUI 3 音频频谱可视化应�
 - 保持 MVVM：设置状态和命令放在 ViewModel（写 `AppSettings`），视图负责布局和交互转发。
 - SettingsCard 中并列的开关与数值输入优先同一行、垂直居中；不要给横向使用的 ToggleSwitch 添加 Header，导致卡片增高或标题重叠。
 - 单个效果或模式的专属子项统一收入对应的 `SettingsExpander`，默认折叠，不在主设置页平铺；组内标题省略重复的效果名称。后续新增子项沿用此约定。
-- 主窗口有小组件/壁纸两态（`MainWindow.Wallpaper.cs` partial）：涉及窗口属性、DPI、焦点时，注意壁纸模式不抢焦点、不置顶、副屏不受影响的约束。
+- 可视化窗口有小组件与壁纸两态（`MainWindow.Wallpaper.cs` partial）。`VisualizerWindowManager` 按显示器协调壁纸独占、断开降级和重连恢复。壁纸窗口保持无激活、非置顶，位置只覆盖目标显示器。
 
 ## 功能变更记录（doc/Changelog.md）
 

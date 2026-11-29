@@ -249,6 +249,39 @@
     <value>About</value>
   </data>
   <data name="GeneralEffectSection.Text" xml:space="preserve"><value>Effect</value></data>
+  <data name="VisualizerWindowSettings.Header" xml:space="preserve"><value>Window and display</value></data>
+  <data name="VisualizerWindowName.Header" xml:space="preserve"><value>Window name</value></data>
+  <data name="VisualizerWindowNameInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Window name</value></data>
+  <data name="VisualizerDisplay.Header" xml:space="preserve"><value>Preferred display</value></data>
+  <data name="VisualizerDisplay.Description" xml:space="preserve"><value>Choose a display for this window and its wallpaper.</value></data>
+  <data name="VisualizerDisplayInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Preferred display</value></data>
+  <data name="VisualizerOtherSettings.Header" xml:space="preserve"><value>Other windows</value></data>
+  <data name="VisualizerOtherWindowInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Choose another window</value></data>
+  <data name="VisualizerOtherSettingsOpen.Content" xml:space="preserve"><value>Open settings</value></data>
+  <data name="VisualizerCreateWindow.Header" xml:space="preserve"><value>Create a visualizer window</value></data>
+  <data name="VisualizerCreateWindowButton.Content" xml:space="preserve"><value>New window</value></data>
+  <data name="VisualizerCloseWindow.Header" xml:space="preserve"><value>Close this visualizer</value></data>
+  <data name="VisualizerCloseWindow.Description" xml:space="preserve"><value>Available when at least two visualizer windows are open.</value></data>
+  <data name="VisualizerCloseWindowButton.Content" xml:space="preserve"><value>Close window</value></data>
+  <data name="WindowSettingsTitle" xml:space="preserve"><value>{0} settings</value></data>
+  <data name="WindowDisplayAutomatic" xml:space="preserve"><value>Automatic</value></data>
+  <data name="WindowDisplayPrimary" xml:space="preserve"><value>{0} (primary)</value></data>
+  <data name="WindowDisplayDisconnected" xml:space="preserve"><value>Disconnected display</value></data>
+  <data name="WindowDefaultLabel" xml:space="preserve"><value>Window {0}</value></data>
+  <data name="WindowDuplicateLabel" xml:space="preserve"><value>{0} (window {1})</value></data>
+  <data name="WindowSaveError" xml:space="preserve"><value>Could not save this window's settings.</value></data>
+  <data name="WindowMoveError" xml:space="preserve"><value>This window could not move to the selected display.</value></data>
+  <data name="WindowCreateError" xml:space="preserve"><value>Could not create a visualizer window.</value></data>
+  <data name="WindowCloseError" xml:space="preserve"><value>Could not close this visualizer window.</value></data>
+  <data name="WindowCloseDialogTitle" xml:space="preserve"><value>Close this visualizer?</value></data>
+  <data name="WindowCloseDialogMessage" xml:space="preserve"><value>This will close the window and remove it from the startup session.</value></data>
+  <data name="WindowCloseDialogConfirm" xml:space="preserve"><value>Close window</value></data>
+  <data name="TrayWindows.Text" xml:space="preserve"><value>Visualizer windows</value></data>
+  <data name="TrayWindowActions" xml:space="preserve"><value>Window actions</value></data>
+  <data name="TrayCreateWindowItem.Text" xml:space="preserve"><value>New window</value></data>
+  <data name="TrayCreateWindow" xml:space="preserve"><value>New window</value></data>
+  <data name="TrayShowWindow" xml:space="preserve"><value>Show window</value></data>
+  <data name="TrayOpenWindowSettings" xml:space="preserve"><value>Open settings</value></data>
   <data name="GeneralQualitySection.Text" xml:space="preserve"><value>Graphics and rendering</value></data>
   <data name="GeneralAudioSection.Text" xml:space="preserve"><value>Audio</value></data>
   <data name="GeneralAppearanceSection.Text" xml:space="preserve"><value>Appearance</value></data>
@@ -263,7 +296,7 @@
   <data name="FoliaFontSection.Text" xml:space="preserve"><value>Lyric font</value></data>
   <data name="FoliaSourceSection.Text" xml:space="preserve"><value>Lyrics source</value></data>
   <data name="WallpaperMode.Text" xml:space="preserve">
-    <value>Wallpaper (primary display)</value>
+    <value>Wallpaper mode</value>
   </data>
   <data name="WallpaperErrorTitle" xml:space="preserve">
     <value>Wallpaper mode unavailable</value>
@@ -322,19 +355,19 @@ Submit rate is not the display frame rate</value></data>
 {2} | Scheduled by Win2D and the compositor</value></data>
   <data name="RenderDebugTearing" xml:space="preserve"><value>Unsynchronized presentation enabled</value></data>
   <data name="RenderDebugComposed" xml:space="preserve"><value>Compatibility presentation (may be compositor-limited)</value></data>
-  <data name="ResetSettings.Header" xml:space="preserve"><value>Reset all settings</value></data>
-  <data name="ResetSettings.Description" xml:space="preserve"><value>Restore every setting to its default value; wallpaper mode will be turned off and the effect and window appearance revert immediately.</value></data>
+  <data name="ResetSettings.Header" xml:space="preserve"><value>Reset window settings</value></data>
+  <data name="ResetSettings.Description" xml:space="preserve"><value>Restore visualizer settings for this window and turn off its wallpaper mode.</value></data>
   <data name="ResetSettingsButton.Content" xml:space="preserve"><value>Reset</value></data>
-  <data name="ResetSettingsDialogTitle" xml:space="preserve"><value>Reset all settings</value></data>
-  <data name="ResetSettingsDialogMessage" xml:space="preserve"><value>All settings will be restored to their defaults. This cannot be undone. Continue?</value></data>
+  <data name="ResetSettingsDialogTitle" xml:space="preserve"><value>Reset this window's settings?</value></data>
+  <data name="ResetSettingsDialogMessage" xml:space="preserve"><value>Restore default visualizer settings while keeping the window name, position, and preferred display.</value></data>
   <data name="ResetSettingsDialogConfirm" xml:space="preserve"><value>Reset</value></data>
   <data name="ResetSettingsDialogCancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="GpuSettingsScope.Text" xml:space="preserve"><value>GPU quality applies to effects drawn directly to the swap chain, including Sonic Topography and Folia Major. Machi can override anti-aliasing and render scale in its own settings.</value></data>
   <data name="GpuAntiAliasing.Description" xml:space="preserve"><value>FXAA / SMAA smooth edges. XeSS / FSR / DLSS use temporal reconstruction and require effect depth and motion vectors. Unsupported modes fall back to FXAA.</value></data>
   <data name="GpuReconstructionStatus.Header" xml:space="preserve"><value>Current GPU rendering status</value></data>
   <data name="GpuReconstructionWin2D" xml:space="preserve"><value>A Win2D effect is active. Saved GPU quality settings apply when switching to a GPU effect.</value></data>
-  <data name="WallpaperButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Toggle wallpaper mode (primary display)</value></data>
-  <data name="WallpaperButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Toggle wallpaper mode (primary display); restore the window from the tray</value></data>
+  <data name="WallpaperButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Toggle wallpaper mode</value></data>
+  <data name="WallpaperButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Toggle wallpaper mode for this window. Restore the window from the tray.</value></data>
   <data name="RenderDebugAa" xml:space="preserve"><value>AA / reconstruction GPU</value></data>
   <data name="RenderDebugAaOutput" xml:space="preserve"><value>AA + output GPU</value></data>
   <data name="FoliaEffectName" xml:space="preserve"><value>Folia</value></data>
@@ -594,7 +627,7 @@ Submit rate is not the display frame rate</value></data>
   <data name="FoliaThemeOption_system.Content" xml:space="preserve"><value>Follow system</value></data>
   <data name="FoliaKeywordColors.Description" xml:space="preserve"><value>Select prolonged syllables by duration and generate matching theme colors. Line-timed lyrics are not inferred.</value></data>
   <data name="RunInBackground.Header" xml:space="preserve"><value>Keep running in the background</value></data>
-  <data name="RunInBackground.Description" xml:space="preserve"><value>Closing the window keeps the tray icon and wallpaper running. Choose Exit from the tray menu to quit.</value></data>
+  <data name="RunInBackground.Description" xml:space="preserve"><value>The window stays available from the tray after you close it. Its wallpaper keeps running.</value></data>
   <data name="RunInBackgroundToggle.AutomationProperties.Name" xml:space="preserve"><value>Keep running in the background</value></data>
   <data name="DiagnosticLogs.Header" xml:space="preserve"><value>Diagnostic logs</value></data>
   <data name="DiagnosticLogs.Description" xml:space="preserve"><value>Records startup, wallpaper attachment and exception details. Share these files with the developer after reproducing a problem.</value></data>

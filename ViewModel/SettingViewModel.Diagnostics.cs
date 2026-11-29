@@ -10,8 +10,8 @@ public partial class SettingViewModel
 {
     public bool IsRunningBackend
     {
-        get => AppSettings.IsRunningBackend;
-        set => AppSettings.IsRunningBackend = value;
+        get => _settings.IsRunningBackend;
+        set => _settings.IsRunningBackend = value;
     }
 
     public string LogDirectory => AppLog.DirectoryPath;

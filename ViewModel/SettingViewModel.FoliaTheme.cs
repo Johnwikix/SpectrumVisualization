@@ -7,23 +7,23 @@ public partial class SettingViewModel
 {
     public string FoliaThemeSource
     {
-        get => AppSettings.FoliaTheme.Source;
-        set => AppSettings.FoliaTheme = AppSettings.FoliaTheme with { Source = value };
+        get => _settings.FoliaTheme.Source;
+        set => _settings.FoliaTheme = _settings.FoliaTheme with { Source = value };
     }
     public string FoliaThemeVariant
     {
-        get => AppSettings.FoliaTheme.Variant;
-        set => AppSettings.FoliaTheme = AppSettings.FoliaTheme with { Variant = value };
+        get => _settings.FoliaTheme.Variant;
+        set => _settings.FoliaTheme = _settings.FoliaTheme with { Variant = value };
     }
     public bool IsFoliaCoverTheme => FoliaThemeSource == "cover";
     public bool FoliaKeywordColorsEnabled
     {
-        get => AppSettings.FoliaTheme.KeywordColorsEnabled;
-        set => AppSettings.FoliaTheme = AppSettings.FoliaTheme with { KeywordColorsEnabled = value };
+        get => _settings.FoliaTheme.KeywordColorsEnabled;
+        set => _settings.FoliaTheme = _settings.FoliaTheme with { KeywordColorsEnabled = value };
     }
 
     [RelayCommand]
-    private void RegenerateFoliaTheme() => AppSettings.FoliaTheme = AppSettings.FoliaTheme with { Seed = unchecked(AppSettings.FoliaTheme.Seed + 1) };
+    private void RegenerateFoliaTheme() => _settings.FoliaTheme = _settings.FoliaTheme with { Seed = unchecked(_settings.FoliaTheme.Seed + 1) };
 
     private void NotifyFoliaThemeSettings()
     {

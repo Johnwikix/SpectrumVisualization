@@ -103,7 +103,7 @@ internal sealed partial class FoliaDiorama
     }
     private static float F(JsonElement value, string name) => value.GetProperty(name).GetSingle();
     private static Vector3 V(JsonElement value) => new(F(value, "x"), F(value, "y"), F(value, "z"));
-    internal void Write(ref FoliaPainter p, FoliaTextAtlas atlas, int index, double time, float fontScale, Vector3 primary, Vector3 secondary, Vector3 accent, Vector3? background = null)
+    internal void Write(AppSettings settings, ref FoliaPainter p, FoliaTextAtlas atlas, int index, double time, float fontScale, Vector3 primary, Vector3 secondary, Vector3 accent, Vector3? background = null)
     {
         if (_lines.Length == 0)
             return;
@@ -168,11 +168,11 @@ internal sealed partial class FoliaDiorama
                     if (!Project(world, _camera, rightView, upView, forward, focal, p.Width, p.Height, out Vector2 xy, out float z))
                         continue;
                     float reaction = Math.Clamp(Math.Abs(Math.Clamp(audio, -1.6f, 1.6f) * .34f) / .29f, 0, 1);
-                    float size = Math.Clamp((.052f + (reaction * reaction * reaction + detail * .35f) * .3f) * focal / z, 1.4f, 26) * AppSettings.FoliaDioramaParticleScale;
+                    float size = Math.Clamp((.052f + (reaction * reaction * reaction + detail * .35f) * .3f) * focal / z, 1.4f, 26) * settings.FoliaDioramaParticleScale;
                     Vector3 tint = Vector3.Lerp(color, accent, reaction);
                     p.Shape(6, xy.X - size * .5f, xy.Y - size * .5f, size, size, tint, life * (cluster.Far ? .5f : .72f));
-                    if (AppSettings.FoliaDioramaParticleGlow > 0 && reaction > .01f)
-                        p.Shape(15, xy.X - size * 1.6f, xy.Y - size * 1.6f, size * 3.2f, size * 3.2f, tint, life * reaction * AppSettings.FoliaDioramaParticleGlow * .22f);
+                    if (settings.FoliaDioramaParticleGlow > 0 && reaction > .01f)
+                        p.Shape(15, xy.X - size * 1.6f, xy.Y - size * 1.6f, size * 3.2f, size * 3.2f, tint, life * reaction * settings.FoliaDioramaParticleGlow * .22f);
                 }
             }
         }
@@ -224,18 +224,18 @@ internal sealed partial class FoliaDiorama
                 soul += ((activeGlyph ? 1 : 0) - soul) * (1 - MathF.Exp(-(activeGlyph ? 12 : 2.2f) * dt));
                 light += ((activeGlyph ? 1 : 0) - light) * (1 - MathF.Exp(-(activeGlyph ? 14 : 3.6f) * dt));
                 float reveal = time >= glyph.Start ? 1 : .5f;
-                float mix = AppSettings.FoliaDioramaGradient ? GradientEnergy(time, glyph.Start, glyph.End) : light * 1.15f;
+                float mix = settings.FoliaDioramaGradient ? GradientEnergy(time, glyph.Start, glyph.End) : light * 1.15f;
                 Vector3 keywordTarget = _keywordColors.Length > li && _keywordColors[li].Length > glyph.Index
                     ? _keywordColors[li][glyph.Index] ?? accent : glyph.ActiveColor ?? accent;
                 Vector3 color = Vector3.Lerp(li > index ? secondary : primary, keywordTarget, Math.Clamp(mix, 0, 1));
                 color = Vector3.Lerp(color, background ?? FoliaSong.Empty.Palette[0], fog);
                 p.GlyphQuad(glyph.Glyph, a, b, d, e, new(za, zb, zd, ze), color,
-                    opacity * life * (li == index ? reveal : 1), AppSettings.FoliaDioramaGlow ? light * .9f * AppSettings.FoliaDioramaGlowStrength : 0);
-                if (AppSettings.FoliaDioramaSoul && soul > .015f)
+                    opacity * life * (li == index ? reveal : 1), settings.FoliaDioramaGlow ? light * .9f * settings.FoliaDioramaGlowStrength : 0);
+                if (settings.FoliaDioramaSoul && soul > .015f)
                 {
                     float flight = sung ? FoliaPainter.Ease((float)(time - glyph.End) / .5f) : 0;
-                    float on = (1 - flight) * (AppSettings.FoliaDioramaSoulActive ? AppSettings.FoliaDioramaSoulStrength : 0);
-                    float flown = flight * AppSettings.FoliaDioramaSoulStrength;
+                    float on = (1 - flight) * (settings.FoliaDioramaSoulActive ? settings.FoliaDioramaSoulStrength : 0);
+                    float flown = flight * settings.FoliaDioramaSoulStrength;
                     float swell = 1 + .1f * on + .3f * flown;
                     Vector3 lift = textUp * (font * (.06f * on + .5f * flown));
                     if (Project(world + (topLeft - world) * swell + lift, _camera, rightView, upView, forward, focal, p.Width, p.Height, out var sa, out float sza)
