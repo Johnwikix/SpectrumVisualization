@@ -273,7 +273,6 @@
   <data name="WindowCloseDialogTitle" xml:space="preserve"><value>Close this visualizer?</value></data>
   <data name="WindowCloseDialogMessage" xml:space="preserve"><value>This will close the window and remove it from the startup session.</value></data>
   <data name="WindowCloseDialogConfirm" xml:space="preserve"><value>Close window</value></data>
-  <data name="TrayWindows.Text" xml:space="preserve"><value>All windows</value></data>
   <data name="TrayCreateWindowItem.Text" xml:space="preserve"><value>New window</value></data>
   <data name="TrayCreateWindow" xml:space="preserve"><value>New window</value></data>
   <data name="TrayShowWindow" xml:space="preserve"><value>Show window</value></data>

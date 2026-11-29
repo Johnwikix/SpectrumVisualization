@@ -5,26 +5,23 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:tb="using:H.NotifyIcon">
 
+    <UserControl.ContextFlyout>
+        <MenuFlyout x:Name="TrayMenu" ShouldConstrainToRootBounds="False">
+            <MenuFlyoutSeparator x:Name="WindowCommandsSeparator" />
+            <MenuFlyoutItem x:Name="CreateWindowItem" x:Uid="TrayCreateWindowItem" />
+            <MenuFlyoutItem x:Name="ExitItem" x:Uid="Exit">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE89F;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+        </MenuFlyout>
+    </UserControl.ContextFlyout>
     <Grid>
         <tb:TaskbarIcon
             x:Name="NotifyIcon"
             x:FieldModifier="public"
-            ContextMenuMode="SecondWindow"
             IconSource="ms-appx:///Assets/icon.ico"
             NoLeftClickDelay="True"
-            ToolTipText="Spectrum">
-            <tb:TaskbarIcon.ContextFlyout>
-                <MenuFlyout>
-                    <MenuFlyoutSubItem x:Name="WindowsMenu" x:Uid="TrayWindows" MinWidth="192" />
-                    <MenuFlyoutSeparator />
-                    <MenuFlyoutItem x:Name="CreateWindowItem" x:Uid="TrayCreateWindowItem" />
-                    <MenuFlyoutItem x:Name="ExitItem" x:Uid="Exit">
-                        <MenuFlyoutItem.Icon>
-                            <FontIcon Glyph="&#xE89F;" />
-                        </MenuFlyoutItem.Icon>
-                    </MenuFlyoutItem>
-                </MenuFlyout>
-            </tb:TaskbarIcon.ContextFlyout>
-        </tb:TaskbarIcon>
+            ToolTipText="Spectrum" />
     </Grid>
 </UserControl>

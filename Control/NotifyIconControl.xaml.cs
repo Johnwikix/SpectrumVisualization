@@ -22,6 +22,7 @@ public sealed partial class NotifyIconControl : UserControl
     private readonly VisualizerWindowManager _windows;
     private readonly List<WindowMenu> _windowMenus = [];
     private readonly ResourceLoader _resources = new();
+    private TrayMenuHost? _menuHost;
     private bool _disposed;
 
     internal NotifyIconControl(VisualizerWindowManager windows)
@@ -35,7 +36,11 @@ public sealed partial class NotifyIconControl : UserControl
         UpdateWindowList();
     }
 
-    internal void InitializeTray() => NotifyIcon.ForceCreate(false);
+    internal void InitializeTray(Window host)
+    {
+        _menuHost = new TrayMenuHost(host, this, TrayMenu, NotifyIcon.TrayIcon.MessageWindow);
+        NotifyIcon.ForceCreate(false);
+    }
 
     private void OnWindowsChanged(object? sender, EventArgs args) => UpdateWindowList();
 
@@ -43,15 +48,13 @@ public sealed partial class NotifyIconControl : UserControl
     {
         if (_disposed || App.IsExiting) return;
 
-        // SecondWindow copies the root collection once, retaining the original items.
-        // Keep the root and update its children as the session changes.
         for (int i = _windowMenus.Count - 1; i >= 0; i--)
         {
             WindowMenu menu = _windowMenus[i];
             if (menu.Window is { } window && _windows.IsOpen(window)) continue;
             menu.Dispose();
             _windowMenus.RemoveAt(i);
-            WindowsMenu.Items.RemoveAt(i);
+            TrayMenu.Items.RemoveAt(i);
         }
 
         for (int i = 0; i < _windows.OpenWindows.Count; i++)
@@ -69,24 +72,26 @@ public sealed partial class NotifyIconControl : UserControl
                 if (previous != i)
                 {
                     _windowMenus.RemoveAt(previous);
-                    WindowsMenu.Items.RemoveAt(previous);
+                    TrayMenu.Items.RemoveAt(previous);
                 }
             }
 
             if (previous != i)
             {
                 _windowMenus.Insert(i, menu);
-                WindowsMenu.Items.Insert(i, menu.Item);
+                TrayMenu.Items.Insert(i, menu.Item);
             }
             menu.Item.Text = SettingViewModel.GetWindowLabel(window.Settings, _windows);
         }
-        WindowsMenu.IsEnabled = _windowMenus.Count > 0;
+        WindowCommandsSeparator.Visibility = _windowMenus.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     [RelayCommand]
     private void ShowMainWindow()
     {
-        if (!_disposed) _windows.ShowFromActivation();
+        if (_disposed) return;
+        _menuHost?.Hide();
+        _windows.ShowFromActivation();
     }
 
     [RelayCommand]
@@ -122,10 +127,24 @@ public sealed partial class NotifyIconControl : UserControl
         if (_disposed) return;
         _disposed = true;
         _windows.WindowsChanged -= OnWindowsChanged;
-        foreach (WindowMenu menu in _windowMenus) menu.Dispose();
-        _windowMenus.Clear();
-        WindowsMenu.Items.Clear();
-        NotifyIcon.Dispose();
+        try
+        {
+            _menuHost?.Dispose();
+        }
+        finally
+        {
+            _menuHost = null;
+            try
+            {
+                foreach (WindowMenu menu in _windowMenus) menu.Dispose();
+                _windowMenus.Clear();
+                TrayMenu.Items.Clear();
+            }
+            finally
+            {
+                NotifyIcon.Dispose();
+            }
+        }
     }
 
     private sealed class WindowMenu
@@ -142,7 +161,7 @@ public sealed partial class NotifyIconControl : UserControl
             _windows = windows;
             _dispatcher = dispatcher;
             Window = window;
-            Item = new MenuFlyoutSubItem();
+            Item = new MenuFlyoutSubItem { MinWidth = 192 };
             Item.Items.Add(new MenuFlyoutItem
             {
                 Text = resources.GetString("TrayShowWindow"),

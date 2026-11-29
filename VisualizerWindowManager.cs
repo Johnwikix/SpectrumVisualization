@@ -52,10 +52,9 @@ internal sealed class VisualizerWindowManager
         _displays.Changed += OnDisplaysChanged;
         _displays.Start();
         _tray = new NotifyIconControl(this);
-        // Keep the tray's XAML alive even after its last visualizer is hidden or closed.
+        // The tray menu has its own XAML root even when all visualizers are hidden.
         _trayHost = new Window { Content = _tray };
-        _trayHost.AppWindow.IsShownInSwitchers = false;
-        _tray.InitializeTray();
+        _tray.InitializeTray(_trayHost);
 
         foreach (AppSettings profile in settings)
         {

@@ -273,7 +273,6 @@
   <data name="WindowCloseDialogTitle" xml:space="preserve"><value>关闭此可视化窗口？</value></data>
   <data name="WindowCloseDialogMessage" xml:space="preserve"><value>此窗口将关闭并从启动恢复列表移除。</value></data>
   <data name="WindowCloseDialogConfirm" xml:space="preserve"><value>关闭窗口</value></data>
-  <data name="TrayWindows.Text" xml:space="preserve"><value>所有窗口</value></data>
   <data name="TrayCreateWindowItem.Text" xml:space="preserve"><value>新建窗口</value></data>
   <data name="TrayCreateWindow" xml:space="preserve"><value>新建窗口</value></data>
   <data name="TrayShowWindow" xml:space="preserve"><value>显示窗口</value></data>
