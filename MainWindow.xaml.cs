@@ -463,6 +463,7 @@ namespace WinExSpectrumTest
             if (enabled == IsFullScreen) return;
             if (enabled)
             {
+                _windowedPlacementBeforeFullScreen = CaptureWindowedPlacement();
                 _restoreFullScreenTitleBarExtension = ExtendsContentIntoTitleBar;
                 _restoreFullScreenVisualizerMargin = VisualizerHost.Margin;
                 // Match wallpaper mode: remove both the XAML island's title-bar

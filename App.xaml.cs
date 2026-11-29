@@ -115,6 +115,8 @@ namespace WinExSpectrumTest
             if (IsExiting) return;
             _ = ShaderWarmup.Start(Effects.EffectRegistry.Resolve(Model.AppSettings.VisualEffect).Host);
             MainWindow = new MainWindow();
+            try { MainWindow.RestoreWindowPlacement(); }
+            catch (Exception ex) { WriteCrashLog("Window placement startup", ex.Message, ex); }
             MainWindow.Activate();
             var dispatcher = MainWindow.DispatcherQueue;
             Microsoft.UI.Dispatching.DispatcherQueueHandler showExisting = MainWindow.ShowFromActivation;
@@ -127,7 +129,7 @@ namespace WinExSpectrumTest
             if (Model.AppSettings.WallpaperEnabled)
             {
                 // Let WinUI finish its first layout before reparenting its HWND.
-                if (!MainWindow.DispatcherQueue.TryEnqueue(() => MainWindow.SetWallpaperMode(true)))
+                if (!MainWindow.DispatcherQueue.TryEnqueue(MainWindow.RestoreStartupWallpaper))
                     AppLog.Info("Startup wallpaper request rejected by the UI dispatcher.");
             }
             // SMTC session enumeration can take hundreds of milliseconds; don't let it
@@ -159,6 +161,8 @@ namespace WinExSpectrumTest
             catch (Exception ex) { WriteCrashLog("Theme shutdown", ex.Message, ex); }
             Task warmupShutdown = CleanupAsync("Shader warmup shutdown", ShaderWarmup.StopAsync);
             Task shaderMaintenance = CleanupAsync("Shader cache shutdown", Rendering.ShaderCacheMaintenance.StopAsync);
+            try { MainWindow?.RememberWindowPlacement(); }
+            catch (Exception ex) { WriteCrashLog("Window placement shutdown", ex.Message, ex); }
             try { if (_settingsLoaded) DataJsonService.SaveSettingNow(); }
             catch (Exception ex) { WriteCrashLog("Settings shutdown", ex.Message, ex); }
             try

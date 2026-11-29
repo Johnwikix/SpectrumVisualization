@@ -1,8 +1,12 @@
+using System.Text.Json.Serialization;
 
 namespace WinExSpectrumTest.Model
 {
     public partial class SaveSetting
     {
+        [JsonInclude]
+        internal MainWindowPlacement? MainWindowPlacement { get; set; }
+
         public FoliaThemeSettings FoliaTheme { get; set; } = FoliaThemeSettings.Default;
         public bool LyricsCacheEnabled { get; set; } = true;
         public string LyricsCacheFolder { get; set; } = "";

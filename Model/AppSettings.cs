@@ -9,6 +9,8 @@ namespace WinExSpectrumTest.Model
     {
         public static event Action<string>? Changed;
 
+        internal static MainWindowPlacement? MainWindowPlacement { get; set; }
+
         private static bool _lyricsCacheEnabled = true;
         public static bool LyricsCacheEnabled { get => _lyricsCacheEnabled; set => Set(ref _lyricsCacheEnabled, value); }
         private static string _lyricsCacheFolder = "";

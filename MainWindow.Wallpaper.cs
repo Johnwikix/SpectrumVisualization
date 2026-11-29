@@ -21,7 +21,12 @@ public sealed partial class MainWindow
     private Thickness _restoreVisualizerMargin;
     private OverlappedPresenterState _restoreWindowState;
 
-    public void SetWallpaperMode(bool enabled)
+    public void SetWallpaperMode(bool enabled) => SetWallpaperMode(enabled, restoreFullScreen: false);
+
+    internal void RestoreStartupWallpaper() => SetWallpaperMode(true,
+        restoreFullScreen: AppSettings.MainWindowPlacement is { HasValidBounds: true, IsFullScreen: true });
+
+    private void SetWallpaperMode(bool enabled, bool restoreFullScreen)
     {
         if (App.IsExiting) return;
         if (_changingWallpaper || enabled == (_wallpaperHost != null)) return;
@@ -31,8 +36,11 @@ public sealed partial class MainWindow
         {
             if (enabled)
             {
+                _widgetPlacementBeforeWallpaper = CaptureWidgetPlacement();
+                if (restoreFullScreen && _widgetPlacementBeforeWallpaper is { } placement)
+                    _widgetPlacementBeforeWallpaper = placement with { IsFullScreen = true };
                 _restoreLocked = AppSettings.IsLocked;
-                _restoreFullScreen = IsFullScreen;
+                _restoreFullScreen = IsFullScreen || restoreFullScreen;
                 if (_restoreLocked) ExitLock();
                 SetFullScreen(false);
                 // Save widget layout only after fullscreen has restored it;

@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Vanara.PInvoke;
+using Windows.Graphics;
 using WinExSpectrumTest.View;
 using WinRT.Interop;
 using WinUIEx;
@@ -21,6 +22,7 @@ namespace WinExSpectrumTest.Helper
     public class WindowHelper
     {
         private const int GWL_EXSTYLE = -20;
+        private const int WS_EX_TOOLWINDOW = 0x00000080;
         private const int WS_EX_LAYERED = 0x00080000;
         private const int WS_EX_TRANSPARENT = 0x00000020;
         private const int WS_EX_TOPMOST = 0x00000008;
@@ -54,6 +56,33 @@ namespace WinExSpectrumTest.Helper
         {
             public int X;
             public int Y;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeWindowPlacement
+        {
+            public uint Length, Flags, ShowCommand;
+            public POINT MinPosition, MaxPosition;
+            public int Left, Top, Right, Bottom;
+        }
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        private static extern unsafe int GetWindowPlacement(IntPtr window, NativeWindowPlacement* placement);
+
+        internal static unsafe bool TryGetNormalWindowBounds(IntPtr window, out RectInt32 bounds, out bool usesWorkspaceCoordinates)
+        {
+            var placement = new NativeWindowPlacement { Length = (uint)sizeof(NativeWindowPlacement) };
+            if (GetWindowPlacement(window, &placement) == 0)
+            {
+                bounds = default;
+                usesWorkspaceCoordinates = false;
+                return false;
+            }
+
+            bounds = new RectInt32(placement.Left, placement.Top, placement.Right - placement.Left,
+                placement.Bottom - placement.Top);
+            usesWorkspaceCoordinates = ((int)GetWindowLongPtr(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) == 0;
+            return true;
         }
 
         [DllImport("user32.dll")]
