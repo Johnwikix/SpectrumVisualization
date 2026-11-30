@@ -627,9 +627,16 @@ Submit rate is not the display frame rate</value></data>
   <data name="DiagnosticLogs.Description" xml:space="preserve"><value>Records startup, wallpaper attachment and exception details. Share these files with the developer after reproducing a problem.</value></data>
   <data name="OpenLogDirectory.Content" xml:space="preserve"><value>Open log folder</value></data>
   <data name="AuroraLyrics.Header" xml:space="preserve"><value>Lyrics subtitle</value></data>
-  <data name="AuroraLyrics.Description" xml:space="preserve"><value>Show synced lyrics and translations along the bottom using Folia's lyrics source and font settings.</value></data>
+  <data name="AuroraLyrics.Description" xml:space="preserve"><value>Show synced lyrics and translations along the bottom. Configure subtitle font and size in General.</value></data>
   <data name="AuroraLyricsToggle.AutomationProperties.Name" xml:space="preserve"><value>Lyrics subtitle</value></data>
   <data name="SonicLyrics.Header" xml:space="preserve"><value>Lyrics subtitle</value></data>
-  <data name="SonicLyrics.Description" xml:space="preserve"><value>Show synced lyrics and translations along the bottom using Folia's lyrics source and font settings.</value></data>
+  <data name="SonicLyrics.Description" xml:space="preserve"><value>Show synced lyrics and translations along the bottom. Configure subtitle font and size in General.</value></data>
   <data name="SonicLyricsToggle.AutomationProperties.Name" xml:space="preserve"><value>Lyrics subtitle</value></data>
+  <data name="GeneralSubtitleSection.Text" xml:space="preserve"><value>Lyrics subtitle</value></data>
+  <data name="SubtitleFontFamily.Header" xml:space="preserve"><value>Subtitle font</value></data>
+  <data name="SubtitleFontFamily.Description" xml:space="preserve"><value>Applies independently to bottom lyrics subtitles across Aurora Ring, Sonic Topography, and Folia without changing Folia's stage typography.</value></data>
+  <data name="SubtitleFontPicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Subtitle font</value></data>
+  <data name="SubtitleFontSize.Header" xml:space="preserve"><value>Subtitle font size</value></data>
+  <data name="SubtitleFontSize.Description" xml:space="preserve"><value>Base font size for bottom lyrics subtitles (12–48 px). Long lines and compact windows still scale to fit automatically.</value></data>
+  <data name="SubtitleFontSizeSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Subtitle font size in pixels</value></data>
 </root>

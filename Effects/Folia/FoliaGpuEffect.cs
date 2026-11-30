@@ -65,6 +65,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     private readonly FoliaRealtimeMotion _realtimeMotion = new();
     private string _lastMode = "", _lastBackground = "", _lastImageEffect = "";
     private bool _lastCoverBackground;
+    private int _lastSubtitleFontSize = -1;
     private const double TrackPauseGraceSeconds = .25;
     private double _secondsSincePlaying = TrackPauseGraceSeconds;
     private double _lastPosition, _stagePosition;
@@ -306,7 +307,8 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         bool seek = Math.Abs(position - _lastPosition) > .5;
         bool motionReset = songChanged || modeChanged || seek || elapsedSeconds > .25;
         bool localHistoryCut = showedSong != _lyricsVisible || !ReferenceEquals(previousScene, _activeScene)
-            || _lyricsVisible && seek;
+            || _lyricsVisible && (seek || _lastSubtitleFontSize != _settings.SubtitleFontSize);
+        _lastSubtitleFontSize = _settings.SubtitleFontSize;
         using var audio = _analyzer.ReadFrame();
         ReadOnlySpan<float> features = audio.Features;
         var motion = _realtimeMotion.Update(features, elapsedSeconds,

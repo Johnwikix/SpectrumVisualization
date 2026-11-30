@@ -26,7 +26,8 @@ internal sealed unsafe partial class FoliaGpuEffect
             idleScene = _activeRequest.Song.Title.Length != 0 ? _machiPlan.SceneId : _activeRequest.MachiIdleScene;
         return new(song, _settings.FoliaFontFamily, _settings.FoliaFontWeight,
             mode, _settings.FoliaBackground, _size.OutputWidth / dpi,
-            _size.OutputHeight / dpi, _settings.FoliaFontScale, _settings.FoliaTemperaDecor, _settings.FoliaResolvedTheme, machiScene, idleScene);
+            _size.OutputHeight / dpi, _settings.FoliaFontScale, _settings.FoliaTemperaDecor, _settings.FoliaResolvedTheme, machiScene, idleScene,
+            _settings.SubtitleFontFamily);
     }
 
     private bool ShowsSong(FoliaSong current) => _hasScene && current.Title.Length != 0

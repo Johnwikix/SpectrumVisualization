@@ -6,6 +6,8 @@ namespace WinExSpectrumTest.Effects;
 /// <summary>Shared bottom-subtitle layout metrics so Folia, Aurora and Sonic stay visually consistent.</summary>
 internal static class LyricSubtitleLayout
 {
+    internal const string DefaultFontFamily = Model.AppSettings.SubtitleDefaultFontFamily;
+    internal const int DefaultFontWeight = 300;
     internal const float TranslationFontScale = 0.82f;
     internal const float MaxWidthRatio = 0.85f;
     internal const float OriginalOpacity = 0.90f;
@@ -30,10 +32,23 @@ internal static class LyricSubtitleLayout
         return Math.Clamp(width * 0.014f, 16f, 24f);
     }
 
+    internal static float FontSize(float configuredSize, float width)
+    {
+        if (float.IsFinite(configuredSize) && configuredSize > 0f)
+            return Math.Clamp(configuredSize, Model.AppSettings.SubtitleMinimumFontSize, Model.AppSettings.SubtitleMaximumFontSize);
+        return BaseFontSize(width);
+    }
+
     internal static float BottomMargin(float usableHeight) => Math.Min(24f, Math.Max(0f, usableHeight) * 0.04f);
 
-    internal static float LineGap(float usableHeight, bool hasOriginal, bool hasTranslation) =>
-        hasOriginal && hasTranslation ? Math.Min(5f, Math.Max(0f, usableHeight) * 0.015f) : 0f;
+    internal static float LineGap(float usableHeight, bool hasOriginal, bool hasTranslation, float fontSize = 0f)
+    {
+        if (!hasOriginal || !hasTranslation) return 0f;
+        float heightCap = Math.Max(0f, usableHeight) * 0.02f;
+        if (float.IsFinite(fontSize) && fontSize > 0f)
+            return Math.Min(heightCap, Math.Clamp(fontSize * 0.22f, 4f, 12f));
+        return Math.Min(5f, Math.Max(0f, usableHeight) * 0.015f);
+    }
 
     internal static int FindLine(FoliaLine[] lines, double time)
     {

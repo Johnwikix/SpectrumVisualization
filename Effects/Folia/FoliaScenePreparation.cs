@@ -11,10 +11,11 @@ namespace WinExSpectrumTest.Effects.Folia;
 
 internal readonly record struct FoliaSceneRequest(FoliaSong Song, string Family, int Weight,
     string Mode, string Background, float Width, float Height, float Scale, bool TemperaDecor = true, FoliaThemeSettings? Theme = null,
-    string MachiScene = "auto", string? MachiIdleScene = null)
+    string MachiScene = "auto", string? MachiIdleScene = null, string SubtitleFamily = LyricSubtitleLayout.DefaultFontFamily)
 {
     internal bool Matches(in FoliaSceneRequest other) => ReferenceEquals(Song, other.Song)
-        && Family == other.Family && Weight == other.Weight && Mode == other.Mode && Background == other.Background
+        && Family == other.Family && Weight == other.Weight && SubtitleFamily == other.SubtitleFamily
+        && Mode == other.Mode && Background == other.Background
         && Width == other.Width && Height == other.Height && Scale == other.Scale
         && (Mode != "machi" || MachiScene == other.MachiScene && MachiIdleScene == other.MachiIdleScene)
         && (Mode != "tempera" || TemperaDecor == other.TemperaDecor)
@@ -129,7 +130,7 @@ internal sealed class FoliaScenePreparation : IDisposable
             _pending = request;
             // Late album art must not cancel/restart expensive glyph preparation for the same text.
             if (_working is not { } working || !FoliaSceneRequest.SameText(working.Song, request.Song)
-                || working.Family != request.Family || working.Weight != request.Weight || working.Mode != request.Mode
+                || working.Family != request.Family || working.Weight != request.Weight || working.SubtitleFamily != request.SubtitleFamily || working.Mode != request.Mode
                 || working.Width != request.Width || working.Height != request.Height || working.Scale != request.Scale
                 || request.Mode == "machi" && (working.MachiScene != request.MachiScene || working.MachiIdleScene != request.MachiIdleScene)
                 || working.Background != request.Background || working.Theme != request.Theme
@@ -216,6 +217,7 @@ internal sealed class FoliaScenePreparation : IDisposable
                 var atlasRequest = request.Song.Lines.Length == 0 && request.Mode is not ("monet" or "machi" or "hanabi" or "metaphor" or "nebbia")
                     ? request with { Song = FoliaSong.Empty } : request;
                 if (_atlas == null || _atlasRequest.Family != atlasRequest.Family || _atlasRequest.Weight != atlasRequest.Weight
+                    || _atlasRequest.SubtitleFamily != atlasRequest.SubtitleFamily
                     || request.Mode == "machi" && !_atlas.HasMachiCard
                     || (request.Mode is "hanabi" or "metaphor") && _atlas.NativeDecor != request.Mode
                     || !FoliaSceneRequest.SameText(_atlasRequest.Song, atlasRequest.Song)
@@ -302,14 +304,16 @@ internal sealed class FoliaScenePreparation : IDisposable
         FoliaTextAtlas atlas;
         string nativeDecor = request.Mode is "hanabi" or "metaphor" ? request.Mode : "";
         try { atlas = new(request.Song, request.Family, request.Weight, token, italics != null, Store, italics,
-            includeMachi: request.Mode == "machi", nativeDecor: nativeDecor); }
+            includeMachi: request.Mode == "machi", nativeDecor: nativeDecor,
+            subtitleFamily: request.SubtitleFamily, subtitleWeight: LyricSubtitleLayout.DefaultFontWeight); }
         catch (Exception error) when (IsCapacityFailure(error))
         {
             AppLog.Caught(error);
             // A large live pair cannot evict the visible scene. Keep the private CPU
             // capacity fallback, with the same selected italic glyphs as the shared atlas.
             atlas = new(request.Song, request.Family, request.Weight, token, italics != null, italicCharacters: italics,
-                includeMachi: request.Mode == "machi", nativeDecor: nativeDecor);
+                includeMachi: request.Mode == "machi", nativeDecor: nativeDecor,
+                subtitleFamily: request.SubtitleFamily, subtitleWeight: LyricSubtitleLayout.DefaultFontWeight);
         }
         if (token.IsCancellationRequested)
         {

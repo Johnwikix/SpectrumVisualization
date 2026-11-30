@@ -408,6 +408,48 @@
                             </controls:SettingsExpander.Items>
                         </controls:SettingsExpander>
                         <TextBlock
+                            x:Uid="GeneralSubtitleSection"
+                            Margin="10,20,10,10"
+                            FontSize="16" />
+                        <controls:SettingsCard x:Uid="SubtitleFontFamily" Margin="10,0,10,0">
+                            <ComboBox
+                                x:Uid="SubtitleFontPicker"
+                                Width="220"
+                                AutomationProperties.AutomationId="SubtitleFontPicker"
+                                ItemsSource="{x:Bind ViewModel.SubtitleFonts}"
+                                SelectedItem="{x:Bind ViewModel.SelectedSubtitleFont, Mode=TwoWay}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="model:FontChoice">
+                                        <TextBlock
+                                            FontFamily="{x:Bind Family}"
+                                            Text="{x:Bind DisplayName}"
+                                            TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </controls:SettingsCard>
+                        <controls:SettingsCard x:Uid="SubtitleFontSize" Margin="10,0,10,0">
+                            <StackPanel
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="12">
+                                <Slider
+                                    x:Uid="SubtitleFontSizeSlider"
+                                    Width="220"
+                                    AutomationProperties.AutomationId="SubtitleFontSize"
+                                    LargeChange="4"
+                                    Maximum="{x:Bind model:AppSettings.SubtitleMaximumFontSize}"
+                                    Minimum="{x:Bind model:AppSettings.SubtitleMinimumFontSize}"
+                                    SmallChange="1"
+                                    StepFrequency="1"
+                                    Value="{x:Bind ViewModel.SubtitleFontSize, Mode=TwoWay}" />
+                                <TextBlock
+                                    Width="48"
+                                    VerticalAlignment="Center"
+                                    Text="{x:Bind ViewModel.SubtitleFontSizeLabel, Mode=OneWay}" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+                        <TextBlock
                             x:Uid="GeneralAdvancedSection"
                             Margin="10,20,10,10"
                             FontSize="16" />

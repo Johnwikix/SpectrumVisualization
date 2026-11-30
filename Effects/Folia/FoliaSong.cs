@@ -96,7 +96,7 @@ internal sealed record FoliaSong(string Title, string Artist, FoliaLine[] Lines,
                 double estimatedWordEnd = hasExplicitEnd ? sourceEnd : Math.Min(end, start + 4);
                 words.AddRange(FoliaWordSegmentation.CreateLineSyncedWords(line.Text, start, estimatedWordEnd));
             }
-            string sub = (line as IFullLineInfo)?.ChineseTranslation ?? line.SubLine?.Text ?? "";
+            string sub = NormalizeTranslation((line as IFullLineInfo)?.ChineseTranslation ?? line.SubLine?.Text);
             result.Add(new(line.Text, sub, start, Math.Max(start + .01, end), words.ToArray(), synced));
         }
         result.Sort(static (a, b) => a.Start.CompareTo(b.Start));
@@ -120,12 +120,25 @@ internal sealed record FoliaSong(string Title, string Artist, FoliaLine[] Lines,
         return result.ToArray();
     }
 
+    private static string NormalizeTranslation(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        ReadOnlySpan<char> trimmed = text.AsSpan().Trim();
+        // QQ Music and similar providers mark untranslated rows with "//" placeholders.
+        if (trimmed.Equals("//", StringComparison.Ordinal) || trimmed.Equals("／／", StringComparison.Ordinal))
+            return "";
+        return trimmed.Length == text.Length ? text : trimmed.ToString();
+    }
+
     private static void MatchTranslations(List<FoliaLine> lines, List<ILineInfo> translations)
     {
         var matches = new (long Distance, string? Text)[lines.Count];
         foreach (var translation in translations)
         {
-            if (translation.StartTime is not int time || string.IsNullOrWhiteSpace(translation.Text))
+            if (translation.StartTime is not int time)
+                continue;
+            string text = NormalizeTranslation(translation.Text);
+            if (text.Length == 0)
                 continue;
             int lo = 0, hi = lines.Count;
             while (lo < hi)
@@ -141,7 +154,7 @@ internal sealed record FoliaSong(string Title, string Artist, FoliaLine[] Lines,
             if (distance > 100 || previous == next) continue;
             int index = previous < next ? lo - 1 : lo;
             if (matches[index].Text == null || distance < matches[index].Distance)
-                matches[index] = (distance, translation.Text);
+                matches[index] = (distance, text);
         }
         for (int i = 0; i < matches.Length; i++)
             if (matches[i].Text is string text)

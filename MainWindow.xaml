@@ -16,6 +16,14 @@
     </winex:WindowEx.SystemBackdrop>
 
     <Grid x:Name="MyMainwindow">
+        <Image
+            x:Name="WallpaperBackdropImage"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Stretch"
+            Canvas.ZIndex="0"
+            IsHitTestVisible="False"
+            Stretch="Fill"
+            Visibility="Collapsed" />
         <Grid
             x:Name="VisualizerHost"
             Margin="1,1,1,1"

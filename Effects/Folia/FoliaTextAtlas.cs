@@ -43,6 +43,30 @@ internal sealed record FoliaPreparedLine(FoliaLine Source, FoliaPreparedGlyph[] 
     internal FoliaGlyph[] TiltItalic { get; init; } = [];
     internal FoliaTextBounds OriginalBounds { get; } = FoliaTextBounds.Measure(Glyphs);
     internal FoliaTextBounds TranslationBounds { get; } = FoliaTextBounds.Measure(Translation);
+    private readonly FoliaPreparedGlyph[]? _subtitleGlyphs;
+    private readonly FoliaPreparedGlyph[]? _subtitleTranslation;
+    private readonly FoliaTextBounds? _subtitleOriginalBounds;
+    private readonly FoliaTextBounds? _subtitleTranslationBounds;
+    internal FoliaPreparedGlyph[] SubtitleGlyphs
+    {
+        get => _subtitleGlyphs ?? Glyphs;
+        init
+        {
+            _subtitleGlyphs = ReferenceEquals(value, Glyphs) ? null : value;
+            _subtitleOriginalBounds = _subtitleGlyphs != null ? FoliaTextBounds.Measure(_subtitleGlyphs) : null;
+        }
+    }
+    internal FoliaPreparedGlyph[] SubtitleTranslation
+    {
+        get => _subtitleTranslation ?? Translation;
+        init
+        {
+            _subtitleTranslation = ReferenceEquals(value, Translation) ? null : value;
+            _subtitleTranslationBounds = _subtitleTranslation != null ? FoliaTextBounds.Measure(_subtitleTranslation) : null;
+        }
+    }
+    internal FoliaTextBounds SubtitleOriginalBounds => _subtitleOriginalBounds ?? OriginalBounds;
+    internal FoliaTextBounds SubtitleTranslationBounds => _subtitleTranslationBounds ?? TranslationBounds;
 }
 
 /// <summary>Scene layouts reference reusable glyph tiles. A private CPU atlas remains available for capacity fallback.</summary>
@@ -164,7 +188,7 @@ internal sealed class FoliaTextAtlas : IDisposable
     }
     internal FoliaTextAtlas(FoliaSong song, string family, int weight, CancellationToken token = default, bool includeItalics = false,
         FoliaGlyphStore? store = null, IReadOnlySet<string>? italicCharacters = null, bool includeMachi = false,
-        string nativeDecor = "")
+        string nativeDecor = "", string? subtitleFamily = null, int? subtitleWeight = null)
     {
         _store = store;
         try
@@ -175,7 +199,12 @@ internal sealed class FoliaTextAtlas : IDisposable
             NativeDecor = nativeDecor;
             const int MachiCardWeight = 700;
             string machiTitle = includeMachi ? $"♪ {song.Title}" : "";
+            string effectiveSubtitleFamily = string.IsNullOrWhiteSpace(subtitleFamily) ? family : subtitleFamily.Trim();
+            int effectiveSubtitleWeight = subtitleWeight is int sw ? Math.Clamp(sw, 100, 900) : weight;
+            bool separateSubtitle = !string.Equals(effectiveSubtitleFamily, family, StringComparison.OrdinalIgnoreCase)
+                || effectiveSubtitleWeight != weight;
             var characters = new SortedSet<string>(StringComparer.Ordinal);
+            var subtitleCharacters = separateSubtitle ? new SortedSet<string>(StringComparer.Ordinal) : null;
             AddCharacters(characters, song.Title);
             AddCharacters(characters, song.Artist);
             AddCharacters(characters, "0123456789:");
@@ -189,39 +218,48 @@ internal sealed class FoliaTextAtlas : IDisposable
             {
                 AddCharacters(characters, line.Text);
                 AddCharacters(characters, line.Translation);
+                if (subtitleCharacters != null)
+                {
+                    AddCharacters(subtitleCharacters, line.Text);
+                    AddCharacters(subtitleCharacters, line.Translation);
+                }
                 foreach (var word in line.Words)
                     AddCharacters(characters, word.Text);
             }
             // Mode-specific CSS headings and timestamps have fixed weights; retain their real outlines.
-            var requests = new List<(string Text, int Weight, bool Italic)>();
+            var requests = new List<(string Family, string Text, int Weight, bool Italic, bool Subtitle)>();
             foreach (string text in characters)
-                requests.Add((text, weight, false));
+                requests.Add((family, text, weight, false, false));
             if (weight != 600)
             {
                 var titleCharacters = new SortedSet<string>(StringComparer.Ordinal);
                 AddCharacters(titleCharacters, song.Title);
                 foreach (string text in titleCharacters)
-                    requests.Add((text, 600, false));
+                    requests.Add((family, text, 600, false, false));
             }
             if (weight != 500)
                 foreach (char digit in "0123456789:")
-                    requests.Add((digit.ToString(), 500, false));
+                    requests.Add((family, digit.ToString(), 500, false, false));
             if (includeMachi && weight != MachiCardWeight)
             {
                 var machiCharacters = new SortedSet<string>(StringComparer.Ordinal);
                 AddCharacters(machiCharacters, machiTitle);
                 AddCharacters(machiCharacters, song.Artist);
                 foreach (string text in machiCharacters)
-                    requests.Add((text, MachiCardWeight, false));
+                    requests.Add((family, text, MachiCardWeight, false, false));
             }
             if (includeItalics)
                 foreach (string text in characters)
-                    if (italicCharacters == null || italicCharacters.Contains(text)) requests.Add((text, weight, true));
+                    if (italicCharacters == null || italicCharacters.Contains(text)) requests.Add((family, text, weight, true, false));
+            if (subtitleCharacters != null)
+                foreach (string text in subtitleCharacters)
+                    requests.Add((effectiveSubtitleFamily, text, effectiveSubtitleWeight, false, true));
             var glyphs = new Dictionary<string, FoliaGlyph>(characters.Count, StringComparer.Ordinal);
             var titleGlyphs = weight == 600 ? glyphs : new Dictionary<string, FoliaGlyph>(StringComparer.Ordinal);
             var italicGlyphs = new Dictionary<string, FoliaGlyph>(characters.Count, StringComparer.Ordinal);
             var timestampGlyphs = weight == 500 ? glyphs : new Dictionary<string, FoliaGlyph>(StringComparer.Ordinal);
             var machiGlyphs = includeMachi && weight != MachiCardWeight ? new Dictionary<string, FoliaGlyph>(StringComparer.Ordinal) : glyphs;
+            var subtitleGlyphs = subtitleCharacters != null ? new Dictionary<string, FoliaGlyph>(subtitleCharacters.Count, StringComparer.Ordinal) : glyphs;
             if (store != null)
             {
                 Width = Height = FoliaGlyphStore.PageSize;
@@ -230,7 +268,7 @@ internal sealed class FoliaTextAtlas : IDisposable
                 for (int i = 0; i < requests.Count; i++)
                 {
                     var request = requests[i];
-                    if (store.TryAcquire(new(family, request.Weight, request.Italic, request.Text), out var found)) SharedGlyphs[i] = found!;
+                    if (store.TryAcquire(new(request.Family, request.Weight, request.Italic, request.Text), out var found)) SharedGlyphs[i] = found!;
                     else missing.Add(i);
                 }
                 if (missing.Count > 0)
@@ -242,9 +280,10 @@ internal sealed class FoliaTextAtlas : IDisposable
                         {
                             i = missing[i];
                             var request = requests[i];
-                            var key = new FoliaGlyphKey(family, request.Weight, request.Italic, request.Text);
+                            var key = new FoliaGlyphKey(request.Family, request.Weight, request.Italic, request.Text);
                             SharedGlyphs[i] = store.Acquire(key, () =>
                             {
+                                worker.Format.FontFamily = request.Family;
                                 worker.Format.FontWeight = new FontWeight { Weight = (ushort)request.Weight };
                                 worker.Format.FontStyle = request.Italic ? FontStyle.Italic : FontStyle.Normal;
                                 using var layout = new CanvasTextLayout(device, request.Text, worker.Format, 2048, 256);
@@ -265,7 +304,7 @@ internal sealed class FoliaTextAtlas : IDisposable
                 for (int i = 0; i < requests.Count; i++)
                 {
                     var request = requests[i];
-                    var destination = request.Italic ? italicGlyphs : GlyphsForWeight(request.Weight);
+                    var destination = request.Subtitle ? subtitleGlyphs : request.Italic ? italicGlyphs : GlyphsForWeight(request.Weight);
                     destination[request.Text] = SharedGlyphs[i].Glyph;
                 }
                 store.PrepareCpuTiles(SharedGlyphs, token);
@@ -280,13 +319,14 @@ internal sealed class FoliaTextAtlas : IDisposable
                     WordWrapping = CanvasWordWrapping.NoWrap, VerticalAlignment = CanvasVerticalAlignment.Top
                 };
                 // A shelf atlas preserves actual glyph bounds, including combining marks and italic overhang.
-                var entries = new List<(string Text, int Weight, bool Italic, int X, int Y, int Width, int Height, float Advance, float XBearing, float YBearing)>();
+                var entries = new List<(string Family, string Text, int Weight, bool Italic, bool Subtitle, int X, int Y, int Width, int Height, float Advance, float XBearing, float YBearing)>();
                 Width = requests.Count > 256 ? 2048 : 1024;
                 int x = 0, y = 0, row = 0;
                 foreach (var request in requests)
                 {
                     token.ThrowIfCancellationRequested();
                     string character = request.Text;
+                    format.FontFamily = request.Family;
                     format.FontWeight = new FontWeight { Weight = (ushort)request.Weight };
                     format.FontStyle = request.Italic ? FontStyle.Italic : FontStyle.Normal;
                     using var layout = new CanvasTextLayout(device, character, format, 2048, 256);
@@ -301,7 +341,7 @@ internal sealed class FoliaTextAtlas : IDisposable
                         y += row;
                         row = 0;
                     }
-                    entries.Add((character, request.Weight, request.Italic, x, y, w, h, (float)layout.LayoutBoundsIncludingTrailingWhitespace.Width,
+                    entries.Add((request.Family, character, request.Weight, request.Italic, request.Subtitle, x, y, w, h, (float)layout.LayoutBoundsIncludingTrailingWhitespace.Width,
                         (float)bounds.X, (float)bounds.Y));
                     x += w;
                     row = Math.Max(row, h);
@@ -328,6 +368,7 @@ internal sealed class FoliaTextAtlas : IDisposable
                 }, () => new GlyphWorker(family, maximumPixels), (i, _, worker) =>
                 {
                     var entry = entries[i];
+                    worker.Format.FontFamily = entry.Family;
                     worker.Format.FontWeight = new FontWeight { Weight = (ushort)entry.Weight };
                     worker.Format.FontStyle = entry.Italic ? FontStyle.Italic : FontStyle.Normal;
                     using var layout = new CanvasTextLayout(device, entry.Text, worker.Format, 2048, 256);
@@ -356,7 +397,7 @@ internal sealed class FoliaTextAtlas : IDisposable
                         tileShadow.Slice(rowIndex * entry.Width, entry.Width)
                             .CopyTo(ShadowPixels.Slice((entry.Y + rowIndex) * Width + entry.X, entry.Width));
                     }
-                    var destinationGlyphs = entry.Italic ? italicGlyphs : GlyphsForWeight(entry.Weight);
+                    var destinationGlyphs = entry.Subtitle ? subtitleGlyphs : entry.Italic ? italicGlyphs : GlyphsForWeight(entry.Weight);
                     destinationGlyphs[entry.Text] = metrics[i];
                 }
             }
@@ -400,8 +441,16 @@ internal sealed class FoliaTextAtlas : IDisposable
                     }
                     textOffset += word.Text.Length;
                 }
+                var preparedArray = prepared.ToArray();
                 var translation = PrepareText(line.Translation, glyphs, out float translationWidth);
-                Lines[i] = new(line, prepared.ToArray(), offset, translation, translationWidth) { TiltItalic = italics.ToArray() };
+                var subtitleOriginal = separateSubtitle ? PrepareText(line.Text, subtitleGlyphs, out _) : preparedArray;
+                var subtitleTranslation = separateSubtitle ? PrepareText(line.Translation, subtitleGlyphs, out _) : translation;
+                Lines[i] = new(line, preparedArray, offset, translation, translationWidth)
+                {
+                    TiltItalic = italics.ToArray(),
+                    SubtitleGlyphs = subtitleOriginal,
+                    SubtitleTranslation = subtitleTranslation
+                };
             }
             Timeline = new(Lines);
             MonetTitle = PrepareText(song.Title, titleGlyphs, out float monetTitleWidth);

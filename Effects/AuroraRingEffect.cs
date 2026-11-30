@@ -139,11 +139,11 @@ namespace WinExSpectrumTest.Effects
         private int _bottomInsetPixels;
         private float _appliedBottomInsetDip = -1f;
         private bool _appliedLyricsEnabled;
+        private int _appliedSubtitleFontSize = -1;
         private LyricTimelineLookup _subtitleLookup;
         private FoliaSong? _subtitleSong;
         private int _subtitleLineIndex = -2;
         private string _subtitleFontFamily = "";
-        private int _subtitleFontWeight = -1;
         private CanvasTextFormat? _subtitleOriginalFormat;
         private CanvasTextFormat? _subtitleTranslationFormat;
         private CanvasTextLayout? _subtitleOriginalLayout;
@@ -404,16 +404,18 @@ namespace WinExSpectrumTest.Effects
         {
             float bottomInsetDip = CurrentBottomInsetDip();
             bool lyricsEnabled = IsSubtitleEnabled;
+            int subtitleFontSize = _services?.Settings.SubtitleFontSize ?? AppSettings.SubtitleDefaultFontSize;
             _appliedBottomInsetDip = bottomInsetDip;
             _appliedLyricsEnabled = lyricsEnabled;
+            _appliedSubtitleFontSize = subtitleFontSize;
 
             float usableHeight = LyricSubtitleLayout.UsableHeight(_height, bottomInsetDip);
             float subtitleReserve = 0f;
             if (lyricsEnabled && _width > 0f && usableHeight > 0f)
             {
-                float subFont = LyricSubtitleLayout.BaseFontSize(_width);
+                float subFont = LyricSubtitleLayout.FontSize(subtitleFontSize, _width);
                 float subMargin = LyricSubtitleLayout.BottomMargin(usableHeight);
-                float subGap = LyricSubtitleLayout.LineGap(usableHeight, true, true);
+                float subGap = LyricSubtitleLayout.LineGap(usableHeight, true, true, subFont);
                 float estimated = subMargin + subFont * 1.3f + subFont * LyricSubtitleLayout.TranslationFontScale * 1.3f + subGap + 12f;
                 subtitleReserve = Math.Min(estimated, usableHeight * 0.28f);
             }
@@ -475,7 +477,8 @@ namespace WinExSpectrumTest.Effects
             }
             float bottomInsetDip = CurrentBottomInsetDip();
             bool lyricsEnabled = IsSubtitleEnabled;
-            if (_width > 0f && _height > 0f && (MathF.Abs(bottomInsetDip - _appliedBottomInsetDip) > 0.25f || lyricsEnabled != _appliedLyricsEnabled))
+            int subtitleFontSize = _services.Settings.SubtitleFontSize;
+            if (_width > 0f && _height > 0f && (MathF.Abs(bottomInsetDip - _appliedBottomInsetDip) > 0.25f || lyricsEnabled != _appliedLyricsEnabled || subtitleFontSize != _appliedSubtitleFontSize))
             {
                 RecalculateLayout();
             }
@@ -832,12 +835,10 @@ namespace WinExSpectrumTest.Effects
                 return;
             }
 
-            string family = _services.Settings.FoliaFontFamily;
-            int weight = _services.Settings.FoliaFontWeight;
-            if (!string.Equals(_subtitleFontFamily, family, StringComparison.Ordinal) || _subtitleFontWeight != weight)
+            string family = _services.Settings.SubtitleFontFamily;
+            if (!string.Equals(_subtitleFontFamily, family, StringComparison.Ordinal))
             {
                 _subtitleFontFamily = family;
-                _subtitleFontWeight = weight;
                 _subtitleLayoutDirty = true;
             }
 
@@ -878,12 +879,12 @@ namespace WinExSpectrumTest.Effects
             if (originalText.Length == 0 && translationText.Length == 0) return;
 
             float usableHeight = LyricSubtitleLayout.UsableHeight(_height, _appliedBottomInsetDip);
-            float baseFont = LyricSubtitleLayout.BaseFontSize(_width);
+            float baseFont = LyricSubtitleLayout.FontSize(_appliedSubtitleFontSize, _width);
             float maxWidth = MathF.Max(1f, _width * LyricSubtitleLayout.MaxWidthRatio);
             float margin = LyricSubtitleLayout.BottomMargin(usableHeight);
-            float gap = LyricSubtitleLayout.LineGap(usableHeight, originalText.Length > 0, translationText.Length > 0);
-            string family = string.IsNullOrWhiteSpace(_subtitleFontFamily) ? "Microsoft YaHei" : _subtitleFontFamily;
-            var weight = new FontWeight { Weight = (ushort)Math.Clamp(_subtitleFontWeight > 0 ? _subtitleFontWeight : 300, 100, 900) };
+            float gap = LyricSubtitleLayout.LineGap(usableHeight, originalText.Length > 0, translationText.Length > 0, baseFont);
+            string family = string.IsNullOrWhiteSpace(_subtitleFontFamily) ? LyricSubtitleLayout.DefaultFontFamily : _subtitleFontFamily;
+            var weight = new FontWeight { Weight = LyricSubtitleLayout.DefaultFontWeight };
 
             _subtitleOriginalFormat ??= new CanvasTextFormat
             {

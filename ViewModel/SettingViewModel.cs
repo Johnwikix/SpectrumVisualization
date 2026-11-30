@@ -724,6 +724,17 @@ namespace WinExSpectrumTest.ViewModel
                 NotifyLyricsSettings();
                 return;
             }
+            if (name == nameof(AppSettings.SubtitleFontFamily))
+            {
+                OnPropertyChanged(nameof(SelectedSubtitleFont));
+                return;
+            }
+            if (name == nameof(AppSettings.SubtitleFontSize))
+            {
+                OnPropertyChanged(nameof(SubtitleFontSize));
+                OnPropertyChanged(nameof(SubtitleFontSizeLabel));
+                return;
+            }
             if (name.StartsWith("Folia", StringComparison.Ordinal))
             {
                 if (name == nameof(AppSettings.FoliaTheme)) NotifyFoliaThemeSettings();
@@ -825,6 +836,9 @@ namespace WinExSpectrumTest.ViewModel
             VisualEffect = _settings.VisualEffect;
             NotifyFoliaSettings();
             NotifyLyricsSettings();
+            OnPropertyChanged(nameof(SelectedSubtitleFont));
+            OnPropertyChanged(nameof(SubtitleFontSize));
+            OnPropertyChanged(nameof(SubtitleFontSizeLabel));
             SonicTheme = _settings.SonicTheme;
             SonicAudioIntensity = _settings.SonicAudioIntensity * 100f;
             SonicResponseRange = _settings.SonicResponseRange * 100f;

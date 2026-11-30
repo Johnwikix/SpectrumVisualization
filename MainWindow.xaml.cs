@@ -26,6 +26,7 @@ namespace WinExSpectrumTest
         private readonly VisualizerWindowManager _windows;
         private readonly ThemeStyleHelper themeStyleHelper;
         private readonly FoliaSystemThemeService _foliaSystemTheme;
+        private WallpaperBackdropSurface? _wallpaperBackdrop;
         private bool IsFullScreen;
         private bool _closing;
         private bool _hiddenToTray;
@@ -78,6 +79,9 @@ namespace WinExSpectrumTest
             _appWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
             MyCanvas.Initialize(Settings, _hwnd, analyzer, FoliaPlayback, HdrStatus, Reconstruction);
             _canvasInitialized = true;
+            _wallpaperBackdrop = new WallpaperBackdropSurface(WallpaperBackdropImage, DispatcherQueue);
+            Settings.Changed += OnSettingsChanged;
+            MyMainwindow.ActualThemeChanged += MyMainwindow_ActualThemeChanged;
             _appWindow.Resize(new SizeInt32(1024, 1024));
             string iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets/icon.ico");
             if (File.Exists(iconPath))
@@ -470,7 +474,7 @@ namespace WinExSpectrumTest
 
         public void SetAppStyle()
         {
-            if (_wallpaperHost != null || Settings.IsLocked)
+            if (Settings.IsLocked)
             {
                 themeStyleHelper.SetTransparent();
                 return;
@@ -480,7 +484,7 @@ namespace WinExSpectrumTest
 
         public void SetCustomAppStyle()
         {
-            if (_wallpaperHost != null || Settings.IsLocked) return;
+            if (Settings.IsLocked) return;
             themeStyleHelper.ChangeCustomAcrylicStyle();
         }
 

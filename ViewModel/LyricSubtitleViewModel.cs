@@ -23,7 +23,11 @@ public sealed partial class LyricSubtitleViewModel : ObservableObject, IDisposab
     private LyricTimelineLookup _lookup;
     private FoliaSong? _song;
     private int _lineIndex = -2;
+    private double _width;
+    private double _height;
+    private double _bottomInsetDip;
     private double _usableHeight = 1;
+    private float _baseFont = AppSettings.SubtitleDefaultFontSize;
     private bool _active;
     private bool _disposed;
 
@@ -32,12 +36,12 @@ public sealed partial class LyricSubtitleViewModel : ObservableObject, IDisposab
     [ObservableProperty] public partial Visibility OriginalVisibility { get; set; } = Visibility.Collapsed;
     [ObservableProperty] public partial Visibility TranslationVisibility { get; set; } = Visibility.Collapsed;
     [ObservableProperty] public partial double ContainerOpacity { get; set; }
-    [ObservableProperty] public partial FontFamily SubtitleFontFamily { get; set; } = new("Microsoft YaHei");
-    [ObservableProperty] public partial FontWeight SubtitleFontWeight { get; set; } = new() { Weight = 300 };
+    [ObservableProperty] public partial FontFamily SubtitleFontFamily { get; set; } = new(LyricSubtitleLayout.DefaultFontFamily);
+    [ObservableProperty] public partial FontWeight SubtitleFontWeight { get; set; } = new() { Weight = LyricSubtitleLayout.DefaultFontWeight };
     [ObservableProperty] public partial SolidColorBrush OriginalBrush { get; set; } = new(Color.FromArgb(230, 240, 244, 255));
     [ObservableProperty] public partial SolidColorBrush TranslationBrush { get; set; } = new(Color.FromArgb(217, 214, 224, 245));
-    [ObservableProperty] public partial double OriginalFontSize { get; set; } = 18;
-    [ObservableProperty] public partial double TranslationFontSize { get; set; } = 14.76;
+    [ObservableProperty] public partial double OriginalFontSize { get; set; } = AppSettings.SubtitleDefaultFontSize;
+    [ObservableProperty] public partial double TranslationFontSize { get; set; } = AppSettings.SubtitleDefaultFontSize * LyricSubtitleLayout.TranslationFontScale;
     [ObservableProperty] public partial double MaxLineWidth { get; set; } = 800;
     [ObservableProperty] public partial double MaxContainerHeight { get; set; } = 120;
     [ObservableProperty] public partial double LineSpacing { get; set; }
@@ -76,12 +80,16 @@ public sealed partial class LyricSubtitleViewModel : ObservableObject, IDisposab
     {
         if (_disposed || !double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0) return;
 
+        _width = width;
+        _height = height;
+        _bottomInsetDip = bottomInsetDip;
         float safeInset = LyricSubtitleLayout.ClampBottomInset((float)bottomInsetDip, (float)height);
         float usableHeight = LyricSubtitleLayout.UsableHeight((float)height, safeInset);
-        float baseFont = LyricSubtitleLayout.BaseFontSize((float)width);
+        float baseFont = LyricSubtitleLayout.FontSize(_settings.SubtitleFontSize, (float)width);
         float margin = LyricSubtitleLayout.BottomMargin(usableHeight);
 
         _usableHeight = usableHeight;
+        _baseFont = baseFont;
         OriginalFontSize = baseFont;
         TranslationFontSize = baseFont * LyricSubtitleLayout.TranslationFontScale;
         MaxLineWidth = Math.Max(1, width * LyricSubtitleLayout.MaxWidthRatio);
@@ -95,27 +103,38 @@ public sealed partial class LyricSubtitleViewModel : ObservableObject, IDisposab
     private void OnSettingsChanged(string name)
     {
         if (_disposed) return;
-        if (name is not (nameof(AppSettings.FoliaFontFamily) or nameof(AppSettings.FoliaFontWeight) or nameof(AppSettings.SonicTheme)))
+        if (name is not (nameof(AppSettings.SubtitleFontFamily) or nameof(AppSettings.SubtitleFontSize) or nameof(AppSettings.SonicTheme)))
             return;
         if (!_dispatcher.HasThreadAccess)
         {
             _dispatcher.TryEnqueue(() => OnSettingsChanged(name));
             return;
         }
-        if (name is nameof(AppSettings.FoliaFontFamily) or nameof(AppSettings.FoliaFontWeight))
+        if (name == nameof(AppSettings.SubtitleFontFamily))
             ApplyTypography();
+        if (name == nameof(AppSettings.SubtitleFontSize))
+        {
+            if (_width > 0 && _height > 0)
+                UpdateLayout(_width, _height, _bottomInsetDip);
+            else
+            {
+                _baseFont = LyricSubtitleLayout.FontSize(_settings.SubtitleFontSize, 0f);
+                OriginalFontSize = _baseFont;
+                TranslationFontSize = _baseFont * LyricSubtitleLayout.TranslationFontScale;
+                UpdateLineSpacing();
+            }
+        }
         if (name == nameof(AppSettings.SonicTheme))
             ApplyThemeColors();
     }
 
     private void ApplyTypography()
     {
-        string family = string.IsNullOrWhiteSpace(_settings.FoliaFontFamily) ? "Microsoft YaHei" : _settings.FoliaFontFamily;
+        string family = string.IsNullOrWhiteSpace(_settings.SubtitleFontFamily) ? LyricSubtitleLayout.DefaultFontFamily : _settings.SubtitleFontFamily;
         if (!string.Equals(SubtitleFontFamily.Source, family, StringComparison.Ordinal))
             SubtitleFontFamily = new FontFamily(family);
-        ushort weight = (ushort)Math.Clamp(_settings.FoliaFontWeight, 100, 900);
-        if (SubtitleFontWeight.Weight != weight)
-            SubtitleFontWeight = new FontWeight { Weight = weight };
+        if (SubtitleFontWeight.Weight != LyricSubtitleLayout.DefaultFontWeight)
+            SubtitleFontWeight = new FontWeight { Weight = LyricSubtitleLayout.DefaultFontWeight };
     }
 
     private void ApplyThemeColors()
@@ -197,7 +216,8 @@ public sealed partial class LyricSubtitleViewModel : ObservableObject, IDisposab
         LineSpacing = LyricSubtitleLayout.LineGap(
             (float)_usableHeight,
             OriginalVisibility == Visibility.Visible,
-            TranslationVisibility == Visibility.Visible);
+            TranslationVisibility == Visibility.Visible,
+            _baseFont);
     }
 
     public void Dispose()

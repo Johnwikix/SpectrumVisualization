@@ -33,19 +33,37 @@ public partial class SettingViewModel
         }
     }
 
+    private FontChoice ResolveFontChoice(string family)
+    {
+        foreach (var font in FoliaFonts)
+            if (string.Equals(font.Name, family, StringComparison.OrdinalIgnoreCase)) return font;
+        // Keep an unavailable saved face; opening settings must not silently replace it.
+        var saved = new FontChoice(family, family);
+        FoliaFonts.Add(saved);
+        return saved;
+    }
+
     public FontChoice SelectedFoliaFont
     {
-        get
-        {
-            foreach (var font in FoliaFonts)
-                if (string.Equals(font.Name, _settings.FoliaFontFamily, StringComparison.OrdinalIgnoreCase)) return font;
-            // Keep an unavailable saved face; opening settings must not silently replace it.
-            var saved = new FontChoice(_settings.FoliaFontFamily, _settings.FoliaFontFamily);
-            FoliaFonts.Add(saved);
-            return saved;
-        }
+        get => ResolveFontChoice(_settings.FoliaFontFamily);
         set { if (value is not null) _settings.FoliaFontFamily = value.Name; }
     }
+
+    public ObservableCollection<FontChoice> SubtitleFonts => FoliaFonts;
+
+    public FontChoice SelectedSubtitleFont
+    {
+        get => ResolveFontChoice(_settings.SubtitleFontFamily);
+        set { if (_isInitialized && value is not null) _settings.SubtitleFontFamily = value.Name; }
+    }
+
+    public double SubtitleFontSize
+    {
+        get => _settings.SubtitleFontSize;
+        set { if (_isInitialized && double.IsFinite(value)) _settings.SubtitleFontSize = (int)Math.Round(value); }
+    }
+
+    public string SubtitleFontSizeLabel => $"{_settings.SubtitleFontSize} px";
     public string FoliaLyricMode
     {
         get => _settings.FoliaLyricMode;

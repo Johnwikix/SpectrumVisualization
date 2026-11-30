@@ -330,7 +330,7 @@ internal sealed unsafe partial class FoliaGpuEffect
                 var subtitles = new FoliaPainter(instances[_nativeForegroundCount..], width, height, bottomInset);
                 // The traced stage is already linear HDR. Use linear white for the final overlay.
                 var subtitleWhite = new Vector3(.807f, .828f, .933f);
-                FoliaLyricLayout.Subtitle(ref subtitles, atlas, active, subtitleWhite, subtitleWhite);
+                FoliaLyricLayout.Subtitle(ref subtitles, atlas, active, subtitleWhite, subtitleWhite, _settings.SubtitleFontSize);
                 return _nativeForegroundCount + subtitles.Count;
         }
         // Subtitle sprites follow the native foreground and draw after its compositing pass.
@@ -341,7 +341,7 @@ internal sealed unsafe partial class FoliaGpuEffect
         {
             Vector3 textColor = _nativeStage == FoliaNativeStage.Metaphor
                 ? new(_data[5].X, _data[5].Y, _data[5].Z) : new(.91f, .92f, .97f);
-            FoliaLyricLayout.Subtitle(ref painter, atlas, atlas.Timeline.FindActive(anchor, position), textColor, textColor);
+            FoliaLyricLayout.Subtitle(ref painter, atlas, atlas.Timeline.FindActive(anchor, position), textColor, textColor, _settings.SubtitleFontSize);
         }
         return painter.Count;
     }

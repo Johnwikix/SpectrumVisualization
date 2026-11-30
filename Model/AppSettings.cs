@@ -35,6 +35,23 @@ namespace WinExSpectrumTest.Model
         private string _lyricsCacheFolder = "";
         public string LyricsCacheFolder { get => _lyricsCacheFolder; set => Set(ref _lyricsCacheFolder, value?.Trim() ?? ""); }
 
+        public const string SubtitleDefaultFontFamily = "Microsoft YaHei";
+        public const int SubtitleMinimumFontSize = 12;
+        public const int SubtitleDefaultFontSize = 22;
+        public const int SubtitleMaximumFontSize = 48;
+        private string _subtitleFontFamily = SubtitleDefaultFontFamily;
+        public string SubtitleFontFamily
+        {
+            get => _subtitleFontFamily;
+            set => Set(ref _subtitleFontFamily, string.IsNullOrWhiteSpace(value) ? SubtitleDefaultFontFamily : value.Trim());
+        }
+        private int _subtitleFontSize = SubtitleDefaultFontSize;
+        public int SubtitleFontSize
+        {
+            get => _subtitleFontSize;
+            set => Set(ref _subtitleFontSize, Math.Clamp(value, SubtitleMinimumFontSize, SubtitleMaximumFontSize));
+        }
+
         private string _foliaLyricMode = "classic";
         private bool _foliaCoverBackground;
         public bool FoliaCoverBackground { get => _foliaCoverBackground; set => Set(ref _foliaCoverBackground, value); }

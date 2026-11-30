@@ -2,12 +2,22 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-11-30 壁纸模式保留原有窗口材质
+
+- `MainWindow.Wallpaper.cs` 与 `MainWindow.xaml.cs` 移除进入壁纸模式时强制切透明及拦截 `SetAppStyle`/`SetCustomAppStyle` 的逻辑，极光之环等窗口在壁纸模式下保留用户配置的窗口材质并支持实时调整（仅锁定小组件态维持透明）。
+
+## 2026-11-30 在通用设置中独立配置歌词字幕字体与字号
+
+- `AppSettings`、`SaveSetting`、`DataJsonService`、`SettingViewModel`、`SettingWindow` 与双语资源在「通用」页新增独立的「字幕字体」（`SubtitleFontFamily`，默认 `Microsoft YaHei`）与「字幕字号」（`SubtitleFontSize`，12–48 px，默认 22 px）设置项。
+- `FoliaTextAtlas`、`FoliaScenePreparation`、`FoliaLyricLayout`、`FoliaGpuEffect`、`AuroraRingEffect` 与 `LyricSubtitleViewModel` 改为消费独立的字幕字体与字号，与辞曲新境舞台艺术字（`FoliaFontFamily`/`FoliaFontScale`/`FoliaFontWeight`）完全解耦；同字体同字重下 `FoliaTextAtlas` 零额外字形开销，调字号时无需重建字形图集。
+
 ## 2026-11-30 为极光之环与音域回响新增下方歌词字幕并修复壁纸任务栏遮挡
 
 - `AuroraRingEffect`、`LyricSubtitleOverlay` 与 `LyricSubtitleViewModel` 在极光之环与音域回响底部增加与辞曲新境一致的双行歌词字幕（含原词、译文与超宽缩放），复用 `FoliaPlaybackService` 歌词查找与时钟而不额外解码封面大图；极光之环同步避让圆环与曲目信息并沿用黑白自适应字色和软阴影。
 - `VisualizerDisplays`、`MainWindow.Wallpaper`、`CanvasPanel` 与 `GpuGraphics` 实时读取壁纸所在显示器的任务栏底部安全区（自动适配主副屏、DPI 与任务栏显隐），在无需重建 GPU 资源与时域上下文的前提下透传至渲染层。
 - `FoliaPainter`、`FoliaLyricLayout`、`FoliaGpuEffect` 及各模式（含共享舞台、原生舞台 `hanabi`/`metaphor`/`nebbia`/`machi`、`cappella`、`monet`、`sonnet` 与 `lumiere`）在壁纸模式下避让底部任务栏，修复下方字幕及底部元素被遮挡的问题。
 - `AppSettings`、`SaveSetting`、`SettingWindow` 与双语资源新增极光之环和音域回响的「歌词字幕」开关（默认开启，旧配置升级后自动启用，关闭后停止对应窗口的歌词后台查询）。
+- `FoliaSong.Parse` 统一过滤译文中的 `//`（含全角 `／／` 与首尾空白）无翻译占位符，避免 QQ 音乐等歌词源在缺失翻译时将占位符显示为译文行。
 
 ## 2026-11-29 托盘一级菜单直接列出各窗口
 

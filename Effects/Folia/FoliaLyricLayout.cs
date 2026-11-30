@@ -80,7 +80,7 @@ internal static partial class FoliaLyricLayout
             glowWords.Handoff?.Compose(ref painter, output, active, time, glowWords.HandoffTime, timing);
         int firstSubtitle = painter.Count;
         if (mode is not (3 or 4 or 7 or 9))
-            Subtitle(ref painter, atlas, active, primary, secondary);
+            Subtitle(ref painter, atlas, active, primary, secondary, settings.SubtitleFontSize);
         if (mode == 10)
             sonnet.SubtitleCount = painter.Count - firstSubtitle;
         return painter.Count;
@@ -105,27 +105,29 @@ internal static partial class FoliaLyricLayout
 
     private static float Progress(in FoliaPreparedGlyph glyph, double time) => Math.Clamp((float)((time - glyph.Start) / Math.Max(.001, glyph.End - glyph.Start)), 0, 1);
 
-    internal static void Subtitle(ref FoliaPainter p, FoliaTextAtlas atlas, int active, Vector3 primary, Vector3 secondary)
+    internal static void Subtitle(ref FoliaPainter p, FoliaTextAtlas atlas, int active, Vector3 primary, Vector3 secondary, float configuredFontSize = 0)
     {
         if (active < 0) return;
         var line = atlas.Lines[active];
-        var original = line.OriginalBounds;
-        var translation = line.TranslationBounds;
+        var originalGlyphs = line.SubtitleGlyphs;
+        var translationGlyphs = line.SubtitleTranslation;
+        var original = line.SubtitleOriginalBounds;
+        var translation = line.SubtitleTranslationBounds;
         float usableHeight = p.UsableHeight;
-        float font = LyricSubtitleLayout.BaseFontSize(p.Width);
+        float font = LyricSubtitleLayout.FontSize(configuredFontSize, p.Width);
         float originalFont = Math.Min(font, p.Width * LyricSubtitleLayout.MaxWidthRatio / Math.Max(1, original.Width));
         float translationFont = Math.Min(font * LyricSubtitleLayout.TranslationFontScale, p.Width * LyricSubtitleLayout.MaxWidthRatio / Math.Max(1, translation.Width));
         float margin = LyricSubtitleLayout.BottomMargin(usableHeight);
-        float gap = LyricSubtitleLayout.LineGap(usableHeight, line.Glyphs.Length > 0, line.Translation.Length > 0);
+        float gap = LyricSubtitleLayout.LineGap(usableHeight, originalGlyphs.Length > 0, translationGlyphs.Length > 0, font);
         float textHeight = original.Height * originalFont + translation.Height * translationFont;
         float scale = Math.Min(1, Math.Max(0, usableHeight - 2 * margin - gap) / Math.Max(1, textHeight));
         originalFont *= scale;
         translationFont *= scale;
         float bottom = usableHeight - margin;
         float originalBottom = bottom - translation.Height * translationFont - gap;
-        p.Text(line.Glyphs, (p.Width - original.Width * originalFont) * .5f - original.Left * originalFont,
+        p.Text(originalGlyphs, (p.Width - original.Width * originalFont) * .5f - original.Left * originalFont,
             originalBottom - original.Bottom * originalFont, originalFont, primary, LyricSubtitleLayout.OriginalOpacity);
-        p.Text(line.Translation, (p.Width - translation.Width * translationFont) * .5f - translation.Left * translationFont,
+        p.Text(translationGlyphs, (p.Width - translation.Width * translationFont) * .5f - translation.Left * translationFont,
             bottom - translation.Bottom * translationFont, translationFont, secondary, LyricSubtitleLayout.TranslationOpacity);
     }
 

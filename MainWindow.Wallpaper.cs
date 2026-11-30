@@ -141,7 +141,6 @@ public sealed partial class MainWindow
             if (_appWindow.Presenter is OverlappedPresenter borderPresenter)
                 borderPresenter.SetBorderAndTitleBar(false, false);
             VisualizerHost.Margin = new Thickness(0);
-            themeStyleHelper.SetTransparent();
             _wallpaperHost.Attach(display.Bounds);
             WallpaperDisplay = display;
             UpdateWallpaperBottomInset(display);
