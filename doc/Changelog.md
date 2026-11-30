@@ -2,6 +2,13 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-11-30 为极光之环与音域回响新增下方歌词字幕并修复壁纸任务栏遮挡
+
+- `AuroraRingEffect`、`LyricSubtitleOverlay` 与 `LyricSubtitleViewModel` 在极光之环与音域回响底部增加与辞曲新境一致的双行歌词字幕（含原词、译文与超宽缩放），复用 `FoliaPlaybackService` 歌词查找与时钟而不额外解码封面大图；极光之环同步避让圆环与曲目信息并沿用黑白自适应字色和软阴影。
+- `VisualizerDisplays`、`MainWindow.Wallpaper`、`CanvasPanel` 与 `GpuGraphics` 实时读取壁纸所在显示器的任务栏底部安全区（自动适配主副屏、DPI 与任务栏显隐），在无需重建 GPU 资源与时域上下文的前提下透传至渲染层。
+- `FoliaPainter`、`FoliaLyricLayout`、`FoliaGpuEffect` 及各模式（含共享舞台、原生舞台 `hanabi`/`metaphor`/`nebbia`/`machi`、`cappella`、`monet`、`sonnet` 与 `lumiere`）在壁纸模式下避让底部任务栏，修复下方字幕及底部元素被遮挡的问题。
+- `AppSettings`、`SaveSetting`、`SettingWindow` 与双语资源新增极光之环和音域回响的「歌词字幕」开关（默认开启，旧配置升级后自动启用，关闭后停止对应窗口的歌词后台查询）。
+
 ## 2026-11-29 托盘一级菜单直接列出各窗口
 
 - `NotifyIconControl` 在托盘右键菜单中直接列出已打开的窗口，展开窗口名称即可打开其操作，菜单底部保留新建窗口和退出。

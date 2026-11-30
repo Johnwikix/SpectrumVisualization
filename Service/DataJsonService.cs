@@ -151,6 +151,7 @@ namespace WinExSpectrumTest.Service
             runtime.HdrWhiteNits = settings.HdrWhiteNits;
             runtime.HdrEnabled = settings.HdrEnabled;
             runtime.CoverPulseEnabled = settings.CoverPulseEnabled;
+            runtime.AuroraLyricsEnabled = settings.AuroraLyricsEnabled;
             runtime.SmtcTextAnimation = Effects.AnimatedTrackText.NormalizeEffect(settings.SmtcTextAnimation);
             runtime.WallpaperEnabled = settings.WallpaperEnabled;
             runtime.IsRunningBackend = settings.IsRunningBackend;
@@ -192,6 +193,7 @@ namespace WinExSpectrumTest.Service
             runtime.SonicRotateSpeed = settings.SonicRotateSpeed;
             runtime.SonicPeakColorEnabled = settings.SonicPeakColorEnabled;
             runtime.SonicPeakIntensity = settings.SonicPeakIntensity;
+            runtime.SonicLyricsEnabled = settings.SonicLyricsEnabled;
         }
 
         /// <summary>把 AppSettings 快照成可序列化的 SaveSetting。</summary>
@@ -313,6 +315,7 @@ namespace WinExSpectrumTest.Service
                 HdrWhiteNits = runtime.HdrWhiteNits,
                 HdrPeakNits = runtime.HdrPeakNits,
                 CoverPulseEnabled = runtime.CoverPulseEnabled,
+                AuroraLyricsEnabled = runtime.AuroraLyricsEnabled,
                 SmtcTextAnimation = runtime.SmtcTextAnimation,
                 WallpaperEnabled = runtime.WallpaperEnabled,
                 IsRunningBackend = runtime.IsRunningBackend,
@@ -354,7 +357,8 @@ namespace WinExSpectrumTest.Service
                 SonicAutoRotate = runtime.SonicAutoRotate,
                 SonicRotateSpeed = runtime.SonicRotateSpeed,
                 SonicPeakColorEnabled = runtime.SonicPeakColorEnabled,
-                SonicPeakIntensity = runtime.SonicPeakIntensity
+                SonicPeakIntensity = runtime.SonicPeakIntensity,
+                SonicLyricsEnabled = runtime.SonicLyricsEnabled
             };
         }
 

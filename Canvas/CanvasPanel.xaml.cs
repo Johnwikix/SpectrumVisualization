@@ -32,6 +32,9 @@ public sealed partial class CanvasPanel : UserControl
     private EffectDescriptor? _activeGpuEffect;
     private SonicMediaViewModel? _media;
     private SonicMediaCard? _card;
+    private LyricSubtitleViewModel? _sonicLyrics;
+    private LyricSubtitleOverlay? _sonicLyricsOverlay;
+    private int _wallpaperBottomInsetPixels;
     private XamlRoot? _root;
     private bool _loaded;
     private volatile bool _disposed;
@@ -114,6 +117,7 @@ public sealed partial class CanvasPanel : UserControl
                 SpectrumCanvasControl.Paused = true;
                 _aurora?.SetActive(false);
                 _media?.SetActive(false);
+                _sonicLyrics?.SetActive(false);
                 _foliaPlayback.SetActive(false);
                 // Paused does not mean an in-flight Draw has completed.
                 await SpectrumCanvasControl.RunOnGameLoopThreadAsync(static () => { });
@@ -121,7 +125,7 @@ public sealed partial class CanvasPanel : UserControl
                 if (_disposed) return;
                 string id = _requestedId;
                 var descriptor = EffectRegistry.Resolve(id);
-                if (_activeId == Effects.Folia.FoliaGpuEffect.EffectId && id != _activeId)
+                if (_activeId != null && id != _activeId && !EffectUsesLyrics(id))
                     _foliaPlayback.ReleaseSong();
                 if (descriptor.Host == EffectHost.Gpu)
                 {
@@ -131,6 +135,8 @@ public sealed partial class CanvasPanel : UserControl
                     SpectrumCanvasControl.Visibility = Visibility.Collapsed;
                     _gpu!.Visibility = Visibility.Visible;
                     _card!.Visibility = descriptor.UsesMedia ? Visibility.Visible : Visibility.Collapsed;
+                    _sonicLyricsOverlay!.Visibility = id == Effects.Sonic.SonicTopographyEffect.EffectId && _settings.SonicLyricsEnabled
+                        ? Visibility.Visible : Visibility.Collapsed;
                     _activeId = id;
                     _hdrStatus.Set(_gpu.LastOutputMode);
                 }
@@ -153,8 +159,10 @@ public sealed partial class CanvasPanel : UserControl
                                 Analyzer = _analyzer,
                                 Media = App.MediaInfoService,
                                 Settings = _settings,
+                                Playback = _foliaPlayback.State,
                                 WindowHandle = _hwnd
                             });
+                            effect.SetBottomInsetPixels(_wallpaperBottomInsetPixels);
                             effect.OnResize((float)RenderHost.ActualWidth, (float)RenderHost.ActualHeight);
                             _aurora = effect;
                         }
@@ -193,6 +201,15 @@ public sealed partial class CanvasPanel : UserControl
             VerticalAlignment = VerticalAlignment.Top
         };
         RenderHost.Children.Add(_card);
+        _sonicLyrics = new LyricSubtitleViewModel(_foliaPlayback.State, _settings, DispatcherQueue);
+        _sonicLyricsOverlay = new LyricSubtitleOverlay(_sonicLyrics)
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Visibility = Visibility.Collapsed
+        };
+        RenderHost.Children.Add(_sonicLyricsOverlay);
+        UpdateSonicLyricsLayout();
     }
 
     // Only called after the Win2D callback barrier. Pausing/minimizing keeps the
@@ -212,10 +229,14 @@ public sealed partial class CanvasPanel : UserControl
         var gpu = _gpu;
         var media = _media;
         var card = _card;
+        var sonicLyrics = _sonicLyrics;
+        var sonicLyricsOverlay = _sonicLyricsOverlay;
         _gpu = null;
         _activeGpuEffect = null;
         _media = null;
         _card = null;
+        _sonicLyrics = null;
+        _sonicLyricsOverlay = null;
         if (gpu != null)
         {
             // Clear the active identity before awaiting: a rapid return to the same
@@ -233,6 +254,12 @@ public sealed partial class CanvasPanel : UserControl
             catch (Exception ex) { App.WriteCrashLog("Artwork shutdown", ex.Message, ex); }
         }
         if (card != null) RemoveHostElement(card);
+        if (sonicLyrics != null)
+        {
+            try { sonicLyrics.Dispose(); }
+            catch (Exception ex) { App.WriteCrashLog("Subtitle overlay shutdown", ex.Message, ex); }
+        }
+        if (sonicLyricsOverlay != null) RemoveHostElement(sonicLyricsOverlay);
     }
 
     private void RemoveHostElement(UIElement element)
@@ -246,17 +273,48 @@ public sealed partial class CanvasPanel : UserControl
         if (!_disposed && EffectRegistry.Resolve(_activeId).Host == EffectHost.Gpu) _hdrStatus.Set(mode);
     }
 
+    private double CurrentDpiScale()
+    {
+        double dpi = XamlRoot?.RasterizationScale ?? 1;
+        return double.IsFinite(dpi) && dpi > 0 ? dpi : 1;
+    }
+
+    internal void SetWallpaperBottomInsetPixels(int pixels)
+    {
+        if (_disposed) return;
+        pixels = Math.Max(0, pixels);
+        if (_wallpaperBottomInsetPixels == pixels) return;
+        _wallpaperBottomInsetPixels = pixels;
+        _aurora?.SetBottomInsetPixels(pixels);
+        ConfigureGpu();
+        UpdateSonicLyricsLayout();
+    }
+
+    private void UpdateSonicLyricsLayout()
+    {
+        if (_sonicLyrics == null || _disposed) return;
+        double dpi = CurrentDpiScale();
+        _sonicLyrics.UpdateLayout(RenderHost.ActualWidth, RenderHost.ActualHeight, _wallpaperBottomInsetPixels / dpi);
+    }
+
+    private bool EffectUsesLyrics(string? effectId) => effectId switch
+    {
+        Effects.Folia.FoliaGpuEffect.EffectId => true,
+        AuroraRingEffect.EffectId => _settings.AuroraLyricsEnabled,
+        Effects.Sonic.SonicTopographyEffect.EffectId => _settings.SonicLyricsEnabled,
+        _ => false
+    };
+
     private void ConfigureGpu()
     {
         if (_gpu == null || _activeGpuEffect is not { } effect || _disposed) return;
-        double dpi = XamlRoot?.RasterizationScale ?? 1;
-        if (!double.IsFinite(dpi) || dpi <= 0) dpi = 1;
+        double dpi = CurrentDpiScale();
         int width = (int)Math.Clamp(Math.Ceiling(RenderHost.ActualWidth * dpi), 0, 16384);
         int height = (int)Math.Clamp(Math.Ceiling(RenderHost.ActualHeight * dpi), 0, 16384);
         _gpu.Configure(_analyzer, _hwnd, new GpuRenderSettings(width, height,
             effect.Host == EffectHost.Gpu && CanRender,
             _settings.HdrEnabled, _settings.HdrWhiteNits, _settings.HdrPeakNits, _settings.RefreshRate,
-            effect, effect.GetSceneOptions(_settings, (float)dpi)), dpi);
+            effect, effect.GetSceneOptions(_settings, (float)dpi, _wallpaperBottomInsetPixels)), dpi);
     }
 
     private void ApplyActivity()
@@ -270,7 +328,14 @@ public sealed partial class CanvasPanel : UserControl
         SpectrumCanvasControl.Paused = !aurora;
         ConfigureGpu();
         _media?.SetActive(EffectRegistry.Resolve(_activeId).UsesMedia && CanRender);
-        _foliaPlayback.SetActive(_activeId == Effects.Folia.FoliaGpuEffect.EffectId && CanRender);
+        bool folia = _activeId == Effects.Folia.FoliaGpuEffect.EffectId;
+        bool sonicLyrics = _activeId == Effects.Sonic.SonicTopographyEffect.EffectId && _settings.SonicLyricsEnabled;
+        bool usesLyrics = EffectUsesLyrics(_activeId);
+        _foliaPlayback.SetActive(usesLyrics && CanRender, decodeCover: folia);
+        if (!usesLyrics) _foliaPlayback.ReleaseSong();
+        if (_sonicLyricsOverlay != null) _sonicLyricsOverlay.Visibility = sonicLyrics ? Visibility.Visible : Visibility.Collapsed;
+        _sonicLyrics?.SetActive(sonicLyrics && CanRender);
+        UpdateSonicLyricsLayout();
         UpdateDebugOverlay();
     }
 
@@ -314,6 +379,7 @@ public sealed partial class CanvasPanel : UserControl
         }
         if (name == nameof(AppSettings.VisualEffect)) { RequestEffect(_settings.VisualEffect); return; }
         if (name == nameof(AppSettings.ShowDebugOverlay)) { UpdateDebugOverlay(); return; }
+        if (name is nameof(AppSettings.AuroraLyricsEnabled) or nameof(AppSettings.SonicLyricsEnabled)) { ApplyActivity(); return; }
         if (name == nameof(AppSettings.RefreshRate)) { ChangeRefreshRate(); return; }
         if (name is nameof(AppSettings.FoliaMachiGpuQualityOverride) or nameof(AppSettings.FoliaMachiGpuQuality)
             or nameof(AppSettings.FoliaMachiDenoiser))
@@ -324,7 +390,11 @@ public sealed partial class CanvasPanel : UserControl
         if (name is nameof(AppSettings.HdrEnabled) or nameof(AppSettings.HdrWhiteNits) or nameof(AppSettings.HdrPeakNits)
             or nameof(AppSettings.GpuQuality) or nameof(AppSettings.SonicGridSize)) ConfigureGpu();
     }
-    private void OnSizeChanged(object sender, SizeChangedEventArgs args) => ConfigureGpu();
+    private void OnSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        ConfigureGpu();
+        UpdateSonicLyricsLayout();
+    }
     private void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => ApplyActivity();
 
     private void SpectrumCanvasControl_Update(ICanvasAnimatedControl sender, CanvasAnimatedUpdateEventArgs args)
@@ -356,6 +426,7 @@ public sealed partial class CanvasPanel : UserControl
     {
         _disposed = true;
         UpdateCaptureActivity();
+        _sonicLyrics?.SetActive(false);
         _foliaPlayback.SetActive(false);
         DebugOverlay.Dispose();
         _drawAurora = false;

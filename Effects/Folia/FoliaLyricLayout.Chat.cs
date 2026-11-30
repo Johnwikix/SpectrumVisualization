@@ -59,7 +59,7 @@ internal static partial class FoliaLyricLayout
                 width = height = active ? 160 : 110;
             metrics[i - first] = new(width, height, font, paddingX);
         }
-        float usable = Math.Max(200, p.Height - 240), used = 0;
+        float usable = Math.Max(160, p.UsableHeight - 240), used = 0;
         int selected = index;
         for (int i = index; i >= first; i--)
         {

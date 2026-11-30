@@ -30,6 +30,7 @@ internal sealed class FoliaPlaybackService
     private IRandomAccessStreamReference? _thumbnail;
     private long _coverVersion;
     private bool _active, _stopped;
+    private bool _decodeCoverEnabled = true;
     private long _version;
     private string _trackKey = "";
     private (string? Title, string? Artist, string? Album, string? Source) _trackIdentity;
@@ -51,12 +52,31 @@ internal sealed class FoliaPlaybackService
         _decodeCover = decodeCover ?? DecodeCoverAsync;
     }
 
-    internal void SetActive(bool active)
+    internal void SetActive(bool active, bool decodeCover = true)
     {
+        bool requestCurrent = false;
         lock (_gate)
         {
-            if (_stopped || _active == active) return;
+            if (_stopped) return;
+            bool nextDecodeCover = active && decodeCover;
+            if (_active == active)
+            {
+                if (!active || _decodeCoverEnabled == nextDecodeCover) return;
+                _decodeCoverEnabled = nextDecodeCover;
+                if (nextDecodeCover)
+                {
+                    if (!PreviewEnabled && State.Song.Title.Length != 0 && State.Song.CoverWidth == 0)
+                        RequestCover(_media.CurrentTrack.Thumbnail, _version);
+                }
+                else
+                {
+                    CancelCoverLocked();
+                    ClearCoverLocked();
+                }
+                return;
+            }
             _active = active;
+            _decodeCoverEnabled = nextDecodeCover;
             if (active)
             {
                 if (PreviewEnabled)
@@ -67,10 +87,12 @@ internal sealed class FoliaPlaybackService
                 }
                 else
                 {
+                    if (!nextDecodeCover) ClearCoverLocked();
                     _media.MediaTextChanged += OnMediaChanged;
                     _media.PlaybackChanged += OnPlaybackChanged;
                     _media.TimelineChanged += OnTimelineChanged;
                     State.SetClock(_media.Clock);
+                    requestCurrent = true;
                 }
             }
             else
@@ -80,15 +102,38 @@ internal sealed class FoliaPlaybackService
                 _media.TimelineChanged -= OnTimelineChanged;
                 _request?.Cancel();
                 _missWithoutDuration = null;
-                _coverRequest?.Cancel();
-                _coverVersion++;
-                _thumbnail = null;
+                CancelCoverLocked();
                 _version++;
                 _trackKey = ""; // Re-read player preferences and lyrics when this effect is activated again.
             }
         }
-        if (active && !PreviewEnabled) RequestCurrent(false);
+        if (requestCurrent) RequestCurrent(false);
         Changed?.Invoke();
+    }
+
+    // Called with _gate held.
+    private void CancelCoverLocked()
+    {
+        _coverRequest?.Cancel();
+        _coverVersion++;
+        _thumbnail = null;
+    }
+
+    // Called with _gate held. Releases large decoded cover bytes while retaining parsed lyrics.
+    private void ClearCoverLocked()
+    {
+        var song = State.Song;
+        if (song.CoverRgba.Length == 0 && song.DisplayCoverRgba == null && song.CoverWidth == 0 && song.CoverHeight == 0)
+            return;
+        State.Publish(song with
+        {
+            CoverRgba = [],
+            CoverWidth = 0,
+            CoverHeight = 0,
+            CoverColors = null,
+            DisplayCoverRgba = null,
+            Palette = FoliaSong.Empty.Palette
+        });
     }
 
     // Pausing rendering retains the current song. Only an explicit effect change drops
@@ -141,7 +186,7 @@ internal sealed class FoliaPlaybackService
             var identity = (snapshot.Title, snapshot.Artist, snapshot.Album, snapshot.SourceAppId);
             if (!retry && _trackKey.Length != 0 && _trackIdentity == identity)
             {
-                if (State.Song.Title.Length != 0) RequestCover(snapshot.Thumbnail, _version);
+                if (_decodeCoverEnabled && State.Song.Title.Length != 0) RequestCover(snapshot.Thumbnail, _version);
                 return;
             }
             _trackIdentity = identity;
@@ -152,7 +197,7 @@ internal sealed class FoliaPlaybackService
             string key = sourceId + "\n" + track.CacheKey;
             if (!retry && key == _trackKey)
             {
-                if (title.Length != 0) RequestCover(snapshot.Thumbnail, _version);
+                if (_decodeCoverEnabled && title.Length != 0) RequestCover(snapshot.Thumbnail, _version);
                 return;
             }
             _trackKey = key;
@@ -167,13 +212,11 @@ internal sealed class FoliaPlaybackService
                 TrackKey = key, Title = title, Artist = artist, LyricsPending = true, Duration = track.Duration
             });
             _songKey = key;
-            _thumbnail = null;
-            _coverRequest?.Cancel();
-            _coverVersion++;
+            CancelCoverLocked();
             _status = title.Length == 0 ? "waiting" : "loading";
             if (title.Length != 0)
             {
-                RequestCover(snapshot.Thumbnail, version);
+                if (_decodeCoverEnabled) RequestCover(snapshot.Thumbnail, version);
                 StartLookup(track, sourceId, retry, version);
             }
         }
@@ -249,7 +292,7 @@ internal sealed class FoliaPlaybackService
                 FoliaSong current;
                 lock (_gate)
                 {
-                    if (!_active || _stopped || version != _version || coverVersion != _coverVersion) return;
+                    if (!_active || !_decodeCoverEnabled || _stopped || version != _version || coverVersion != _coverVersion) return;
                     // SMTC can supply an equivalent stream object repeatedly. Avoid re-extracting
                     // its identical pixels; a failed decode may be retried on the next update.
                     if (!valid) _thumbnail = null;
@@ -268,7 +311,7 @@ internal sealed class FoliaPlaybackService
                 var palette = FoliaCoverPalette.CreateTheme(colors);
                 lock (_gate)
                 {
-                    if (!_active || _stopped || version != _version || coverVersion != _coverVersion || cancellation.IsCancellationRequested) return;
+                    if (!_active || !_decodeCoverEnabled || _stopped || version != _version || coverVersion != _coverVersion || cancellation.IsCancellationRequested) return;
                     var song = State.Song;
                     // Theme preparation owns the only composited copy, using the final selected
                     // background. Keeping another full-size copy here would retain unused pixels.
@@ -409,6 +452,7 @@ internal sealed class FoliaPlaybackService
         {
             _stopped = true;
             _active = false;
+            _decodeCoverEnabled = false;
             _media.MediaTextChanged -= OnMediaChanged;
             _media.PlaybackChanged -= OnPlaybackChanged;
             _media.TimelineChanged -= OnTimelineChanged;

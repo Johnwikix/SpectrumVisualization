@@ -12,10 +12,11 @@ internal sealed record EffectDescriptor(string Id, string ResourceKey, EffectHos
     Func<IGpuVisualizerEffect>? CreateGpu,
     Func<AppSettings, int>? GetDetail = null, Func<AppSettings, GpuQualitySettings>? GetMachiQuality = null)
 {
-    internal GpuSceneOptions GetSceneOptions(AppSettings settings, float pixelsPerDip = 1) =>
+    internal GpuSceneOptions GetSceneOptions(AppSettings settings, float pixelsPerDip = 1, int bottomInsetPixels = 0) =>
         GpuSceneOptions.FromQuality(settings.GpuQuality, GetDetail?.Invoke(settings) ?? 0) with
         {
             PixelsPerDip = float.IsFinite(pixelsPerDip) && pixelsPerDip > 0 ? pixelsPerDip : 1,
+            BottomInsetPixels = Math.Max(0, bottomInsetPixels),
             MachiQuality = GetMachiQuality?.Invoke(settings) ?? default
         };
 }

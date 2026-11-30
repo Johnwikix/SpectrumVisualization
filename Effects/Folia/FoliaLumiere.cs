@@ -201,11 +201,12 @@ internal sealed partial class FoliaLumiere
         painter.TransformFrom(firstInstance + DarkCount, new(w * .5f, h * .5f), new(_camera.X * w, _camera.Y * h), _camera.Z, _camera.W);
         // The frame is a screen-space overlay, outside the scene camera.
         if (!settings.FoliaLumiereFrame) return;
+        float bottomH = painter.UsableHeight;
         for (int corner = 0; corner < 4; corner++)
         {
-            float padX = Math.Max(30, w * .065f), padY = Math.Max(30, h * .085f);
+            float padX = Math.Max(30, w * .065f), padY = Math.Max(30, bottomH * .085f);
             float x = corner % 2 == 0 ? padX : w - padX;
-            float y = corner < 2 ? padY : h - padY;
+            float y = corner < 2 ? padY : bottomH - padY;
             float arm = Math.Min(w, h) * .045f;
             float dx = corner % 2 == 0 ? arm : -arm, dy = corner < 2 ? arm : -arm;
             painter.Line(x, y, x + dx, y, _light, .5f);

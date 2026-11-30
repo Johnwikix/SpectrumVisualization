@@ -547,6 +547,13 @@
                                 <ComboBoxItem Content="缩放" Tag="zoom" />
                             </ComboBox>
                         </controls:SettingsCard>
+                        <controls:SettingsCard x:Uid="AuroraLyrics" Margin="10,0,10,0">
+                            <ToggleSwitch
+                                x:Uid="AuroraLyricsToggle"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="AuroraLyricsEnabled"
+                                IsOn="{x:Bind ViewModel.AuroraLyricsEnabled, Mode=TwoWay}" />
+                        </controls:SettingsCard>
                     </StackPanel>
                 </ScrollView>
             </controls:Case>
@@ -637,6 +644,13 @@
                                 </controls:SettingsCard>
                             </controls:SettingsExpander.Items>
                         </controls:SettingsExpander>
+                        <controls:SettingsCard x:Uid="SonicLyrics" Margin="10,0,10,0">
+                            <ToggleSwitch
+                                x:Uid="SonicLyricsToggle"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="SonicLyricsEnabled"
+                                IsOn="{x:Bind ViewModel.SonicLyricsEnabled, Mode=TwoWay}" />
+                        </controls:SettingsCard>
                     </StackPanel>
                 </ScrollView>
             </controls:Case>

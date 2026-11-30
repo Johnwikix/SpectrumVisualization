@@ -115,7 +115,8 @@ internal sealed class FoliaMonet
         index = Math.Clamp(index, 0, _lines.Length - 1);
         bool jump = double.IsNaN(_time) || Math.Abs(time - _time) > .6 + FrameDelta * 2;
         bool changed = index != _index;
-        double offset = _top + (_bottom - _top) * .43 - _lines[index].Top - _lines[index].Height * .5;
+        float bottom = Math.Max(_top + _font * 1.8f, _bottom - painter.BottomInset);
+        double offset = _top + (bottom - _top) * .43 - _lines[index].Top - _lines[index].Height * .5;
         double interval = index + 1 < _lines.Length ? _lines[index + 1].Source.Source.Start - _lines[index].Source.Source.Start : 4;
         int first = Math.Max(0, index - 3);
         for (int i = 0; i < _lines.Length; i++)
@@ -132,7 +133,7 @@ internal sealed class FoliaMonet
         {
             var line = _lines[i];
             float y = (float)_motion[i].Value;
-            if (y + line.Height < _top - _font || y > _bottom + _font) continue;
+            if (y + line.Height < _top - _font || y > bottom + _font) continue;
             int distance = Math.Abs(i - index);
             bool active = i == index;
             float opacity = Math.Max(.16f, (i < index ? .38f : .46f) - Math.Max(0, distance - 1) * .12f);
@@ -168,7 +169,7 @@ internal sealed class FoliaMonet
             foreach (var glyph in line.Translation)
                 painter.Glyph(glyph.Source.Glyph, _left + glyph.X, y + glyph.Y, _translationFont, color, appearance.Z, blur: blur);
         }
-        painter.RailMaskFrom(start, _top, _bottom);
+        painter.RailMaskFrom(start, _top, bottom);
     }
 }
 

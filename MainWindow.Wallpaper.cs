@@ -80,6 +80,7 @@ public sealed partial class MainWindow
             {
                 _wallpaperHost.Refresh(requestedDisplay.Bounds);
                 WallpaperDisplay = requestedDisplay;
+                UpdateWallpaperBottomInset(requestedDisplay);
             }
             return;
         }
@@ -143,6 +144,7 @@ public sealed partial class MainWindow
             themeStyleHelper.SetTransparent();
             _wallpaperHost.Attach(display.Bounds);
             WallpaperDisplay = display;
+            UpdateWallpaperBottomInset(display);
             StartWallpaperTimer();
             return true;
         }
@@ -196,6 +198,7 @@ public sealed partial class MainWindow
         _wallpaperHost?.Restore();
         _wallpaperHost = null;
         WallpaperDisplay = null;
+        UpdateWallpaperBottomInset(null);
         _wallpaperTimer?.Stop();
         _wallpaperVisibilityTimer?.Stop();
         _wallpaperOcclusion = null;
@@ -244,12 +247,21 @@ public sealed partial class MainWindow
     private void UpdateWallpaperRendering() => MyCanvas.SetRenderingSuspended(_wallpaperHost is not null &&
         _wallpaperOcclusion?.IsFullyCovered() == true);
 
+    private void UpdateWallpaperBottomInset(VisualizerDisplay? display)
+    {
+        int inset = _wallpaperHost is not null && display is not null
+            ? VisualizerDisplays.QueryBottomInsetPixels(display.Bounds, display.WorkArea)
+            : 0;
+        MyCanvas.SetWallpaperBottomInsetPixels(inset);
+    }
+
     private void WallpaperTimer_Tick(DispatcherQueueTimer sender, object args)
     {
         if (_closing || _changingWallpaper || _wallpaperHost is null || WallpaperDisplay is not { } display) return;
         try
         {
             _wallpaperHost.Refresh(display.Bounds);
+            UpdateWallpaperBottomInset(display);
             UpdateWallpaperRendering();
         }
         catch (Exception error)

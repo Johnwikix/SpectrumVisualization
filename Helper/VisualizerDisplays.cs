@@ -54,6 +54,34 @@ internal sealed class VisualizerDisplays : IDisposable
     internal VisualizerDisplay? Find(DisplayArea? area) => area is null ? null :
         Items.FirstOrDefault(display => display.RuntimeId == area.DisplayId.Value);
 
+    /// <summary>Computes the physical pixel height occupied at the bottom of a monitor (e.g. taskbar).</summary>
+    internal static int GetBottomInsetPixels(RectInt32 bounds, RectInt32 workArea)
+    {
+        if (bounds.Height <= 0) return 0;
+        int inset = Math.Max(0, (bounds.Y + bounds.Height) - (workArea.Y + workArea.Height));
+        return Math.Min(inset, bounds.Height * 9 / 20);
+    }
+
+    /// <summary>Queries the live monitor work area so taskbar show/hide or size changes take effect immediately.</summary>
+    internal static unsafe int QueryBottomInsetPixels(RectInt32 bounds, RectInt32 fallbackWorkArea)
+    {
+        if (bounds.Width > 0 && bounds.Height > 0)
+        {
+            NativeRect rect = new()
+            {
+                Left = bounds.X,
+                Top = bounds.Y,
+                Right = bounds.X + bounds.Width,
+                Bottom = bounds.Y + bounds.Height
+            };
+            nint monitor = MonitorFromRect(&rect, 0 /* MONITOR_DEFAULTTONULL */);
+            MonitorInfo info = new() { Size = (uint)sizeof(MonitorInfo) };
+            if (monitor != 0 && GetMonitorInfo(monitor, &info) != 0)
+                return GetBottomInsetPixels(info.Bounds.ToRect(), info.WorkArea.ToRect());
+        }
+        return GetBottomInsetPixels(bounds, fallbackWorkArea);
+    }
+
     private void DisplayChanged(DisplayAreaWatcher sender, DisplayArea area)
     {
         if (_dispatcher.HasThreadAccess) QueueRefresh();
@@ -166,6 +194,9 @@ internal sealed class VisualizerDisplays : IDisposable
         public fixed char Id[128];
         public fixed char Key[128];
     }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern unsafe nint MonitorFromRect(NativeRect* rect, uint flags);
 
     [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", ExactSpelling = true)]
     private static extern unsafe int GetMonitorInfo(nint monitor, MonitorInfo* info);

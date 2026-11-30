@@ -287,11 +287,11 @@ internal sealed unsafe partial class FoliaGpuEffect
     }
 
     private int WriteNativeStage(Span<FoliaInstance> instances, double position, float width, float height, float scale,
-        int anchor, in FoliaMotionFrame motion, bool reset, ReadOnlySpan<float> features)
+        int anchor, in FoliaMotionFrame motion, bool reset, ReadOnlySpan<float> features, float bottomInset = 0)
     {
         var atlas = _atlas!;
         var song = _song!;
-        var painter = new FoliaPainter(instances, width, height);
+        var painter = new FoliaPainter(instances, width, height, bottomInset);
         _negativeInk = _settings.FoliaMetaphorNegative;
         _data[38] = new((float)_nativeStage, motion.Onset, motion.Low, _negativeInk ? 1 : 0);
         _data[39] = default;
@@ -327,7 +327,7 @@ internal sealed unsafe partial class FoliaGpuEffect
                 UpdateMachiFrame(song, position, anchor, board, reset, features);
                 _nativeForegroundCount = _machiPlan.WritePanel(instances, board, position, _animation, scale, _lyricsVisible);
                 if (anchor < 0) return _nativeForegroundCount;
-                var subtitles = new FoliaPainter(instances[_nativeForegroundCount..], width, height);
+                var subtitles = new FoliaPainter(instances[_nativeForegroundCount..], width, height, bottomInset);
                 // The traced stage is already linear HDR. Use linear white for the final overlay.
                 var subtitleWhite = new Vector3(.807f, .828f, .933f);
                 FoliaLyricLayout.Subtitle(ref subtitles, atlas, active, subtitleWhite, subtitleWhite);

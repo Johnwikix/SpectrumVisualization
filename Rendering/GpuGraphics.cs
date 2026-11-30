@@ -206,7 +206,14 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         {
             WaitForGpu();
             ConfigurePipeline(options.Detail);
+            _size = _size with { BottomInsetPixels = options.BottomInsetPixels };
             _effect.Resize(_size);
+        }
+        else if (_options.BottomInsetPixels != options.BottomInsetPixels)
+        {
+            _size = _size with { BottomInsetPixels = options.BottomInsetPixels };
+            if (_effect is IBottomInsetAwareGpuEffect insetAware)
+                insetAware.SetBottomInsetPixels(options.BottomInsetPixels);
         }
         ResetHistory();
         _options = options;
@@ -251,7 +258,11 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
     }
 
     private void CreateSceneResources(GpuSceneOptions options)
-        => CreateSceneResources(options, GpuRenderSize.Create(Width, Height, options.RenderScalePercent) with { PixelsPerDip = options.PixelsPerDip });
+        => CreateSceneResources(options, GpuRenderSize.Create(Width, Height, options.RenderScalePercent) with
+        {
+            PixelsPerDip = options.PixelsPerDip,
+            BottomInsetPixels = options.BottomInsetPixels
+        });
 
     private void CreateSceneResources(GpuSceneOptions options, GpuRenderSize size)
     {
@@ -267,11 +278,19 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         {
             var quality = options.ForMachi();
             _machiDenoising = machi.RequestedMachiDenoising;
-            _machiRenderSize = GpuRenderSize.Create(Width, Height, quality.RenderScalePercent) with { PixelsPerDip = options.PixelsPerDip };
+            _machiRenderSize = GpuRenderSize.Create(Width, Height, quality.RenderScalePercent) with
+            {
+                PixelsPerDip = options.PixelsPerDip,
+                BottomInsetPixels = options.BottomInsetPixels
+            };
             var stageMode = !_reconstructionDeferred && (_capabilities & (1u << (int)quality.Mode)) != 0
                 ? quality.Mode : ReconstructionMode.Off;
             machi.ConfigureMachi(_machiRenderSize, stageMode, quality.DlssPreset, _machiDenoising);
-            size = new GpuRenderSize(Width, Height, Width, Height) with { PixelsPerDip = options.PixelsPerDip };
+            size = new GpuRenderSize(Width, Height, Width, Height) with
+            {
+                PixelsPerDip = options.PixelsPerDip,
+                BottomInsetPixels = options.BottomInsetPixels
+            };
             _activeMode = quality.Mode >= ReconstructionMode.XeSS ? ReconstructionMode.Fxaa : quality.Mode;
         }
         else if (_effect is IMachiRenderEffect inactiveMachi)
@@ -696,6 +715,7 @@ internal readonly record struct DisplayOutput(bool HdrEnabled, float PeakNits);
 internal readonly record struct GpuSceneOptions(int RenderScalePercent, ReconstructionMode Mode, int Detail, string DlssPreset = "k")
 {
     internal float PixelsPerDip { get; init; } = 1;
+    internal int BottomInsetPixels { get; init; }
     internal Model.GpuQualitySettings MachiQuality { get; init; }
     internal GpuSceneOptions(int scale, bool antialias, int detail) : this(scale, antialias ? ReconstructionMode.Fxaa : ReconstructionMode.Off, detail) { }
 

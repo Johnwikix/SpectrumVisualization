@@ -626,4 +626,10 @@ Submit rate is not the display frame rate</value></data>
   <data name="DiagnosticLogs.Header" xml:space="preserve"><value>Diagnostic logs</value></data>
   <data name="DiagnosticLogs.Description" xml:space="preserve"><value>Records startup, wallpaper attachment and exception details. Share these files with the developer after reproducing a problem.</value></data>
   <data name="OpenLogDirectory.Content" xml:space="preserve"><value>Open log folder</value></data>
+  <data name="AuroraLyrics.Header" xml:space="preserve"><value>Lyrics subtitle</value></data>
+  <data name="AuroraLyrics.Description" xml:space="preserve"><value>Show synced lyrics and translations along the bottom using Folia's lyrics source and font settings.</value></data>
+  <data name="AuroraLyricsToggle.AutomationProperties.Name" xml:space="preserve"><value>Lyrics subtitle</value></data>
+  <data name="SonicLyrics.Header" xml:space="preserve"><value>Lyrics subtitle</value></data>
+  <data name="SonicLyrics.Description" xml:space="preserve"><value>Show synced lyrics and translations along the bottom using Folia's lyrics source and font settings.</value></data>
+  <data name="SonicLyricsToggle.AutomationProperties.Name" xml:space="preserve"><value>Lyrics subtitle</value></data>
 </root>

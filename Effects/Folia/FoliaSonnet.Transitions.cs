@@ -118,7 +118,7 @@ internal sealed partial class FoliaSonnet
         int first = painter.Count;
         if (settings.FoliaSonnetFrame)
         {
-            float w = painter.Width, h = painter.Height;
+            float w = painter.Width, h = painter.UsableHeight;
             float x = Math.Max(30, w * .05f), y = Math.Max(30, h * .05f);
             painter.Shape(1, x, y, 30, 4, color, .8f);
             painter.Line(x, y + 16, x, y + 120, color, .5f);

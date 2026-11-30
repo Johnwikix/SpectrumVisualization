@@ -4,11 +4,13 @@ using System.Numerics;
 namespace WinExSpectrumTest.Effects.Folia;
 
 /// <summary>Bounded frame writer. Atlas / layout data is immutable, and this writer owns no heap storage.</summary>
-internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, float height)
+internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, float height, float bottomInset = 0)
 {
     private readonly Span<FoliaInstance> _instances = instances;
     internal readonly float Width = width;
     internal readonly float Height = height;
+    internal readonly float BottomInset = LyricSubtitleLayout.ClampBottomInset(bottomInset, height);
+    internal float UsableHeight => Math.Max(1, Height - BottomInset);
     internal int Count;
     internal int Remaining => _instances.Length - Count;
 

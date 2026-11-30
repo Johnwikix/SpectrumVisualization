@@ -8,9 +8,9 @@ namespace WinExSpectrumTest.Effects.Folia;
 internal static partial class FoliaLyricLayout
 {
     internal static int Write(AppSettings settings, Span<FoliaInstance> output, FoliaTextAtlas atlas, FoliaSong song,
-        double time, float animationTime, int mode, float width, float height, float fontScale, FoliaLumiere lumiere, FoliaCadenza cadenza, FoliaTempera tempera, FoliaSonnet sonnet, FoliaDiorama diorama, FoliaFume fume, FoliaTilt tilt, FoliaPendolo pendolo, FoliaGlowWords glowWords, FoliaPartita partita, FoliaMonet monet, bool showSong = true, int? lineAnchor = null)
+        double time, float animationTime, int mode, float width, float height, float fontScale, FoliaLumiere lumiere, FoliaCadenza cadenza, FoliaTempera tempera, FoliaSonnet sonnet, FoliaDiorama diorama, FoliaFume fume, FoliaTilt tilt, FoliaPendolo pendolo, FoliaGlowWords glowWords, FoliaPartita partita, FoliaMonet monet, bool showSong = true, int? lineAnchor = null, float bottomInset = 0)
     {
-        var painter = new FoliaPainter(output, width, height);
+        var painter = new FoliaPainter(output, width, height, bottomInset);
         var palette = song.Palette;
         Vector3 primary = palette[1], secondary = palette[2], accent = palette[3];
         if (!showSong || atlas.Lines.Length == 0)
@@ -111,21 +111,22 @@ internal static partial class FoliaLyricLayout
         var line = atlas.Lines[active];
         var original = line.OriginalBounds;
         var translation = line.TranslationBounds;
-        float font = Math.Clamp(p.Width * .014f, 16, 24);
-        float originalFont = Math.Min(font, p.Width * .85f / Math.Max(1, original.Width));
-        float translationFont = Math.Min(font * .82f, p.Width * .85f / Math.Max(1, translation.Width));
-        float margin = Math.Min(24, p.Height * .04f);
-        float gap = line.Glyphs.Length > 0 && line.Translation.Length > 0 ? Math.Min(5, p.Height * .015f) : 0;
+        float usableHeight = p.UsableHeight;
+        float font = LyricSubtitleLayout.BaseFontSize(p.Width);
+        float originalFont = Math.Min(font, p.Width * LyricSubtitleLayout.MaxWidthRatio / Math.Max(1, original.Width));
+        float translationFont = Math.Min(font * LyricSubtitleLayout.TranslationFontScale, p.Width * LyricSubtitleLayout.MaxWidthRatio / Math.Max(1, translation.Width));
+        float margin = LyricSubtitleLayout.BottomMargin(usableHeight);
+        float gap = LyricSubtitleLayout.LineGap(usableHeight, line.Glyphs.Length > 0, line.Translation.Length > 0);
         float textHeight = original.Height * originalFont + translation.Height * translationFont;
-        float scale = Math.Min(1, (p.Height - 2 * margin - gap) / Math.Max(1, textHeight));
+        float scale = Math.Min(1, Math.Max(0, usableHeight - 2 * margin - gap) / Math.Max(1, textHeight));
         originalFont *= scale;
         translationFont *= scale;
-        float bottom = p.Height - margin;
+        float bottom = usableHeight - margin;
         float originalBottom = bottom - translation.Height * translationFont - gap;
         p.Text(line.Glyphs, (p.Width - original.Width * originalFont) * .5f - original.Left * originalFont,
-            originalBottom - original.Bottom * originalFont, originalFont, primary, .9f);
+            originalBottom - original.Bottom * originalFont, originalFont, primary, LyricSubtitleLayout.OriginalOpacity);
         p.Text(line.Translation, (p.Width - translation.Width * translationFont) * .5f - translation.Left * translationFont,
-            bottom - translation.Bottom * translationFont, translationFont, secondary, .85f);
+            bottom - translation.Bottom * translationFont, translationFont, secondary, LyricSubtitleLayout.TranslationOpacity);
     }
 
 }

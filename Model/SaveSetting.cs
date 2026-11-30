@@ -61,6 +61,7 @@ namespace WinExSpectrumTest.Model
         public string FoliaFontFamily { get; set; } = "Microsoft YaHei";
         public int FoliaFontWeight { get; set; } = 300;
         public bool CoverPulseEnabled { get; set; } = true;
+        public bool AuroraLyricsEnabled { get; set; } = true;
         public string SmtcTextAnimation { get; set; } = "none";
         public bool WallpaperEnabled { get; set; } = false;
         public bool IsRunningBackend { get; set; } = true;
@@ -110,5 +111,6 @@ namespace WinExSpectrumTest.Model
         public float SonicRotateSpeed { get; set; } = 10.0f;
         public bool SonicPeakColorEnabled { get; set; } = true;
         public float SonicPeakIntensity { get; set; } = 1.0f;
+        public bool SonicLyricsEnabled { get; set; } = true;
     }
 }

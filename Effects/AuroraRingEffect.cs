@@ -8,11 +8,14 @@ using Microsoft.UI.Text;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Threading;
 using Windows.Foundation;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 using Windows.UI;
+using Windows.UI.Text;
 using WinExSpectrumTest.Audio;
+using WinExSpectrumTest.Effects.Folia;
 using WinExSpectrumTest.Model;
 using WinExSpectrumTest.Services;
 
@@ -123,6 +126,7 @@ namespace WinExSpectrumTest.Effects
         // Layout (recomputed on resize).
         private float _width;
         private float _height;
+        private float _contentHeight;
         private float _centerX;
         private float _centerY;
         private float _outerRadius;
@@ -131,9 +135,40 @@ namespace WinExSpectrumTest.Effects
         private float _lastTimeSecond = -1;
         private bool _layoutsDirty = true;
 
+        // Subtitle & taskbar safe-inset state (render thread owns layouts; inset crosses threads atomically).
+        private int _bottomInsetPixels;
+        private float _appliedBottomInsetDip = -1f;
+        private bool _appliedLyricsEnabled;
+        private LyricTimelineLookup _subtitleLookup;
+        private FoliaSong? _subtitleSong;
+        private int _subtitleLineIndex = -2;
+        private string _subtitleFontFamily = "";
+        private int _subtitleFontWeight = -1;
+        private CanvasTextFormat? _subtitleOriginalFormat;
+        private CanvasTextFormat? _subtitleTranslationFormat;
+        private CanvasTextLayout? _subtitleOriginalLayout;
+        private CanvasTextLayout? _subtitleTranslationLayout;
+        private Vector2 _subtitleOriginalPos;
+        private Vector2 _subtitleTranslationPos;
+        private bool _subtitleLayoutDirty = true;
+        private bool _lastDrawRoundSpectrum = true;
+
+        /// <summary>Updates the physical bottom inset reserved for the desktop taskbar in wallpaper mode.</summary>
+        public void SetBottomInsetPixels(int pixels) => Volatile.Write(ref _bottomInsetPixels, Math.Max(0, pixels));
+
+        private float CurrentBottomInsetDip()
+        {
+            int pixels = Volatile.Read(ref _bottomInsetPixels);
+            if (pixels <= 0 || _height <= 0f) return 0f;
+            float dpi = _control != null && _control.Dpi > 0f ? _control.Dpi : 96f;
+            return LyricSubtitleLayout.ClampBottomInset(pixels / (dpi / 96f), _height);
+        }
+
+        private bool IsSubtitleEnabled => _services != null && _services.Settings.AuroraLyricsEnabled && _services.Playback != null;
+
         /// <summary>三段文字共用的布局框宽：DrawTextLayout 绘制整个布局框、文字在框内
         /// 居中，布局框宽必须与定位基准（GetTextPositions 的 frameWidth）一致，否则偏心。</summary>
-        private float TextFrameWidth => Math.Min(_width, _height) * 0.46f;
+        private float TextFrameWidth => Math.Min(_width, _contentHeight > 0f ? _contentHeight : _height) * 0.46f;
 
         public void Initialize(VisualizerServices services)
         {
@@ -362,13 +397,36 @@ namespace WinExSpectrumTest.Effects
         {
             _width = width;
             _height = height;
-            _centerX = width * 0.5f;
-            _centerY = height * 0.5f;
-            _outerRadius = Math.Min(width, height) * 0.5f;
+            RecalculateLayout();
+        }
+
+        private void RecalculateLayout()
+        {
+            float bottomInsetDip = CurrentBottomInsetDip();
+            bool lyricsEnabled = IsSubtitleEnabled;
+            _appliedBottomInsetDip = bottomInsetDip;
+            _appliedLyricsEnabled = lyricsEnabled;
+
+            float usableHeight = LyricSubtitleLayout.UsableHeight(_height, bottomInsetDip);
+            float subtitleReserve = 0f;
+            if (lyricsEnabled && _width > 0f && usableHeight > 0f)
+            {
+                float subFont = LyricSubtitleLayout.BaseFontSize(_width);
+                float subMargin = LyricSubtitleLayout.BottomMargin(usableHeight);
+                float subGap = LyricSubtitleLayout.LineGap(usableHeight, true, true);
+                float estimated = subMargin + subFont * 1.3f + subFont * LyricSubtitleLayout.TranslationFontScale * 1.3f + subGap + 12f;
+                subtitleReserve = Math.Min(estimated, usableHeight * 0.28f);
+            }
+
+            _contentHeight = Math.Max(1f, usableHeight - subtitleReserve);
+            _centerX = _width * 0.5f;
+            _centerY = _contentHeight * 0.5f;
+            _outerRadius = Math.Min(_width, _contentHeight) * 0.5f;
             _albumRadius = _outerRadius * 0.42f;
             _spectrumInner = _outerRadius * 0.62f;
             _clipDirty = true;
             _layoutsDirty = true;
+            _subtitleLayoutDirty = true;
             _textLayerDirty = true;
         }
 
@@ -410,6 +468,18 @@ namespace WinExSpectrumTest.Effects
                 _lastFontOpacity = _services.Settings.FontOpacity;
                 _textLayerDirty = true;
             }
+            if (_lastDrawRoundSpectrum != _services.Settings.IsDrawRoundSpectrum)
+            {
+                _lastDrawRoundSpectrum = _services.Settings.IsDrawRoundSpectrum;
+                _textLayerDirty = true;
+            }
+            float bottomInsetDip = CurrentBottomInsetDip();
+            bool lyricsEnabled = IsSubtitleEnabled;
+            if (_width > 0f && _height > 0f && (MathF.Abs(bottomInsetDip - _appliedBottomInsetDip) > 0.25f || lyricsEnabled != _appliedLyricsEnabled))
+            {
+                RecalculateLayout();
+            }
+            UpdateSubtitleState(lyricsEnabled);
             EnsureBandMapping();
             using var audio = _services.Analyzer.ReadFrame();
 
@@ -532,6 +602,10 @@ namespace WinExSpectrumTest.Effects
             {
                 RebuildTextLayouts();
             }
+            if (_subtitleLayoutDirty)
+            {
+                RebuildSubtitleLayouts();
+            }
             if (_clipDirty && _clipCircleRadius < 0f)
             {
                 _clipCircle?.Dispose();
@@ -546,12 +620,20 @@ namespace WinExSpectrumTest.Effects
                 DrawRippleRings(session);
                 DrawRadialSpectrum(session);
                 DrawAlbumArt(session);
-                DrawTrackInfo(session);
             }
 
             if (_services.Settings.IsDrawPlainSpectrum)
             {
-                DrawPlainSpectrum(session, width, height);
+                DrawPlainSpectrum(session, width, _contentHeight > 0f ? _contentHeight : height);
+            }
+
+            bool drawTrackText = _services.Settings.IsDrawRoundSpectrum;
+            bool drawSubtitle = _subtitleOriginalLayout != null || _subtitleTranslationLayout != null;
+            if (drawTrackText || drawSubtitle)
+            {
+                DrawTextShadows(session);
+                if (drawTrackText) DrawTrackInfoForeground(session);
+                if (drawSubtitle) DrawSubtitleForeground(session);
             }
         }
 
@@ -737,15 +819,175 @@ namespace WinExSpectrumTest.Effects
             finally { session.Transform = transform; }
         }
 
-        private void DrawTrackInfo(CanvasDrawingSession session)
+        private void UpdateSubtitleState(bool lyricsEnabled)
         {
-            byte alpha = (byte)(255 * _services.Settings.FontOpacity * _textFade);
-            if (alpha == 0) return;
+            if (!lyricsEnabled || _services.Playback is not { } playback)
+            {
+                if (_subtitleLineIndex != -1 || _subtitleSong != null)
+                {
+                    _subtitleSong = null;
+                    _subtitleLineIndex = -1;
+                    _subtitleLayoutDirty = true;
+                }
+                return;
+            }
+
+            string family = _services.Settings.FoliaFontFamily;
+            int weight = _services.Settings.FoliaFontWeight;
+            if (!string.Equals(_subtitleFontFamily, family, StringComparison.Ordinal) || _subtitleFontWeight != weight)
+            {
+                _subtitleFontFamily = family;
+                _subtitleFontWeight = weight;
+                _subtitleLayoutDirty = true;
+            }
+
+            FoliaSong song = playback.Song;
+            int active = -1;
+            if (song.Title.Length > 0 && song.Lines.Length > 0)
+            {
+                double position = playback.Clock.Now;
+                active = _subtitleLookup.FindActive(song.Lines, position);
+            }
+
+            if (!ReferenceEquals(song, _subtitleSong) || active != _subtitleLineIndex)
+            {
+                _subtitleSong = song;
+                _subtitleLineIndex = active;
+                _subtitleLayoutDirty = true;
+            }
+        }
+
+        private void RebuildSubtitleLayouts()
+        {
+            _subtitleLayoutDirty = false;
+            _subtitleOriginalLayout?.Dispose();
+            _subtitleOriginalLayout = null;
+            _subtitleTranslationLayout?.Dispose();
+            _subtitleTranslationLayout = null;
+            _textLayerDirty = true;
+
+            if (!_appliedLyricsEnabled || _width <= 0f || _height <= 0f || _subtitleSong == null
+                || (uint)_subtitleLineIndex >= (uint)_subtitleSong.Lines.Length)
+            {
+                return;
+            }
+
+            FoliaLine line = _subtitleSong.Lines[_subtitleLineIndex];
+            string originalText = line.Text.Trim();
+            string translationText = line.Translation.Trim();
+            if (originalText.Length == 0 && translationText.Length == 0) return;
+
+            float usableHeight = LyricSubtitleLayout.UsableHeight(_height, _appliedBottomInsetDip);
+            float baseFont = LyricSubtitleLayout.BaseFontSize(_width);
+            float maxWidth = MathF.Max(1f, _width * LyricSubtitleLayout.MaxWidthRatio);
+            float margin = LyricSubtitleLayout.BottomMargin(usableHeight);
+            float gap = LyricSubtitleLayout.LineGap(usableHeight, originalText.Length > 0, translationText.Length > 0);
+            string family = string.IsNullOrWhiteSpace(_subtitleFontFamily) ? "Microsoft YaHei" : _subtitleFontFamily;
+            var weight = new FontWeight { Weight = (ushort)Math.Clamp(_subtitleFontWeight > 0 ? _subtitleFontWeight : 300, 100, 900) };
+
+            _subtitleOriginalFormat ??= new CanvasTextFormat
+            {
+                HorizontalAlignment = CanvasHorizontalAlignment.Left,
+                VerticalAlignment = CanvasVerticalAlignment.Top,
+                WordWrapping = CanvasWordWrapping.NoWrap,
+            };
+            _subtitleTranslationFormat ??= new CanvasTextFormat
+            {
+                HorizontalAlignment = CanvasHorizontalAlignment.Left,
+                VerticalAlignment = CanvasVerticalAlignment.Top,
+                WordWrapping = CanvasWordWrapping.NoWrap,
+            };
+            _subtitleOriginalFormat.FontFamily = family;
+            _subtitleOriginalFormat.FontWeight = weight;
+            _subtitleTranslationFormat.FontFamily = family;
+            _subtitleTranslationFormat.FontWeight = weight;
+
+            float originalFont = baseFont;
+            float translationFont = baseFont * LyricSubtitleLayout.TranslationFontScale;
+            CanvasTextLayout? originalLayout = null;
+            CanvasTextLayout? translationLayout = null;
+            try
+            {
+                originalLayout = CreateFittedSubtitleLayout(originalText, _subtitleOriginalFormat, ref originalFont, maxWidth);
+                translationLayout = CreateFittedSubtitleLayout(translationText, _subtitleTranslationFormat, ref translationFont, maxWidth);
+
+                float originalHeight = originalLayout != null ? (float)originalLayout.LayoutBounds.Height : 0f;
+                float translationHeight = translationLayout != null ? (float)translationLayout.LayoutBounds.Height : 0f;
+                float reservedBand = usableHeight > _contentHeight ? MathF.Max(1f, usableHeight - _contentHeight - margin - gap) : usableHeight - 2f * margin - gap;
+                float maxTotalHeight = MathF.Max(1f, MathF.Min(usableHeight - 2f * margin - gap, reservedBand));
+                float totalHeight = originalHeight + translationHeight;
+                if (totalHeight > maxTotalHeight && totalHeight > 0f)
+                {
+                    float verticalScale = maxTotalHeight / totalHeight;
+                    originalLayout?.Dispose();
+                    translationLayout?.Dispose();
+                    originalLayout = null;
+                    translationLayout = null;
+                    originalFont = MathF.Max(6f, originalFont * verticalScale);
+                    translationFont = MathF.Max(6f, translationFont * verticalScale);
+                    originalLayout = CreateSubtitleLayout(originalText, _subtitleOriginalFormat, originalFont);
+                    translationLayout = CreateSubtitleLayout(translationText, _subtitleTranslationFormat, translationFont);
+                    originalHeight = originalLayout != null ? (float)originalLayout.LayoutBounds.Height : 0f;
+                    translationHeight = translationLayout != null ? (float)translationLayout.LayoutBounds.Height : 0f;
+                }
+
+                float bottom = usableHeight - margin;
+                if (translationLayout != null)
+                {
+                    Rect bounds = translationLayout.LayoutBounds;
+                    _subtitleTranslationPos = new Vector2(
+                        (_width - (float)bounds.Width) * 0.5f - (float)bounds.X,
+                        bottom - (float)bounds.Height - (float)bounds.Y);
+                }
+                if (originalLayout != null)
+                {
+                    Rect bounds = originalLayout.LayoutBounds;
+                    float originalBottom = translationLayout != null ? bottom - translationHeight - gap : bottom;
+                    _subtitleOriginalPos = new Vector2(
+                        (_width - (float)bounds.Width) * 0.5f - (float)bounds.X,
+                        originalBottom - (float)bounds.Height - (float)bounds.Y);
+                }
+
+                _subtitleOriginalLayout = originalLayout;
+                _subtitleTranslationLayout = translationLayout;
+                originalLayout = null;
+                translationLayout = null;
+            }
+            finally
+            {
+                originalLayout?.Dispose();
+                translationLayout?.Dispose();
+            }
+        }
+
+        private CanvasTextLayout? CreateFittedSubtitleLayout(string text, CanvasTextFormat format, ref float fontSize, float maxWidth)
+        {
+            CanvasTextLayout? layout = CreateSubtitleLayout(text, format, fontSize);
+            if (layout == null) return null;
+            float width = (float)layout.LayoutBounds.Width;
+            if (width > maxWidth && width > 0f)
+            {
+                float fitted = MathF.Max(6f, fontSize * (maxWidth / width));
+                layout.Dispose();
+                fontSize = fitted;
+                layout = CreateSubtitleLayout(text, format, fontSize);
+            }
+            return layout;
+        }
+
+        private CanvasTextLayout? CreateSubtitleLayout(string text, CanvasTextFormat format, float fontSize)
+        {
+            if (text.Length == 0) return null;
+            format.FontSize = MathF.Max(6f, fontSize);
+            return new CanvasTextLayout(Device, text, format, 16384f, 1024f);
+        }
+
+        private void DrawTextShadows(CanvasDrawingSession session)
+        {
+            float opacity = Math.Clamp(_services.Settings.FontOpacity, 0f, 1f);
+            if (opacity <= 0f) return;
 
             EnsureTextLayer();
-
-            Color textColor = _textColor;
-            textColor.A = alpha;
 
             // 可调软阴影（music_player Win2D 渲染器同款）：文字以白色离屏渲染进
             // _textLayer，ShadowEffect 从其 alpha 生成高斯模糊阴影；阴影色 = 文字色
@@ -753,13 +995,13 @@ namespace WinExSpectrumTest.Effects
             float strength = Math.Clamp(_services.Settings.FontShadow, 0f, 100f) / 100f;
             if (strength > 0f && _textLayer != null)
             {
+                Color textColor = _textColor;
                 Color inverse = Color.FromArgb(255, (byte)(255 - textColor.R), (byte)(255 - textColor.G), (byte)(255 - textColor.B));
 
                 if (_shadowInner == null) _shadowInner = new ShadowEffect();
                 _shadowInner.Source = _textLayer;
                 _shadowInner.BlurAmount = 6f;
                 _shadowInner.ShadowColor = Color.FromArgb((byte)(255 * strength * 0.85f), inverse.R, inverse.G, inverse.B);
-                
 
                 if (_shadowOuter == null) _shadowOuter = new ShadowEffect();
                 _shadowOuter.Source = _textLayer;
@@ -773,6 +1015,15 @@ namespace WinExSpectrumTest.Effects
                 session.DrawImage(_shadowOuter);
                 session.Transform = old;
             }
+        }
+
+        private void DrawTrackInfoForeground(CanvasDrawingSession session)
+        {
+            byte alpha = (byte)(255 * Math.Clamp(_services.Settings.FontOpacity, 0f, 1f) * _textFade);
+            if (alpha == 0) return;
+
+            Color textColor = _textColor;
+            textColor.A = alpha;
 
             GetTextPositions(out Vector2 titlePos, out Vector2 artistPos, out Vector2 timePos);
 
@@ -793,6 +1044,26 @@ namespace WinExSpectrumTest.Effects
                 Color timeColor = textColor;
                 timeColor.A = (byte)(alpha * 0.45f);
                 session.DrawTextLayout(_timeLayout, timePos, timeColor);
+            }
+        }
+
+        private void DrawSubtitleForeground(CanvasDrawingSession session)
+        {
+            float opacity = Math.Clamp(_services.Settings.FontOpacity, 0f, 1f);
+            if (opacity <= 0f) return;
+
+            Color originalColor = _textColor;
+            originalColor.A = (byte)(255 * opacity * LyricSubtitleLayout.OriginalOpacity);
+            if (_subtitleOriginalLayout != null)
+            {
+                session.DrawTextLayout(_subtitleOriginalLayout, _subtitleOriginalPos, originalColor);
+            }
+
+            if (_subtitleTranslationLayout != null)
+            {
+                Color translationColor = _textColor;
+                translationColor.A = (byte)(255 * opacity * LyricSubtitleLayout.TranslationOpacity);
+                session.DrawTextLayout(_subtitleTranslationLayout, _subtitleTranslationPos, translationColor);
             }
         }
 
@@ -835,22 +1106,39 @@ namespace WinExSpectrumTest.Effects
             if (!_textLayerDirty) return;
             _textLayerDirty = false;
 
-            byte alpha = (byte)(255 * _services.Settings.FontOpacity * _textFade);
+            float opacity = Math.Clamp(_services.Settings.FontOpacity, 0f, 1f);
+            byte trackAlpha = (byte)(255 * opacity * _textFade);
+            byte subtitleBaseAlpha = (byte)(255 * opacity);
             using CanvasDrawingSession s = _textLayer.CreateDrawingSession();
             s.Clear(Color.FromArgb(0, 0, 0, 0));
-            if (alpha == 0) return;
-            Color white = Color.FromArgb(alpha, 255, 255, 255);
-            GetTextPositions(out Vector2 titlePos, out Vector2 artistPos, out Vector2 timePos);
-            if (_titleLayout != null) _titleText.Draw(s, titlePos, white);
-            if (_artistLayout != null)
+            if (opacity <= 0f) return;
+
+            if (_services.Settings.IsDrawRoundSpectrum && trackAlpha > 0)
             {
-                white.A = (byte)(alpha * 0.62f);
-                _artistText.Draw(s, artistPos, white);
+                Color white = Color.FromArgb(trackAlpha, 255, 255, 255);
+                GetTextPositions(out Vector2 titlePos, out Vector2 artistPos, out Vector2 timePos);
+                if (_titleLayout != null) _titleText.Draw(s, titlePos, white);
+                if (_artistLayout != null)
+                {
+                    white.A = (byte)(trackAlpha * 0.62f);
+                    _artistText.Draw(s, artistPos, white);
+                }
+                if (_timeLayout != null)
+                {
+                    white.A = (byte)(trackAlpha * 0.45f);
+                    s.DrawTextLayout(_timeLayout, timePos, white);
+                }
             }
-            if (_timeLayout != null)
+
+            if (_subtitleOriginalLayout != null)
             {
-                white.A = (byte)(alpha * 0.45f);
-                s.DrawTextLayout(_timeLayout, timePos, white);
+                s.DrawTextLayout(_subtitleOriginalLayout, _subtitleOriginalPos,
+                    Color.FromArgb((byte)(subtitleBaseAlpha * LyricSubtitleLayout.OriginalOpacity), 255, 255, 255));
+            }
+            if (_subtitleTranslationLayout != null)
+            {
+                s.DrawTextLayout(_subtitleTranslationLayout, _subtitleTranslationPos,
+                    Color.FromArgb((byte)(subtitleBaseAlpha * LyricSubtitleLayout.TranslationOpacity), 255, 255, 255));
             }
         }
 
@@ -991,6 +1279,10 @@ namespace WinExSpectrumTest.Effects
             _titleText.Dispose();
             _artistText.Dispose();
             _timeLayout?.Dispose();
+            _subtitleOriginalLayout?.Dispose();
+            _subtitleTranslationLayout?.Dispose();
+            _subtitleOriginalFormat?.Dispose();
+            _subtitleTranslationFormat?.Dispose();
             _clipCircle?.Dispose();
             _textLayer?.Dispose();
             _shadowInner?.Dispose();

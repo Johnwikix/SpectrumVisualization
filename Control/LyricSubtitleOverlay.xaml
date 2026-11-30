@@ -1,0 +1,54 @@
+<UserControl
+    x:Class="WinExSpectrumTest.Control.LyricSubtitleOverlay"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsHitTestVisible="False">
+    <Grid
+        Margin="{x:Bind ViewModel.BottomPaddingMargin, Mode=OneWay}"
+        HorizontalAlignment="Stretch"
+        VerticalAlignment="Bottom"
+        Opacity="{x:Bind ViewModel.ContainerOpacity, Mode=OneWay}">
+        <Grid.OpacityTransition>
+            <ScalarTransition Duration="0:0:0.18" />
+        </Grid.OpacityTransition>
+        <Viewbox
+            MaxHeight="{x:Bind ViewModel.MaxContainerHeight, Mode=OneWay}"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Stretch="Uniform"
+            StretchDirection="DownOnly">
+            <StackPanel HorizontalAlignment="Center" Spacing="{x:Bind ViewModel.LineSpacing, Mode=OneWay}">
+                <Viewbox
+                    MaxWidth="{x:Bind ViewModel.MaxLineWidth, Mode=OneWay}"
+                    HorizontalAlignment="Center"
+                    Stretch="Uniform"
+                    StretchDirection="DownOnly"
+                    Visibility="{x:Bind ViewModel.OriginalVisibility, Mode=OneWay}">
+                    <TextBlock
+                        FontFamily="{x:Bind ViewModel.SubtitleFontFamily, Mode=OneWay}"
+                        FontSize="{x:Bind ViewModel.OriginalFontSize, Mode=OneWay}"
+                        FontWeight="{x:Bind ViewModel.SubtitleFontWeight, Mode=OneWay}"
+                        Foreground="{x:Bind ViewModel.OriginalBrush, Mode=OneWay}"
+                        Text="{x:Bind ViewModel.OriginalText, Mode=OneWay}"
+                        TextAlignment="Center"
+                        TextWrapping="NoWrap" />
+                </Viewbox>
+                <Viewbox
+                    MaxWidth="{x:Bind ViewModel.MaxLineWidth, Mode=OneWay}"
+                    HorizontalAlignment="Center"
+                    Stretch="Uniform"
+                    StretchDirection="DownOnly"
+                    Visibility="{x:Bind ViewModel.TranslationVisibility, Mode=OneWay}">
+                    <TextBlock
+                        FontFamily="{x:Bind ViewModel.SubtitleFontFamily, Mode=OneWay}"
+                        FontSize="{x:Bind ViewModel.TranslationFontSize, Mode=OneWay}"
+                        FontWeight="{x:Bind ViewModel.SubtitleFontWeight, Mode=OneWay}"
+                        Foreground="{x:Bind ViewModel.TranslationBrush, Mode=OneWay}"
+                        Text="{x:Bind ViewModel.TranslationText, Mode=OneWay}"
+                        TextAlignment="Center"
+                        TextWrapping="NoWrap" />
+                </Viewbox>
+            </StackPanel>
+        </Viewbox>
+    </Grid>
+</UserControl>

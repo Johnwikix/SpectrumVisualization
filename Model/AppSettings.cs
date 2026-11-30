@@ -131,6 +131,8 @@ namespace WinExSpectrumTest.Model
 
         private bool _CoverPulseEnabled = true;
         public bool CoverPulseEnabled { get => _CoverPulseEnabled; set => Set(ref _CoverPulseEnabled, value); }
+        private bool _auroraLyricsEnabled = true;
+        public bool AuroraLyricsEnabled { get => _auroraLyricsEnabled; set => Set(ref _auroraLyricsEnabled, value); }
         private string _SmtcTextAnimation = "none";
         public string SmtcTextAnimation { get => _SmtcTextAnimation; set => Set(ref _SmtcTextAnimation, value); }
         private bool _IsLocked = false;
@@ -281,5 +283,7 @@ namespace WinExSpectrumTest.Model
         public bool SonicPeakColorEnabled { get => _SonicPeakColorEnabled; set => Set(ref _SonicPeakColorEnabled, value); }
         private float _SonicPeakIntensity = 1.0f;
         public float SonicPeakIntensity { get => _SonicPeakIntensity; set => Set(ref _SonicPeakIntensity, value); }
+        private bool _sonicLyricsEnabled = true;
+        public bool SonicLyricsEnabled { get => _sonicLyricsEnabled; set => Set(ref _sonicLyricsEnabled, value); }
     }
 }

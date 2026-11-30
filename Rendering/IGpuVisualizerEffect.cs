@@ -9,6 +9,7 @@ namespace WinExSpectrumTest.Rendering;
 internal readonly record struct GpuRenderSize(int OutputWidth, int OutputHeight, int Width, int Height)
 {
     internal float PixelsPerDip { get; init; } = 1;
+    internal int BottomInsetPixels { get; init; }
     public static GpuRenderSize Create(int width, int height, int scale) => new(width, height,
         Math.Max(1, (int)((long)width * Math.Clamp(scale, 1, 100) / 100)),
         Math.Max(1, (int)((long)height * Math.Clamp(scale, 1, 100) / 100)));
@@ -57,4 +58,10 @@ internal interface IBufferedGpuEffect
     void ConfigureFrames(int count, int detail);
     /// <summary>Selects a slot only after its last GPU consumer has completed.</summary>
     void SelectFrame(int index);
+}
+
+/// <summary>Allows a GPU effect to update its bottom taskbar safe inset without rebuilding textures or SDK state.</summary>
+internal interface IBottomInsetAwareGpuEffect
+{
+    void SetBottomInsetPixels(int bottomInsetPixels);
 }

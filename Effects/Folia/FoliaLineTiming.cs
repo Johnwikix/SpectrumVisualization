@@ -47,6 +47,18 @@ internal readonly struct FoliaLineTimingIndex
         }
     }
 
+    internal FoliaLineTimingIndex(FoliaLine[] lines)
+    {
+        _entries = lines.Length == 0 ? [] : new Entry[lines.Length];
+        double latest = double.NegativeInfinity;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            double end = lines[i].Timing.RenderEnd;
+            if (end > latest) latest = end;
+            _entries[i] = new(end, latest);
+        }
+    }
+
     internal int FindActive(int anchor, double time)
     {
         for (int i = anchor; i >= 0 && time <= _entries[i].LatestEnd; i--)

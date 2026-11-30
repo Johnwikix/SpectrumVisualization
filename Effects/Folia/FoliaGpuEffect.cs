@@ -12,7 +12,7 @@ namespace WinExSpectrumTest.Effects.Folia;
 
 /// <summary>Single-slot native stage. The host completes the preceding frame before PrepareFrame.
 /// GPU resources and mapped memory are owned exclusively by its render worker.</summary>
-internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITemporalGpuEffect, IMachiRenderEffect
+internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITemporalGpuEffect, IMachiRenderEffect, IBottomInsetAwareGpuEffect
 {
     private readonly FoliaPlaybackState playback;
     private readonly AppSettings _settings;
@@ -208,6 +208,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _temporal = enabled;
     }
     public void SetTemporalFrame(in TemporalFrame frame) => _frame = frame;
+    public void SetBottomInsetPixels(int bottomInsetPixels) => _size = _size with { BottomInsetPixels = Math.Max(0, bottomInsetPixels) };
 
     public void Resize(in GpuRenderSize size)
     {
@@ -406,7 +407,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         // Upload heaps are write-combined. Layout and camera passes read earlier instances;
         // perform those passes in cached CPU memory, then upload once with the SIMD span copy.
         var instances = _prepared.AsSpan();
-        float dpi = _size.PixelsPerDip;
+        float dpi = float.IsFinite(_size.PixelsPerDip) && _size.PixelsPerDip > 0 ? _size.PixelsPerDip : 1f;
         float layoutWidth = _hasScene ? _activeRequest.Width : _size.OutputWidth / dpi;
         float layoutHeight = _hasScene ? _activeRequest.Height : _size.OutputHeight / dpi;
         if (nebbia)
@@ -465,11 +466,12 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _monet.FrameDelta = (float)elapsedSeconds;
         _glowWords.Begin(lineIndex, (int)_data[2].Y, position);
         _data[38] = _data[39] = default;
-        _count = native ? WriteNativeStage(instances[_backgroundCount..], _stagePosition, layoutWidth, layoutHeight, fontScale, lineIndex, motion, motionReset, features)
-            : FoliaLyricLayout.Write(_settings, instances[_backgroundCount..], _atlas, song, _stagePosition, (float)_lineAmbient, (int)_data[2].Y, layoutWidth, layoutHeight, fontScale, _lumiere, _cadenza, _tempera, _sonnet, _diorama, _fume, _tilt, _pendolo, _glowWords, _partita, _monet, _lyricsVisible, lineIndex);
+        float bottomInsetDip = _size.BottomInsetPixels / dpi;
+        _count = native ? WriteNativeStage(instances[_backgroundCount..], _stagePosition, layoutWidth, layoutHeight, fontScale, lineIndex, motion, motionReset, features, bottomInsetDip)
+            : FoliaLyricLayout.Write(_settings, instances[_backgroundCount..], _atlas, song, _stagePosition, (float)_lineAmbient, (int)_data[2].Y, layoutWidth, layoutHeight, fontScale, _lumiere, _cadenza, _tempera, _sonnet, _diorama, _fume, _tilt, _pendolo, _glowWords, _partita, _monet, _lyricsVisible, lineIndex, bottomInsetDip);
         if (mode == "sonnet")
         {
-            var overlay = new FoliaPainter(instances[(_backgroundCount + _count)..], layoutWidth, layoutHeight);
+            var overlay = new FoliaPainter(instances[(_backgroundCount + _count)..], layoutWidth, layoutHeight, bottomInsetDip);
             _sonnet.WriteOverlay(_settings, ref overlay, song.Palette[1]);
             _count += overlay.Count;
         }

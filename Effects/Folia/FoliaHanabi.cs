@@ -240,7 +240,7 @@ internal sealed partial class FoliaHanabi
         float seal = unit * .024f;
         painter.Shape(16, padX, padY, seal * 2, seal * 2, palette.Blocks[0], .85f);
         painter.Shape(2, padX - seal * .28f, padY - seal * .28f, seal * 2.56f, seal * 2.56f, palette.Blocks[0], .5f, stroke: 1);
-        float bottom = painter.Height - padY, right = painter.Width - padX;
+        float bottom = painter.UsableHeight - padY, right = painter.Width - padX;
         float arm = unit * .035f;
         for (int i = 0; i < _overlayTitle.Length; i++)
         {
@@ -277,10 +277,11 @@ internal sealed partial class FoliaHanabi
         if (position < _creditsAt)
             return;
         float alpha = FoliaPainter.Ease((float)((position - _creditsAt) / .8));
-        float font = Math.Min(painter.Height * .054f, painter.Width * .6f / Math.Max(1, _atlas.TitleWidth));
-        painter.Text(_atlas.Title, (painter.Width - _atlas.TitleWidth * font) * .5f, painter.Height * .81f, font, new(.95f, .88f, 1), alpha);
+        float h = painter.UsableHeight;
+        float font = Math.Min(h * .054f, painter.Width * .6f / Math.Max(1, _atlas.TitleWidth));
+        painter.Text(_atlas.Title, (painter.Width - _atlas.TitleWidth * font) * .5f, h * .81f, font, new(.95f, .88f, 1), alpha);
         font = Math.Min(font * .44f, painter.Width * .6f / Math.Max(1, _atlas.ArtistWidth));
-        painter.Text(_atlas.Artist, (painter.Width - _atlas.ArtistWidth * font) * .5f, painter.Height * .883f, font, new(.83f, .77f, .91f), alpha);
+        painter.Text(_atlas.Artist, (painter.Width - _atlas.ArtistWidth * font) * .5f, h * .883f, font, new(.83f, .77f, .91f), alpha);
     }
 
     private void WriteLayer(ref FoliaPainter painter, int index, double position,

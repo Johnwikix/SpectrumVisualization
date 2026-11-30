@@ -19,6 +19,7 @@ namespace WinExSpectrumTest.Effects
         public required SpectrumAnalyzer Analyzer { get; init; }
         public required MediaInfoService Media { get; init; }
         public required AppSettings Settings { get; init; }
+        internal FoliaPlaybackState? Playback { get; init; }
         public nint WindowHandle { get; init; }
     }
 
