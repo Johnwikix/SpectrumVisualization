@@ -223,10 +223,17 @@ namespace WinExSpectrumTest.Effects
             }
         }
 
-        /// <summary>采样窗口外围环带亮度，经滞回判定黑/白文字色（DesktopLyrics 同款）。</summary>
+        /// <summary>采样窗口外围环带亮度（或激活的烘焙材质均值），经滞回判定黑/白文字色（DesktopLyrics 同款）。</summary>
         private void RefreshAdaptiveTextColor()
         {
-            if (!Helper.ScreenLuminanceSampler.TrySampleWindowLuminance(_services.WindowHandle, out double luminance)) return;
+            double luminance;
+            if (_services.BackdropSurface is { } backdrop && backdrop.TryGetAverageLuminance(out luminance))
+            {
+            }
+            else if (!Helper.ScreenLuminanceSampler.TrySampleWindowLuminance(_services.WindowHandle, out luminance))
+            {
+                return;
+            }
 
             bool isDark;
             if (_adaptiveIsDarkBackground is { } previous)

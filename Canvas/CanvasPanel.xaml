@@ -14,10 +14,11 @@
             x:Name="SpectrumCanvasControl"
             Paused="True"
             VerticalAlignment="Stretch"
+            CreateResources="SpectrumCanvasControl_CreateResources"
             Draw="SpectrumCanvasControl_Draw"
             Update="SpectrumCanvasControl_Update" />
         <Border Margin="12" Padding="12,8" CornerRadius="8" HorizontalAlignment="Left" VerticalAlignment="Top"
-            Canvas.ZIndex="10" IsHitTestVisible="False" MaxWidth="560"
+            Canvas.ZIndex="10" IsHitTestVisible="False" MaxWidth="680"
             Background="{ThemeResource LayerFillColorDefaultBrush}"
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
             Visibility="{x:Bind DebugOverlay.Visibility, Mode=OneWay}">

@@ -5,6 +5,7 @@ using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using WinExSpectrumTest.Audio;
+using WinExSpectrumTest.Backdrop;
 using WinExSpectrumTest.Control;
 using WinExSpectrumTest.Effects;
 using WinExSpectrumTest.Model;
@@ -26,6 +27,7 @@ public sealed partial class CanvasPanel : UserControl
     private FoliaPlaybackService _foliaPlayback = null!;
     private HdrStatus _hdrStatus = null!;
     private ReconstructionAvailability _reconstruction = null!;
+    private WallpaperBackdropSurface? _backdropSurface;
     private RenderDiagnostics _diagnostics = null!;
     private AuroraRingEffect? _aurora;
     private GpuPanel? _gpu;
@@ -55,7 +57,8 @@ public sealed partial class CanvasPanel : UserControl
     }
 
     internal void Initialize(AppSettings settings, nint hwnd, SpectrumAnalyzer analyzer,
-        FoliaPlaybackService foliaPlayback, HdrStatus hdrStatus, ReconstructionAvailability reconstruction)
+        FoliaPlaybackService foliaPlayback, HdrStatus hdrStatus, ReconstructionAvailability reconstruction,
+        WallpaperBackdropSurface? backdropSurface = null)
     {
         _settings = settings;
         _hwnd = hwnd;
@@ -63,6 +66,7 @@ public sealed partial class CanvasPanel : UserControl
         _foliaPlayback = foliaPlayback;
         _hdrStatus = hdrStatus;
         _reconstruction = reconstruction;
+        _backdropSurface = backdropSurface;
         _diagnostics = new RenderDiagnostics(settings.WindowId);
     }
 
@@ -160,6 +164,7 @@ public sealed partial class CanvasPanel : UserControl
                                 Media = App.MediaInfoService,
                                 Settings = _settings,
                                 Playback = _foliaPlayback.State,
+                                BackdropSurface = _backdropSurface,
                                 WindowHandle = _hwnd
                             });
                             effect.SetBottomInsetPixels(_wallpaperBottomInsetPixels);
@@ -216,6 +221,7 @@ public sealed partial class CanvasPanel : UserControl
     // active effect; changing hosts releases its native resources and subscriptions.
     private void ReleaseAuroraEffect()
     {
+        _backdropSurface?.ReleaseGpuResources();
         var effect = _aurora;
         _aurora = null;
         if (effect == null) return;
@@ -397,6 +403,12 @@ public sealed partial class CanvasPanel : UserControl
     }
     private void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => ApplyActivity();
 
+    private void SpectrumCanvasControl_CreateResources(CanvasAnimatedControl sender, Microsoft.Graphics.Canvas.UI.CanvasCreateResourcesEventArgs args)
+    {
+        if (args.Reason == Microsoft.Graphics.Canvas.UI.CanvasCreateResourcesReason.DpiChanged) return;
+        _backdropSurface?.ReleaseGpuResources();
+    }
+
     private void SpectrumCanvasControl_Update(ICanvasAnimatedControl sender, CanvasAnimatedUpdateEventArgs args)
     {
         if (!_drawAurora || _disposed || _suspended) return;
@@ -411,7 +423,10 @@ public sealed partial class CanvasPanel : UserControl
         {
             bool debugEnabled = DebugOverlay.Statistics.Enabled;
             long started = debugEnabled ? Stopwatch.GetTimestamp() : 0;
-            _aurora?.Draw(args.DrawingSession, (float)sender.Size.Width, (float)sender.Size.Height);
+            float width = (float)sender.Size.Width;
+            float height = (float)sender.Size.Height;
+            _backdropSurface?.Draw(args.DrawingSession, width, height);
+            _aurora?.Draw(args.DrawingSession, width, height);
             if (debugEnabled)
                 DebugOverlay.Statistics.Record(new RenderDebugFrame(false, false,
                     Stopwatch.GetElapsedTime(started).TotalMilliseconds, 0, 0, default,

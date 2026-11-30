@@ -5,8 +5,10 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using System;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Windows.UI;
 using WinExSpectrumTest.Model;
+using WinRT.Interop;
 using WinUIEx;
 
 namespace WinExSpectrumTest.Backdrop
@@ -17,15 +19,20 @@ namespace WinExSpectrumTest.Backdrop
         public event EventHandler? StyleChanged;
         public event EventHandler? CustomStyleChanged;
 
+        private const uint DwmBbEnable = 0x00000001;
+
         private readonly Window _window;
         private readonly AppWindow _appWindow;
         private readonly AppSettings _settings;
+        private readonly IntPtr _hwnd;
+        private bool _hadTransparentBackdrop;
 
         public ThemeStyleHelper(Window window, AppWindow appWindow, AppSettings settings)
         {
             _window = window;
             _appWindow = appWindow;
             _settings = settings;
+            _hwnd = WindowNative.GetWindowHandle(window);
         }
 
         public void SetTransparent()
@@ -34,6 +41,7 @@ namespace WinExSpectrumTest.Backdrop
             {
                 _window.SystemBackdrop = null;
                 _window.SystemBackdrop = new TransparentTintBackdrop(Colors.Transparent);
+                _hadTransparentBackdrop = true;
             }
             catch (Exception ex)
             {
@@ -41,100 +49,110 @@ namespace WinExSpectrumTest.Backdrop
                 Debug.WriteLine($"SetTransparentTitleBar error: {ex.Message}");
             }
         }
+
         public void SetAppStyle()
         {
             try
             {
-                var uiColor = Color.FromArgb(255, 32, 32, 32);
-                if (_settings.AppTheme == "Default")
+                Color uiColor = ResolveUiColor();
+                Color fallbackColor = ResolveFallbackColor(uiColor);
+                bool leavingTransparent = _hadTransparentBackdrop || _window.SystemBackdrop is TransparentTintBackdrop;
+
+                if (_settings.AppStyle == "TransparentTint")
                 {
-                    if (Application.Current.RequestedTheme != ApplicationTheme.Dark)
-                    {
-                        uiColor = Color.FromArgb(255, 255, 255, 255);
-                    }
+                    _window.SystemBackdrop = null;
+                    _window.SystemBackdrop = new TransparentTintBackdrop(Colors.Transparent);
+                    _hadTransparentBackdrop = true;
+                    StyleChanged?.Invoke(this, EventArgs.Empty);
+                    return;
                 }
-                else
+
+                // WinUIEx.TransparentTintBackdrop enables DwmEnableBlurBehindWindow with an empty region
+                // and never disables it on disconnect. Detach it and clear DWM blur-behind before attaching
+                // Acrylic or Mica so the HWND does not stay permanently transparent.
+                if (leavingTransparent)
                 {
-                    if (_settings.AppTheme == "Light")
-                    {
-                        uiColor = Color.FromArgb(255, 255, 255, 255);
-                    }
+                    _window.SystemBackdrop = null;
+                    ResetTransparentBlurBehind();
+                    _hadTransparentBackdrop = false;
                 }
+
                 var backdrop = _window.SystemBackdrop as CustomAcrylicSystemBackdrop;
                 switch (_settings.AppStyle)
                 {
                     case "Acrylic":
                         if (backdrop != null)
                         {
-                            backdrop.UpdateProperties(0.5f, 0.8f, uiColor);
+                            backdrop.UpdateProperties(0.5f, 0.8f, uiColor, fallbackColor);
                         }
                         else
                         {
                             _window.SystemBackdrop = null;
-                            var acrylic = new CustomAcrylicSystemBackdrop
+                            _window.SystemBackdrop = new CustomAcrylicSystemBackdrop
                             {
                                 TintOpacity = 0.5f,
                                 LuminosityOpacity = 0.8f,
-                                TintColor = uiColor
+                                TintColor = uiColor,
+                                FallbackColor = fallbackColor
                             };
-                            _window.SystemBackdrop = acrylic;
                         }
                         break;
                     case "TransparentAcrylic":
-                        float colorOpacity = 0.4f;
+                        const float transparentAcrylicLuminosity = 0.2f;
                         if (backdrop != null)
                         {
-                            backdrop.UpdateProperties(0, colorOpacity, uiColor);
+                            backdrop.UpdateProperties(0f, transparentAcrylicLuminosity, uiColor, fallbackColor);
                         }
                         else
                         {
                             _window.SystemBackdrop = null;
-                            var customAcrylic = new CustomAcrylicSystemBackdrop
+                            _window.SystemBackdrop = new CustomAcrylicSystemBackdrop
                             {
-                                TintOpacity = 0,
-                                LuminosityOpacity = 0,
-                                TintColor = uiColor
+                                TintOpacity = 0f,
+                                LuminosityOpacity = transparentAcrylicLuminosity,
+                                TintColor = uiColor,
+                                FallbackColor = fallbackColor
                             };
-                            _window.SystemBackdrop = customAcrylic;
                         }
                         break;
                     case "Mica":
-                        _window.SystemBackdrop = null;
-                        var mica = new CustomMicaSystemBackdrop
+                        if (_window.SystemBackdrop is CustomMicaSystemBackdrop existingMica)
                         {
-                            MicaKind = MicaKind.Base,
-                            TintOpacity = 0.8f,
-                            TintColor = uiColor
-                        };
-                        _window.SystemBackdrop = mica;
-                        break;
-                    case "TransparentTint":
-                        _window.SystemBackdrop = null;
-                        _window.SystemBackdrop = new TransparentTintBackdrop(Colors.Transparent);
-                        break;
-                    case "CustomAcrylicStyle":
-                        if (backdrop != null)
-                        {
-                            backdrop.UpdateProperties(1.0,
-                                            _settings.CustomAcrylicOpacity,
-                                            Color.FromArgb(_settings.CustomColorAlpha,
-                                                _settings.CustomColorRed,
-                                                _settings.CustomColorGreen,
-                                                _settings.CustomColorBlue));
+                            existingMica.UpdateProperties(MicaKind.Base, 0.8f, uiColor, fallbackColor);
                         }
                         else
                         {
                             _window.SystemBackdrop = null;
-                            var customAcrylic = new CustomAcrylicSystemBackdrop
+                            _window.SystemBackdrop = new CustomMicaSystemBackdrop
+                            {
+                                MicaKind = MicaKind.Base,
+                                TintOpacity = 0.8f,
+                                TintColor = uiColor,
+                                FallbackColor = fallbackColor
+                            };
+                        }
+                        break;
+                    case "CustomAcrylicStyle":
+                        Color customTint = Color.FromArgb(
+                            _settings.CustomColorAlpha,
+                            _settings.CustomColorRed,
+                            _settings.CustomColorGreen,
+                            _settings.CustomColorBlue);
+                        Color customFallback = Color.FromArgb(255, customTint.R, customTint.G, customTint.B);
+                        if (backdrop != null)
+                        {
+                            backdrop.UpdateProperties(1.0, _settings.CustomAcrylicOpacity, customTint, customFallback);
+                        }
+                        else
+                        {
+                            _window.SystemBackdrop = null;
+                            _window.SystemBackdrop = new CustomAcrylicSystemBackdrop
                             {
                                 TintOpacity = 1.0,
                                 LuminosityOpacity = _settings.CustomAcrylicOpacity,
-                                TintColor = Color.FromArgb(_settings.CustomColorAlpha,
-                                                _settings.CustomColorRed,
-                                                _settings.CustomColorGreen,
-                                                _settings.CustomColorBlue)
+                                TintColor = customTint,
+                                FallbackColor = customFallback
                             };
-                            _window.SystemBackdrop = customAcrylic;
                         }
                         break;
                     default:
@@ -143,7 +161,8 @@ namespace WinExSpectrumTest.Backdrop
                         {
                             TintOpacity = 0.5f,
                             LuminosityOpacity = 0.8f,
-                            TintColor = uiColor
+                            TintColor = uiColor,
+                            FallbackColor = fallbackColor
                         };
                         break;
                 }
@@ -162,12 +181,16 @@ namespace WinExSpectrumTest.Backdrop
             {
                 if (_window.SystemBackdrop is CustomAcrylicSystemBackdrop backdrop)
                 {
-                    backdrop.UpdateProperties(1.0,
+                    Color customTint = Color.FromArgb(
+                        _settings.CustomColorAlpha,
+                        _settings.CustomColorRed,
+                        _settings.CustomColorGreen,
+                        _settings.CustomColorBlue);
+                    backdrop.UpdateProperties(
+                        1.0,
                         _settings.CustomAcrylicOpacity,
-                        Color.FromArgb(_settings.CustomColorAlpha,
-                            _settings.CustomColorRed,
-                            _settings.CustomColorGreen,
-                            _settings.CustomColorBlue));
+                        customTint,
+                        Color.FromArgb(255, customTint.R, customTint.G, customTint.B));
                     CustomStyleChanged?.Invoke(this, EventArgs.Empty);
                 }
             }
@@ -247,5 +270,40 @@ namespace WinExSpectrumTest.Backdrop
                 Debug.WriteLine($"SetAppTheme error: {ex.Message}");
             }
         }
+
+        private Color ResolveUiColor()
+        {
+            bool isLight = _settings.AppTheme == "Light"
+                || (_settings.AppTheme == "Default" && Application.Current.RequestedTheme != ApplicationTheme.Dark);
+            return isLight ? Color.FromArgb(255, 255, 255, 255) : Color.FromArgb(255, 32, 32, 32);
+        }
+
+        private static Color ResolveFallbackColor(Color uiColor) =>
+            uiColor.R >= 128 ? Color.FromArgb(255, 243, 243, 243) : Color.FromArgb(255, 32, 32, 32);
+
+        private void ResetTransparentBlurBehind()
+        {
+            if (_hwnd == IntPtr.Zero) return;
+            var blurBehind = new DwmBlurBehind
+            {
+                dwFlags = DwmBbEnable,
+                fEnable = false,
+                hRgnBlur = IntPtr.Zero,
+                fTransitionOnMaximized = false
+            };
+            _ = DwmEnableBlurBehindWindow(_hwnd, ref blurBehind);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct DwmBlurBehind
+        {
+            public uint dwFlags;
+            [MarshalAs(UnmanagedType.Bool)] public bool fEnable;
+            public IntPtr hRgnBlur;
+            [MarshalAs(UnmanagedType.Bool)] public bool fTransitionOnMaximized;
+        }
+
+        [DllImport("dwmapi.dll", ExactSpelling = true)]
+        private static extern int DwmEnableBlurBehindWindow(IntPtr hWnd, ref DwmBlurBehind pBlurBehind);
     }
 }

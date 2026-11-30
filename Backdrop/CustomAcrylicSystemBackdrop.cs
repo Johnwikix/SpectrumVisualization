@@ -10,57 +10,46 @@ namespace WinExSpectrumTest.Backdrop
 {
     public partial class CustomAcrylicSystemBackdrop : SystemBackdrop
     {
-        private DesktopAcrylicController _acrylicController;
-        private SystemBackdropConfiguration _backdropConfiguration;
-        private Microsoft.UI.Dispatching.DispatcherQueue _dispatcherQueue;
+        private DesktopAcrylicController? _acrylicController;
+        private SystemBackdropConfiguration? _backdropConfiguration;
+        private Microsoft.UI.Dispatching.DispatcherQueue? _dispatcherQueue;
 
-        // 保存 window 对象引用
-        private ICompositionSupportsSystemBackdrop _currentTarget;
-        private bool _isConnected = false;
+        private FrameworkElement? _rootElement;
+        private bool _isConnected;
 
-        // 透明度属性
         public double TintOpacity { get; set; } = 0.8;
         public double LuminosityOpacity { get; set; } = 0.7;
-        public Color TintColor { get; set; } = Color.FromArgb(255, 135, 206, 235); // SkyBlue
+        public Color TintColor { get; set; } = Color.FromArgb(255, 32, 32, 32);
+        public Color FallbackColor { get; set; } = Color.FromArgb(255, 32, 32, 32);
 
         protected override void OnTargetConnected(ICompositionSupportsSystemBackdrop connectedTarget, XamlRoot xamlRoot)
         {
-            _currentTarget = connectedTarget;
             _isConnected = true;
-
-            // 获取当前线程的 DispatcherQueue
             _dispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-            _backdropConfiguration = new SystemBackdropConfiguration();
+            // Keep Acrylic live even while the settings window or another app holds input focus.
+            _backdropConfiguration = new SystemBackdropConfiguration { IsInputActive = true };
 
-            // 根据应用当前主题设置背景配置
-            Microsoft.UI.Xaml.FrameworkElement rootElement = xamlRoot.Content as Microsoft.UI.Xaml.FrameworkElement;
-            SetConfigurationSourceTheme(rootElement);
+            _rootElement = xamlRoot.Content as FrameworkElement;
+            if (_rootElement != null)
+            {
+                SetConfigurationSourceTheme(_rootElement);
+                _rootElement.ActualThemeChanged += RootElement_ActualThemeChanged;
+            }
 
-            // 监听主题变更事件
-            rootElement.ActualThemeChanged += RootElement_ActualThemeChanged;
-
-            // 监听窗口状态变更
             if (connectedTarget is Window window)
             {
-                window.Activated += Window_Activated;
                 window.Closed += Window_Closed;
             }
 
-            // 创建并初始化亚克力控制器
-            _acrylicController = new DesktopAcrylicController();
-
-            // 设置透明度和颜色属性
-            SetAcrylicProperties();
-
-            // 激活亚克力效果
-            if (_acrylicController != null)
+            _acrylicController = new DesktopAcrylicController
             {
-                // 设置配置
-                _acrylicController.SetSystemBackdropConfiguration(_backdropConfiguration);
-
-                // 添加目标
-                _acrylicController.AddSystemBackdropTarget(connectedTarget);
-            }
+                TintColor = TintColor,
+                TintOpacity = (float)TintOpacity,
+                LuminosityOpacity = (float)LuminosityOpacity,
+                FallbackColor = FallbackColor
+            };
+            _acrylicController.SetSystemBackdropConfiguration(_backdropConfiguration);
+            _acrylicController.AddSystemBackdropTarget(connectedTarget);
         }
 
         private void RootElement_ActualThemeChanged(FrameworkElement sender, object args)
@@ -73,19 +62,17 @@ namespace WinExSpectrumTest.Backdrop
 
         protected override void OnTargetDisconnected(ICompositionSupportsSystemBackdrop disconnectedTarget)
         {
-            // 清理资源和事件监听
             _isConnected = false;
-            _currentTarget = null;
 
-            if (disconnectedTarget is FrameworkElement element)
+            if (_rootElement != null)
             {
-                element.ActualThemeChanged -= RootElement_ActualThemeChanged;
+                _rootElement.ActualThemeChanged -= RootElement_ActualThemeChanged;
+                _rootElement = null;
+            }
 
-                if (_currentTarget is Window window)
-                {
-                    window.Activated += Window_Activated;
-                    window.Closed += Window_Closed;
-                }
+            if (disconnectedTarget is Window window)
+            {
+                window.Closed -= Window_Closed;
             }
 
             if (_acrylicController != null)
@@ -98,89 +85,64 @@ namespace WinExSpectrumTest.Backdrop
             _backdropConfiguration = null;
         }
 
-        private void Window_Activated(object sender, WindowActivatedEventArgs args)
-        {
-            if (_backdropConfiguration != null)
-            {
-                _backdropConfiguration.IsInputActive = args.WindowActivationState != WindowActivationState.Deactivated;
-            }
-        }
-
         private void Window_Closed(object sender, WindowEventArgs args)
         {
-            // 确保释放资源
             if (_acrylicController != null)
             {
                 _acrylicController.Dispose();
                 _acrylicController = null;
             }
-
             _backdropConfiguration = null;
         }
 
         private void SetConfigurationSourceTheme(FrameworkElement element)
         {
-            if (_backdropConfiguration != null)
+            if (_backdropConfiguration == null) return;
+            _backdropConfiguration.Theme = element.ActualTheme switch
             {
-                switch (element.ActualTheme)
-                {
-                    case ElementTheme.Dark:
-                        _backdropConfiguration.Theme = SystemBackdropTheme.Dark;
-                        break;
-                    case ElementTheme.Light:
-                        _backdropConfiguration.Theme = SystemBackdropTheme.Light;
-                        break;
-                    case ElementTheme.Default:
-                        _backdropConfiguration.Theme = SystemBackdropTheme.Default;
-                        break;
-                }
-            }
+                ElementTheme.Dark => SystemBackdropTheme.Dark,
+                ElementTheme.Light => SystemBackdropTheme.Light,
+                _ => SystemBackdropTheme.Default
+            };
         }
 
-        // 设置亚克力效果的属性
-        private void SetAcrylicProperties()
+        private void ApplyAcrylicProperties()
         {
-            if (_acrylicController == null || _dispatcherQueue == null || !_isConnected)
+            if (_acrylicController == null || _dispatcherQueue == null || !_isConnected) return;
+
+            if (_dispatcherQueue.HasThreadAccess)
             {
-                // 记录日志，帮助诊断问题
-                //System.Diagnostics.Debug.WriteLine("SetAcrylicProperties被调用，但控制器或调度队列无效");
+                ApplyNow();
                 return;
             }
+            _dispatcherQueue.TryEnqueue(ApplyNow);
 
-            _dispatcherQueue.TryEnqueue(() =>
+            void ApplyNow()
             {
                 try
                 {
-                    // 再次检查，因为在队列执行时可能已经变化
                     if (_acrylicController != null && _isConnected)
                     {
-                        // 设置亚克力效果的透明度和颜色
                         _acrylicController.TintColor = TintColor;
                         _acrylicController.TintOpacity = (float)TintOpacity;
                         _acrylicController.LuminosityOpacity = (float)LuminosityOpacity;
-                        System.Diagnostics.Debug.WriteLine($"成功更新亚克力效果 - 颜色: {TintColor}, 不透明度: {TintOpacity}");
-                    }
-                    else
-                    {
-                        System.Diagnostics.Debug.WriteLine("队列执行时控制器已无效");
+                        _acrylicController.FallbackColor = FallbackColor;
                     }
                 }
                 catch (Exception ex)
                 {
                     AppLog.Caught(ex);
-                    System.Diagnostics.Debug.WriteLine($"SetAcrylicProperties error: {ex.Message}");
                 }
-            });
+            }
         }
 
-        // 提供一个公共方法，用于动态更新亚克力效果的透明度
-        public void UpdateProperties(double tintOpacity, double luminosityOpacity, Color tintColor)
+        public void UpdateProperties(double tintOpacity, double luminosityOpacity, Color tintColor, Color? fallbackColor = null)
         {
             TintOpacity = tintOpacity;
             LuminosityOpacity = luminosityOpacity;
             TintColor = tintColor;
-
-            SetAcrylicProperties();
+            FallbackColor = fallbackColor ?? Color.FromArgb(255, tintColor.R, tintColor.G, tintColor.B);
+            ApplyAcrylicProperties();
         }
 
         public void UpdateActiveState(bool isActive)

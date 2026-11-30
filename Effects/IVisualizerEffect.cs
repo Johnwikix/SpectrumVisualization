@@ -2,6 +2,7 @@ using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.Windows.ApplicationModel.Resources;
 using System;
 using WinExSpectrumTest.Audio;
+using WinExSpectrumTest.Backdrop;
 using WinExSpectrumTest.Effects.Folia;
 using WinExSpectrumTest.Effects.Sonic;
 using WinExSpectrumTest.Services;
@@ -20,6 +21,7 @@ namespace WinExSpectrumTest.Effects
         public required MediaInfoService Media { get; init; }
         public required AppSettings Settings { get; init; }
         internal FoliaPlaybackState? Playback { get; init; }
+        internal WallpaperBackdropSurface? BackdropSurface { get; init; }
         public nint WindowHandle { get; init; }
     }
 

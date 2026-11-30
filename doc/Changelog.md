@@ -2,6 +2,12 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-11-30 修复壁纸与全屏模式材质退化为透明并扩展调试覆盖层硬件监控
+
+- `WallpaperBackdropSurface`、`CanvasPanel`、`AuroraRingEffect`、`MainWindow` 与 `DesktopWallpaperReader` 将壁纸/全屏材质层直接渲染到 Win2D `CanvasAnimatedControl` 绘制会话底层（取代易被 `SwapChainPanel` 遮挡的 XAML `Image` + `WriteableBitmap`），按显示器壁纸与填充方式后台烘焙并缓存源图，支持五种材质实时切换、零逐帧分配，并同步驱动极光之环的自适应文字亮度判定。
+- `MainWindow.xaml`、`ThemeStyleHelper`、`CustomAcrylicSystemBackdrop` 与 `CustomMicaSystemBackdrop` 移除默认 `TransparentTintBackdrop` 初始挂接，切出透明材质时显式关闭残留的 `DwmEnableBlurBehindWindow`，统一「透明亚克力」双分支参数，修复控制器断开时的事件泄漏并保持窗口失焦（如操作设置窗）时材质持续生效与正确 `FallbackColor`。
+- `HardwareTelemetrySampler`、`RenderDebugViewModel`、`CanvasPanel` 与双语资源在调试覆盖层中新增后台采样的 CPU/GPU 占用率（整机与进程）、实时频率、功耗、GPU 温度、显存与进程内存/GC 信息（纯 NativeAOT P/Invoke 与动态 NVML/PDH/DXGI/EMI，无需管理员权限，关闭覆盖层时立即停止采集并释放句柄），并移除「提交速率不代表屏幕显示帧率」提示行。
+
 ## 2026-11-30 壁纸模式保留原有窗口材质
 
 - `MainWindow.Wallpaper.cs` 与 `MainWindow.xaml.cs` 移除进入壁纸模式时强制切透明及拦截 `SetAppStyle`/`SetCustomAppStyle` 的逻辑，极光之环等窗口在壁纸模式下保留用户配置的窗口材质并支持实时调整（仅锁定小组件态维持透明）。

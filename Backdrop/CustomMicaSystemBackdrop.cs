@@ -10,57 +10,46 @@ namespace WinExSpectrumTest.Backdrop
 {
     public partial class CustomMicaSystemBackdrop : SystemBackdrop
     {
-        private MicaController _micaController;
-        private SystemBackdropConfiguration _backdropConfiguration;
-        private Microsoft.UI.Dispatching.DispatcherQueue _dispatcherQueue;
+        private MicaController? _micaController;
+        private SystemBackdropConfiguration? _backdropConfiguration;
+        private Microsoft.UI.Dispatching.DispatcherQueue? _dispatcherQueue;
 
-        // 保存 window 对象引用
-        private ICompositionSupportsSystemBackdrop _currentTarget;
-        private bool _isConnected = false;
+        private FrameworkElement? _rootElement;
+        private bool _isConnected;
 
-        // Mica效果属性
         public MicaKind MicaKind { get; set; } = MicaKind.Base;
-        public Color TintColor { get; set; } = Color.FromArgb(255, 135, 206, 235); // SkyBlue
+        public Color TintColor { get; set; } = Color.FromArgb(255, 32, 32, 32);
+        public Color FallbackColor { get; set; } = Color.FromArgb(255, 32, 32, 32);
         public float TintOpacity { get; set; } = 0.8f;
 
         protected override void OnTargetConnected(ICompositionSupportsSystemBackdrop connectedTarget, XamlRoot xamlRoot)
         {
-            _currentTarget = connectedTarget;
             _isConnected = true;
-
-            // 获取当前线程的 DispatcherQueue
             _dispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-            _backdropConfiguration = new SystemBackdropConfiguration();
+            // Keep Mica active even while the settings window or another app holds input focus.
+            _backdropConfiguration = new SystemBackdropConfiguration { IsInputActive = true };
 
-            // 根据应用当前主题设置背景配置
-            Microsoft.UI.Xaml.FrameworkElement rootElement = xamlRoot.Content as Microsoft.UI.Xaml.FrameworkElement;
-            SetConfigurationSourceTheme(rootElement);
+            _rootElement = xamlRoot.Content as FrameworkElement;
+            if (_rootElement != null)
+            {
+                SetConfigurationSourceTheme(_rootElement);
+                _rootElement.ActualThemeChanged += RootElement_ActualThemeChanged;
+            }
 
-            // 监听主题变更事件
-            rootElement.ActualThemeChanged += RootElement_ActualThemeChanged;
-
-            // 监听窗口状态变更
             if (connectedTarget is Window window)
             {
-                window.Activated += Window_Activated;
                 window.Closed += Window_Closed;
             }
 
-            // 创建并初始化云母控制器
-            _micaController = new MicaController();
-
-            // 设置云母效果属性
-            SetMicaProperties();
-
-            // 激活云母效果
-            if (_micaController != null)
+            _micaController = new MicaController
             {
-                // 设置配置
-                _micaController.SetSystemBackdropConfiguration(_backdropConfiguration);
-
-                // 添加目标
-                _micaController.AddSystemBackdropTarget(connectedTarget);
-            }
+                Kind = MicaKind,
+                TintColor = TintColor,
+                TintOpacity = TintOpacity,
+                FallbackColor = FallbackColor
+            };
+            _micaController.SetSystemBackdropConfiguration(_backdropConfiguration);
+            _micaController.AddSystemBackdropTarget(connectedTarget);
         }
 
         private void RootElement_ActualThemeChanged(FrameworkElement sender, object args)
@@ -73,18 +62,16 @@ namespace WinExSpectrumTest.Backdrop
 
         protected override void OnTargetDisconnected(ICompositionSupportsSystemBackdrop disconnectedTarget)
         {
-            // 清理资源和事件监听
             _isConnected = false;
-            _currentTarget = null;
 
-            if (disconnectedTarget is FrameworkElement element)
+            if (_rootElement != null)
             {
-                element.ActualThemeChanged -= RootElement_ActualThemeChanged;
+                _rootElement.ActualThemeChanged -= RootElement_ActualThemeChanged;
+                _rootElement = null;
             }
 
             if (disconnectedTarget is Window window)
             {
-                window.Activated -= Window_Activated;
                 window.Closed -= Window_Closed;
             }
 
@@ -98,96 +85,67 @@ namespace WinExSpectrumTest.Backdrop
             _backdropConfiguration = null;
         }
 
-        private void Window_Activated(object sender, WindowActivatedEventArgs args)
-        {
-            if (_backdropConfiguration != null)
-            {
-                _backdropConfiguration.IsInputActive = args.WindowActivationState != WindowActivationState.Deactivated;
-            }
-        }
-
         private void Window_Closed(object sender, WindowEventArgs args)
         {
-            // 确保释放资源
             if (_micaController != null)
             {
                 _micaController.Dispose();
                 _micaController = null;
             }
-
             _backdropConfiguration = null;
         }
 
         private void SetConfigurationSourceTheme(FrameworkElement element)
         {
-            if (_backdropConfiguration != null)
+            if (_backdropConfiguration == null) return;
+            _backdropConfiguration.Theme = element.ActualTheme switch
             {
-                switch (element.ActualTheme)
-                {
-                    case ElementTheme.Dark:
-                        _backdropConfiguration.Theme = SystemBackdropTheme.Dark;
-                        break;
-                    case ElementTheme.Light:
-                        _backdropConfiguration.Theme = SystemBackdropTheme.Light;
-                        break;
-                    case ElementTheme.Default:
-                        _backdropConfiguration.Theme = SystemBackdropTheme.Default;
-                        break;
-                }
-            }
+                ElementTheme.Dark => SystemBackdropTheme.Dark,
+                ElementTheme.Light => SystemBackdropTheme.Light,
+                _ => SystemBackdropTheme.Default
+            };
         }
 
-        // 设置云母效果的属性
-        private void SetMicaProperties()
+        private void ApplyMicaProperties()
         {
-            if (_micaController == null || _dispatcherQueue == null || !_isConnected)
+            if (_micaController == null || _dispatcherQueue == null || !_isConnected) return;
+
+            if (_dispatcherQueue.HasThreadAccess)
             {
-                // 记录日志，帮助诊断问题
-                System.Diagnostics.Debug.WriteLine("SetMicaProperties被调用，但控制器或调度队列无效");
+                ApplyNow();
                 return;
             }
+            _dispatcherQueue.TryEnqueue(ApplyNow);
 
-            _dispatcherQueue.TryEnqueue(() =>
+            void ApplyNow()
             {
                 try
                 {
-                    // 再次检查，因为在队列执行时可能已经变化
                     if (_micaController != null && _isConnected)
                     {
-                        // 设置云母效果的类型和颜色
                         _micaController.Kind = MicaKind;
                         _micaController.TintColor = TintColor;
                         _micaController.TintOpacity = TintOpacity;
-                        System.Diagnostics.Debug.WriteLine($"成功更新云母效果 - 类型: {MicaKind}, 颜色: {TintColor}, 不透明度: {TintOpacity}");
-                    }
-                    else
-                    {
-                        System.Diagnostics.Debug.WriteLine("队列执行时控制器已无效");
+                        _micaController.FallbackColor = FallbackColor;
                     }
                 }
                 catch (Exception ex)
                 {
                     AppLog.Caught(ex);
-                    System.Diagnostics.Debug.WriteLine($"SetMicaProperties error: {ex.Message}");
                 }
-            });
+            }
         }
 
-        // 提供一个公共方法，用于动态更新云母效果的属性
-        public void UpdateProperties(MicaKind micaKind, float tintOpacity, Color tintColor)
+        public void UpdateProperties(MicaKind micaKind, float tintOpacity, Color tintColor, Color? fallbackColor = null)
         {
             MicaKind = micaKind;
             TintOpacity = tintOpacity;
             TintColor = tintColor;
-
-            SetMicaProperties();
+            FallbackColor = fallbackColor ?? Color.FromArgb(255, tintColor.R, tintColor.G, tintColor.B);
+            ApplyMicaProperties();
         }
 
-        // 检查系统是否支持Mica效果
-        public static bool IsSupported()
-        {
-            return MicaController.IsSupported();
-        }
+        public static bool IsSupported() => MicaController.IsSupported();
 
         public void UpdateActiveState(bool isActive)
         {

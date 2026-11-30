@@ -77,9 +77,9 @@ namespace WinExSpectrumTest
             _appWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
             _appWindow.TitleBar.ExtendsContentIntoTitleBar = true;
             _appWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
-            MyCanvas.Initialize(Settings, _hwnd, analyzer, FoliaPlayback, HdrStatus, Reconstruction);
+            _wallpaperBackdrop = new WallpaperBackdropSurface(DispatcherQueue);
+            MyCanvas.Initialize(Settings, _hwnd, analyzer, FoliaPlayback, HdrStatus, Reconstruction, _wallpaperBackdrop);
             _canvasInitialized = true;
-            _wallpaperBackdrop = new WallpaperBackdropSurface(WallpaperBackdropImage, DispatcherQueue);
             Settings.Changed += OnSettingsChanged;
             MyMainwindow.ActualThemeChanged += MyMainwindow_ActualThemeChanged;
             _appWindow.Resize(new SizeInt32(1024, 1024));
@@ -122,7 +122,11 @@ namespace WinExSpectrumTest
         private void MainWindow_Activated(object sender, WindowActivatedEventArgs args)
         {
             if (_closing) return;
-            if (args.WindowActivationState != WindowActivationState.Deactivated) _windows.MarkActive(this);
+            if (args.WindowActivationState != WindowActivationState.Deactivated)
+            {
+                _windows.MarkActive(this);
+                if (IsFullScreen) UpdateSurfaceBackdrop(immediate: true);
+            }
             if (_dragRegionRegistered) return;
             try
             {
@@ -208,6 +212,7 @@ namespace WinExSpectrumTest
                         if (_closing) return;
                         UpdateDragRegion();
                         UpdateMaximizeGlyph();
+                        if (IsFullScreen) UpdateSurfaceBackdrop(immediate: true);
                     }
                     catch (Exception caughtException2)
                     {
@@ -477,21 +482,58 @@ namespace WinExSpectrumTest
             if (Settings.IsLocked)
             {
                 themeStyleHelper.SetTransparent();
+                _wallpaperBackdrop?.Clear();
                 return;
             }
             themeStyleHelper.SetAppStyle();
+            UpdateSurfaceBackdrop(immediate: true);
         }
 
         public void SetCustomAppStyle()
         {
             if (Settings.IsLocked) return;
             themeStyleHelper.ChangeCustomAcrylicStyle();
+            UpdateSurfaceBackdrop(immediate: false);
         }
 
         public void SetAppTheme()
         {
             SetAppStyle();
             themeStyleHelper.SetAppTheme();
+            UpdateSurfaceBackdrop(immediate: true);
+        }
+
+        private void OnSettingsChanged(string name)
+        {
+            if (_closing) return;
+            if (name is nameof(AppSettings.VisualEffect) or nameof(AppSettings.AppStyle) or nameof(AppSettings.AppTheme))
+            {
+                if (DispatcherQueue.HasThreadAccess) UpdateSurfaceBackdrop(immediate: true);
+                else DispatcherQueue.TryEnqueue(() => UpdateSurfaceBackdrop(immediate: true));
+            }
+        }
+
+        private void MyMainwindow_ActualThemeChanged(FrameworkElement sender, object args) =>
+            UpdateSurfaceBackdrop(immediate: true);
+
+        internal void UpdateSurfaceBackdrop(bool immediate)
+        {
+            if (_wallpaperBackdrop is null) return;
+            if (_closing || Settings.IsLocked || (_wallpaperHost is null && !IsFullScreen)
+                || !string.Equals(Settings.VisualEffect, Effects.AuroraRingEffect.EffectId, StringComparison.Ordinal)
+                || string.Equals(Settings.AppStyle, "TransparentTint", StringComparison.Ordinal))
+            {
+                _wallpaperBackdrop.Clear();
+                return;
+            }
+            var display = _wallpaperHost is not null ? WallpaperDisplay ?? CurrentDisplay : CurrentDisplay;
+            if (display is null)
+            {
+                _wallpaperBackdrop.Clear();
+                return;
+            }
+            double scale = Content?.XamlRoot?.RasterizationScale ?? 1.0;
+            _wallpaperBackdrop.Update(Settings, display.Bounds, (float)scale, immediate);
         }
 
         /// <summary>Activates a specific effect page by registry id.</summary>
@@ -526,6 +568,10 @@ namespace WinExSpectrumTest
             _appWindow.Closing -= AppWindow_Closing;
             _appWindow.Changed -= AppWindow_Changed;
             Activated -= MainWindow_Activated;
+            Settings.Changed -= OnSettingsChanged;
+            if (MyMainwindow is not null) MyMainwindow.ActualThemeChanged -= MyMainwindow_ActualThemeChanged;
+            _wallpaperBackdrop?.Dispose();
+            _wallpaperBackdrop = null;
             if (AppTitleBar is not null)
             {
                 AppTitleBar.Loaded -= AppTitleBar_Loaded;
@@ -578,6 +624,8 @@ namespace WinExSpectrumTest
             }
             IsFullScreen = enabled;
             MainViewModel.IsFullScreen = enabled;
+            if (!enabled) SetAppStyle();
+            else UpdateSurfaceBackdrop(immediate: true);
         }
     }
 }

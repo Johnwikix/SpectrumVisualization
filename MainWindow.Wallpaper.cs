@@ -81,6 +81,7 @@ public sealed partial class MainWindow
                 _wallpaperHost.Refresh(requestedDisplay.Bounds);
                 WallpaperDisplay = requestedDisplay;
                 UpdateWallpaperBottomInset(requestedDisplay);
+                UpdateSurfaceBackdrop(immediate: true);
             }
             return;
         }
@@ -144,6 +145,7 @@ public sealed partial class MainWindow
             _wallpaperHost.Attach(display.Bounds);
             WallpaperDisplay = display;
             UpdateWallpaperBottomInset(display);
+            UpdateSurfaceBackdrop(immediate: true);
             StartWallpaperTimer();
             return true;
         }
@@ -216,6 +218,7 @@ public sealed partial class MainWindow
         AppTitleBar.Opacity = 0;
         if (_restoreLocked) ApplyLock();
         else SetAppStyle();
+        UpdateSurfaceBackdrop(immediate: true);
     }
 
     private void StartWallpaperTimer()
@@ -261,6 +264,7 @@ public sealed partial class MainWindow
         {
             _wallpaperHost.Refresh(display.Bounds);
             UpdateWallpaperBottomInset(display);
+            UpdateSurfaceBackdrop(immediate: true);
             UpdateWallpaperRendering();
         }
         catch (Exception error)
