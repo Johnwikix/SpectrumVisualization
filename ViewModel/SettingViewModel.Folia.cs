@@ -67,7 +67,7 @@ public partial class SettingViewModel
     public string FoliaLyricMode
     {
         get => _settings.FoliaLyricMode;
-        set { if (value != null && (value != "machi" || MachiAvailable)) _settings.FoliaLyricMode = value; }
+        set { if (value != null) _settings.FoliaLyricMode = value; }
     }
     public bool FoliaCoverBackground
     {

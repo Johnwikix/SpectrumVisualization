@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.ApplicationModel.Resources;
 using WinExSpectrumTest.Effects.Folia;
+using WinExSpectrumTest.Effects.Rayscape;
 using WinExSpectrumTest.Extensions;
 using WinExSpectrumTest.Model;
 using WinExSpectrumTest.Service;
@@ -297,7 +298,15 @@ public sealed partial class NotifyIconControl : UserControl
             SettingViewModel viewModel = window.ViewModel;
             viewModel.PrepareSceneMenuCommand.Execute(null);
             foreach (var (model, item) in _scenes)
-                RefreshSceneItem(item, model, model.Tag is FoliaGpuEffect.EffectId ? viewModel.FoliaSceneMenuTitle : null);
+            {
+                string? title = model.Tag switch
+                {
+                    FoliaGpuEffect.EffectId => viewModel.FoliaSceneMenuTitle,
+                    RayscapeGpuEffect.EffectId => viewModel.RayscapeSceneMenuTitle,
+                    _ => null
+                };
+                RefreshSceneItem(item, model, title);
+            }
             _wallpaper.IsChecked = viewModel.WallpaperEnabled;
             _unlock.IsEnabled = CanUnlock(window);
         }

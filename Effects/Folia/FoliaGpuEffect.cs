@@ -12,7 +12,7 @@ namespace WinExSpectrumTest.Effects.Folia;
 
 /// <summary>Single-slot native stage. The host completes the preceding frame before PrepareFrame.
 /// GPU resources and mapped memory are owned exclusively by its render worker.</summary>
-internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITemporalGpuEffect, IMachiRenderEffect, IBottomInsetAwareGpuEffect
+internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITemporalGpuEffect, IBottomInsetAwareGpuEffect
 {
     private readonly FoliaPlaybackState playback;
     private readonly AppSettings _settings;
@@ -88,7 +88,6 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
                     || _metaphorShot >= 0 && shot >= 0 && shot != _metaphorShot;
             }
             return _upload is { Complete: true } upload && upload.Scene.Request.Matches(request) && ChangesSceneTopology(request)
-                && (request.Mode != "machi" || MachiPipelinePrepared)
                 || _lastImageEffect != _settings.FoliaImageEffect || _lastCoverBackground != _settings.FoliaCoverBackground
                 || _nativeStage == FoliaNativeStage.Nebbia && NebbiaWindowSetting() != _nebbiaWindowSetting
                 || metaphorCut;
@@ -129,8 +128,6 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     public void Initialize(in GpuEffectServices services)
     {
         _device = services.Device;
-        _hardwareRaytracing = services.HardwareRaytracing;
-        _vendorInitializationReady = !services.VendorInitializationDeferred;
         _analyzer = services.Analyzer;
         _glyphAtlas = new(_device, _glyphStore, _forceCpuGlyphs);
         _srvStride = (int)_device.GetDescriptorHandleIncrementSize(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView);
@@ -185,7 +182,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     private ID3D12PipelineState Pipeline(string file, string vs, string ps, bool sprites = false, bool temporal = false, bool screen = false)
     {
         string shader = FoliaShaderLibrary.Background(file);
-        int pipelineVersion = file == "Machi" ? 16 : file == "Print" ? 13 : ps is "MachiPanelPS" or "CopyPS" or "TemporalPS" ? 12 : 10;
+        int pipelineVersion = file == "Print" ? 13 : ps is "CopyPS" or "TemporalPS" ? 12 : 10;
         return GpuPipelineCache.Create(_device, new GraphicsPipelineStateDescription
         {
             RootSignature = _root,
@@ -214,25 +211,10 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     public void Resize(in GpuRenderSize size)
     {
         ResetBackgroundTransition();
-        if (_machiBackend != null)
-        {
-            try
-            {
-                _machiBackend.Resize(MachiTraceSize(size), _machiSuperResolutionMode, _machiDlssPreset,
-                    MachiRayReconstructionRequested, MachiDenoisingRequested == MachiDenoisingMode.None);
-            }
-            catch (Exception error)
-            {
-                App.WriteCrashLog("Machi DXR resize", error.Message, error);
-                RecordMachiFailure(_activeRequest);
-                ReleaseStageTargets();
-            }
-        }
-        else ReleaseStageTargets();
+        ReleaseStageTargets();
         _size = size;
         GpuGraphics.DisposeResource(_textures[3]);
-        _textures[3] = Texture(Format.R16G16B16A16_Float, ResourceStates.PixelShaderResource,
-            _hardwareRaytracing ? ResourceFlags.AllowRenderTarget | ResourceFlags.AllowUnorderedAccess : ResourceFlags.AllowRenderTarget);
+        _textures[3] = Texture(Format.R16G16B16A16_Float, ResourceStates.PixelShaderResource, ResourceFlags.AllowRenderTarget);
         _device.CreateRenderTargetView(_textures[3]!, null, Rtv(0));
         if (_textures[4] != null)
         {
@@ -290,7 +272,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _nativeStage = ActiveNativeStage();
         PrepareStageTargets(_nativeStage);
         bool native = _nativeStage != FoliaNativeStage.None;
-        string mode = _hasScene && (_activeRequest.Mode != "machi" || native) ? _activeRequest.Mode : "classic";
+        string mode = _hasScene ? _activeRequest.Mode : "classic";
         string backgroundMode = _hasScene && !native ? _activeRequest.Background : "common";
         float fontScale = _hasScene ? _activeRequest.Scale : 1;
         // Use the same song and clock samples as the pre-frame hard-cut check.
@@ -347,7 +329,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         bool windowBackdrop = nebbia && _nebbiaWindowSetting % 3 == 2;
         // PrepareFrame follows the preceding-frame fence. Exclusive mode resources can
         // be released here instead of retaining the largest visited mode until shutdown.
-        bool needsBloom = mode is "lumiere" or "hanabi" || mode == "machi" && _settings.FoliaMachiBloom;
+        bool needsBloom = mode is "lumiere" or "hanabi";
         if (!needsBloom && _bloom != null)
         {
             _bloom.Dispose();
@@ -600,8 +582,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
 
     private void RecordStageOutput(ID3D12GraphicsCommandList commands, CpuDescriptorHandle target)
     {
-        // Machi has returned its depth to the DXR read state before this copy.
-        Bind(commands, _nativeStage == FoliaNativeStage.Machi ? 3 : 2);
+        Bind(commands, 2);
         if (_temporal)
         {
             if (_depthReadable)

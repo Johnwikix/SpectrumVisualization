@@ -2,6 +2,12 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-01 将 DXR 光追场景独立为第四个效果页「光迹万象」
+
+- `Effects/Rayscape/RayscapeGpuEffect.cs`、`Effects/IVisualizerEffect.cs` 与 `Effects/Folia/*` 将原辞曲新境中的三套 DXR 硬件路径追踪场景拆分为独立效果页 **光迹万象 / Rayscape**（`EffectId = "rayscape"`），并使霓虹灯频谱响应强度脱离「辞曲新境」实时动感总开关，直接由滑块独立控制（`0` 即关闭）。
+- `SettingWindow.xaml`、`SettingViewModel`、`SettingViewModel.TrayMenu`、`NotifyIconControl`、`CanvasPanel` 与双语资源新增「光迹万象」独立设置分页与菜单入口，同步移除「辞曲新境」内嵌的「町景」子项与展开区。
+- `DataJsonService.ApplySettings` 将存量配置中 `VisualEffect == "folia"` 且 `FoliaLyricMode == "machi"` 的用户自动迁移至 `VisualEffect = "rayscape"`（并保留全部 `FoliaMachi*` JSON 字段名及已保存参数）。
+
 ## 2026-12-01 补齐托盘与场景菜单图标
 
 - `NotifyIconControl`、`MenuModel`、`MenuFlyoutExtensions` 与 `SettingViewModel.TrayMenu` 为托盘一级菜单（窗口子菜单、新建窗口）、窗口操作项（显示窗口）以及顶层可视化效果（极光之环、音域回响、辞曲新境）补齐了 Segoe Fluent Icons 图标（并同步覆盖主窗口场景切换菜单）。

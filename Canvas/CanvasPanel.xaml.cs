@@ -105,8 +105,16 @@ public sealed partial class CanvasPanel : UserControl
     {
         var catalog = EffectRegistry.GetCatalog();
         string current = _settings.VisualEffect;
-        int index = Array.FindIndex(catalog, item => item.Id == current);
-        LoadEffect(catalog[(Math.Max(0, index) + direction % catalog.Length + catalog.Length) % catalog.Length].Id);
+        int index = Math.Max(0, Array.FindIndex(catalog, item => item.Id == current));
+        int step = direction < 0 ? -1 : 1;
+        bool skipRayscape = _reconstruction.Known && !_reconstruction.Status.HardwareRaytracing;
+        for (int offset = 1; offset <= catalog.Length; offset++)
+        {
+            string candidate = catalog[(index + step * offset % catalog.Length + catalog.Length) % catalog.Length].Id;
+            if (skipRayscape && candidate == Effects.Rayscape.RayscapeGpuEffect.EffectId) continue;
+            LoadEffect(candidate);
+            return;
+        }
     }
 
     private async Task ApplyRequestedEffectAsync()
@@ -306,6 +314,7 @@ public sealed partial class CanvasPanel : UserControl
     private bool EffectUsesLyrics(string? effectId) => effectId switch
     {
         Effects.Folia.FoliaGpuEffect.EffectId => true,
+        Effects.Rayscape.RayscapeGpuEffect.EffectId => true,
         AuroraRingEffect.EffectId => _settings.AuroraLyricsEnabled,
         Effects.Sonic.SonicTopographyEffect.EffectId => _settings.SonicLyricsEnabled,
         _ => false
@@ -334,10 +343,10 @@ public sealed partial class CanvasPanel : UserControl
         SpectrumCanvasControl.Paused = !aurora;
         ConfigureGpu();
         _media?.SetActive(EffectRegistry.Resolve(_activeId).UsesMedia && CanRender);
-        bool folia = _activeId == Effects.Folia.FoliaGpuEffect.EffectId;
+        bool decodeCover = _activeId is Effects.Folia.FoliaGpuEffect.EffectId or Effects.Rayscape.RayscapeGpuEffect.EffectId;
         bool sonicLyrics = _activeId == Effects.Sonic.SonicTopographyEffect.EffectId && _settings.SonicLyricsEnabled;
         bool usesLyrics = EffectUsesLyrics(_activeId);
-        _foliaPlayback.SetActive(usesLyrics && CanRender, decodeCover: folia);
+        _foliaPlayback.SetActive(usesLyrics && CanRender, decodeCover: decodeCover);
         if (!usesLyrics) _foliaPlayback.ReleaseSong();
         if (_sonicLyricsOverlay != null) _sonicLyricsOverlay.Visibility = sonicLyrics ? Visibility.Visible : Visibility.Collapsed;
         _sonicLyrics?.SetActive(sonicLyrics && CanRender);
@@ -390,7 +399,7 @@ public sealed partial class CanvasPanel : UserControl
         if (name is nameof(AppSettings.FoliaMachiGpuQualityOverride) or nameof(AppSettings.FoliaMachiGpuQuality)
             or nameof(AppSettings.FoliaMachiDenoiser))
         {
-            if (_activeId == Effects.Folia.FoliaGpuEffect.EffectId) ConfigureGpu();
+            if (_activeId == Effects.Rayscape.RayscapeGpuEffect.EffectId) ConfigureGpu();
             return;
         }
         if (name is nameof(AppSettings.HdrEnabled) or nameof(AppSettings.HdrWhiteNits) or nameof(AppSettings.HdrPeakNits)

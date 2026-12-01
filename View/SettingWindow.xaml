@@ -59,6 +59,10 @@
                         FontSize="16"
                         Tag="Folia" />
                     <SelectorBarItem
+                        x:Uid="SettingsSectionRayscape"
+                        FontSize="16"
+                        Tag="Rayscape" />
+                    <SelectorBarItem
                         x:Uid="SettingsSectionAbout"
                         FontSize="16"
                         Tag="About" />
@@ -148,6 +152,10 @@
                                         <ComboBoxItem x:Uid="AuroraEffectOption" Tag="aurora-ring" />
                                         <ComboBoxItem x:Uid="SonicEffectOption" Tag="sonic-topography" />
                                         <ComboBoxItem x:Uid="FoliaEffectOption" Tag="folia" />
+                                        <ComboBoxItem
+                                            x:Uid="RayscapeEffectOption"
+                                            IsEnabled="{x:Bind ViewModel.MachiAvailable, Mode=OneWay}"
+                                            Tag="rayscape" />
                                     </ComboBox>
                                 </controls:SettingsCard>
                             </controls:SettingsExpander.Items>
@@ -730,7 +738,6 @@
                                 <ComboBoxItem x:Uid="FoliaOption_hanabi" Tag="hanabi" />
                                 <ComboBoxItem x:Uid="FoliaOption_metaphor" Tag="metaphor" />
                                 <ComboBoxItem x:Uid="FoliaOption_nebbia" Tag="nebbia" />
-                                <ComboBoxItem x:Uid="FoliaOption_machi" Tag="machi" IsEnabled="{x:Bind ViewModel.MachiAvailable, Mode=OneWay}" />
                             </ComboBox>
                         </controls:SettingsCard>
                         <controls:SettingsExpander x:Uid="FoliaThemeSettings" Margin="10,0,10,0" IsExpanded="False">
@@ -792,162 +799,6 @@
                             x:Uid="FoliaLyricModeSection"
                             Margin="10,20,10,10"
                             FontSize="16" />
-                        <controls:SettingsExpander
-                            x:Uid="FoliaMachiSettings"
-                            Margin="10,0,10,0"
-                            IsExpanded="False"
-                            Description="{x:Bind ViewModel.MachiRendererStatus, Mode=OneWay}">
-                            <controls:SettingsExpander.Items>
-                                <controls:SettingsCard x:Uid="FoliaMachiScene">
-                                    <ComboBox Width="220" SelectedValue="{x:Bind ViewModel.FoliaMachiScene, Mode=TwoWay}" SelectedValuePath="Tag">
-                                        <ComboBoxItem x:Uid="MachiSceneAuto" Tag="auto" />
-                                        <ComboBoxItem x:Uid="MachiSceneKonbini" Tag="konbini" />
-                                        <ComboBoxItem x:Uid="MachiSceneStation" Tag="station" />
-                                        <ComboBoxItem x:Uid="MachiSceneKowloon" Tag="kowloon" />
-                                    </ComboBox>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaMachiTimeOfDay">
-                                    <ComboBox Width="220" SelectedValue="{x:Bind ViewModel.FoliaMachiTimeOfDay, Mode=TwoWay}" SelectedValuePath="Tag">
-                                        <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_auto" Tag="auto" />
-                                        <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_cycle" Tag="cycle" />
-                                        <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_day" Tag="day" />
-                                        <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_dusk" Tag="dusk" />
-                                        <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_night" Tag="night" />
-                                    </ComboBox>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaMachiWeather">
-                                    <ComboBox Width="220" SelectedValue="{x:Bind ViewModel.FoliaMachiWeather, Mode=TwoWay}" SelectedValuePath="Tag">
-                                        <ComboBoxItem x:Uid="FoliaMachiWeather_auto" Tag="auto" />
-                                        <ComboBoxItem x:Uid="FoliaMachiWeather_clear" Tag="clear" />
-                                        <ComboBoxItem x:Uid="FoliaMachiWeather_rain" Tag="rain" />
-                                        <ComboBoxItem x:Uid="FoliaMachiWeather_snow" Tag="snow" />
-                                        <ComboBoxItem x:Uid="FoliaMachiWeather_fog" Tag="fog" />
-                                    </ComboBox>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaMachiMotion">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaMachiMotion, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaMachiFocalLengthCard" x:Uid="FoliaMachiFocalLength">
-                                    <StackPanel Orientation="Horizontal" Spacing="12">
-                                        <Slider Width="160"
-                                            Minimum="{x:Bind model:AppSettings.MachiMinimumFocalLengthMm}"
-                                            Maximum="{x:Bind model:AppSettings.MachiMaximumFocalLengthMm}"
-                                            SmallChange="1" LargeChange="5" StepFrequency="1"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaMachiFocalLengthCard}"
-                                            Value="{x:Bind ViewModel.FoliaMachiFocalLengthMm, Mode=TwoWay}" />
-                                        <TextBlock Width="28" VerticalAlignment="Center" Text="{x:Bind ViewModel.FoliaMachiFocalLengthMm, Mode=OneWay}" />
-                                    </StackPanel>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaMachiDenoiserCard" x:Uid="FoliaMachiDenoiser">
-                                    <ComboBox
-                                        Width="220"
-                                        AutomationProperties.LabeledBy="{x:Bind FoliaMachiDenoiserCard}"
-                                        SelectedIndex="{x:Bind ViewModel.FoliaMachiDenoiserIndex, Mode=TwoWay}">
-                                        <ComboBoxItem Content="NRD" />
-                                        <ComboBoxItem Content="DLSS Ray Reconstruction" />
-                                        <ComboBoxItem x:Uid="FoliaMachiDenoiserNone" />
-                                    </ComboBox>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaMachiSamplesPerPixelCard" x:Uid="FoliaMachiSamplesPerPixel">
-                                    <StackPanel Orientation="Horizontal" Spacing="12">
-                                        <Slider Width="160" Minimum="1" Maximum="{x:Bind model:AppSettings.MachiSamplesPerPixelLimit}"
-                                            SmallChange="1" LargeChange="4" StepFrequency="1"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaMachiSamplesPerPixelCard}"
-                                            Value="{x:Bind ViewModel.FoliaMachiSamplesPerPixel, Mode=TwoWay}" />
-                                        <TextBlock Width="28" VerticalAlignment="Center" Text="{x:Bind ViewModel.FoliaMachiSamplesPerPixel, Mode=OneWay}" />
-                                    </StackPanel>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaMachiMaxBouncesCard" x:Uid="FoliaMachiMaxBounces">
-                                    <StackPanel Orientation="Horizontal" Spacing="12">
-                                        <Slider Width="160" Minimum="1" Maximum="{x:Bind model:AppSettings.MachiBounceLimit}"
-                                            SmallChange="1" LargeChange="4" StepFrequency="1"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaMachiMaxBouncesCard}"
-                                            Value="{x:Bind ViewModel.FoliaMachiMaxBounces, Mode=TwoWay}" />
-                                        <TextBlock Width="28" VerticalAlignment="Center" Text="{x:Bind ViewModel.FoliaMachiMaxBounces, Mode=OneWay}" />
-                                    </StackPanel>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaMachiChromaticAberrationCard" x:Uid="FoliaMachiChromaticAberration">
-                                    <ToggleSwitch
-                                        AutomationProperties.LabeledBy="{x:Bind FoliaMachiChromaticAberrationCard}"
-                                        IsOn="{x:Bind ViewModel.FoliaMachiChromaticAberration, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaMachiDepthOfFieldCard" x:Uid="FoliaMachiDepthOfField">
-                                    <ToggleSwitch
-                                        AutomationProperties.LabeledBy="{x:Bind FoliaMachiDepthOfFieldCard}"
-                                        IsOn="{x:Bind ViewModel.FoliaMachiDepthOfField, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaMachiBloomCard" x:Uid="FoliaMachiBloom">
-                                    <ToggleSwitch
-                                        AutomationProperties.LabeledBy="{x:Bind FoliaMachiBloomCard}"
-                                        IsOn="{x:Bind ViewModel.FoliaMachiBloom, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard
-                                    x:Name="FoliaMachiNeonStrengthCard"
-                                    x:Uid="FoliaMachiNeonStrength"
-                                    IsEnabled="{x:Bind ViewModel.FoliaRealtimeMotion, Mode=OneWay}">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaMachiNeonStrengthSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaMachiNeonStrengthSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Minimum="0"
-                                            Maximum="2"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaMachiNeonStrengthCard}"
-                                            Value="{x:Bind ViewModel.FoliaMachiNeonStrength, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaMachiGpuQualityOverride">
-                                    <ToggleSwitch
-                                        x:Uid="FoliaMachiGpuQualityToggle"
-                                        AutomationProperties.AutomationId="FoliaMachiGpuQualityOverride"
-                                        IsOn="{x:Bind ViewModel.FoliaMachiGpuQualityOverride, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard
-                                    x:Uid="FoliaMachiAntiAliasing"
-                                    IsEnabled="{x:Bind ViewModel.FoliaMachiGpuQualityOverride, Mode=OneWay}">
-                                    <ComboBox
-                                        x:Uid="GpuAntiAliasingCombo"
-                                        Width="220"
-                                        AutomationProperties.AutomationId="FoliaMachiAntiAliasing"
-                                        SelectedIndex="{x:Bind ViewModel.FoliaMachiAntiAliasingIndex, Mode=TwoWay}">
-                                        <ComboBoxItem x:Uid="GpuAntiAliasingOff" />
-                                        <ComboBoxItem Content="FXAA" />
-                                        <ComboBoxItem Content="SMAA 1x" />
-                                        <ComboBoxItem Content="XeSS" IsEnabled="{x:Bind ViewModel.GpuXeSSAvailable, Mode=OneWay}" />
-                                        <ComboBoxItem Content="FSR 3.1" IsEnabled="{x:Bind ViewModel.GpuFsrAvailable, Mode=OneWay}" />
-                                        <ComboBoxItem Content="DLSS" IsEnabled="{x:Bind ViewModel.GpuDlssAvailable, Mode=OneWay}" />
-                                    </ComboBox>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard
-                                    x:Uid="GpuRenderScale"
-                                    IsEnabled="{x:Bind ViewModel.FoliaMachiGpuQualityOverride, Mode=OneWay}">
-                                    <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="12">
-                                        <Slider
-                                            x:Uid="GpuRenderScaleSlider"
-                                            Width="220"
-                                            AutomationProperties.AutomationId="FoliaMachiRenderScale"
-                                            LargeChange="10"
-                                            Maximum="100"
-                                            Minimum="1"
-                                            SmallChange="1"
-                                            StepFrequency="1"
-                                            Value="{x:Bind ViewModel.FoliaMachiRenderScale, Mode=TwoWay}" />
-                                        <TextBlock
-                                            Width="48"
-                                            VerticalAlignment="Center"
-                                            Text="{x:Bind ViewModel.FoliaMachiRenderScaleLabel, Mode=OneWay}" />
-                                    </StackPanel>
-                                </controls:SettingsCard>
-                            </controls:SettingsExpander.Items>
-                        </controls:SettingsExpander>
                         <controls:SettingsExpander
                             x:Uid="FoliaFumeSettings"
                             Margin="10,0,10,0"
@@ -2147,6 +1998,207 @@
                                     Value="{x:Bind ViewModel.FoliaFontWeight, Mode=TwoWay}" />
                             </Grid>
                         </controls:SettingsCard>
+                        <TextBlock
+                            x:Uid="FoliaSourceSection"
+                            Margin="10,20,10,10"
+                            FontSize="16" />
+                        <controls:SettingsCard x:Uid="FoliaLyricsSource" Margin="10,0,10,0">
+                            <StackPanel MaxWidth="380" Spacing="8">
+                                <TextBlock Text="{x:Bind ViewModel.FoliaLyricsStatus, Mode=OneWay}" TextWrapping="Wrap" />
+                                <Button
+                                    x:Uid="FoliaRetry"
+                                    HorizontalAlignment="Right"
+                                    Command="{x:Bind ViewModel.RetryFoliaLyricsCommand}" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+                    </StackPanel>
+                </ScrollView>
+            </controls:Case>
+            <!--  光迹万象（独立 DXR 硬件路径追踪场景页）  -->
+            <controls:Case Value="Rayscape">
+                <ScrollView>
+                    <StackPanel Margin="32,0,32,24" Spacing="4">
+                        <StackPanel.ChildrenTransitions>
+                            <EntranceThemeTransition FromVerticalOffset="100" IsStaggeringEnabled="True" />
+                            <RepositionThemeTransition IsStaggeringEnabled="False" />
+                        </StackPanel.ChildrenTransitions>
+                        <TextBlock
+                            x:Uid="RayscapeIntroduction"
+                            Margin="10,8,10,12"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            TextWrapping="Wrap" />
+                        <controls:SettingsCard x:Uid="RayscapeStatusCard" Margin="10,0,10,0">
+                            <TextBlock
+                                MaxWidth="380"
+                                Text="{x:Bind ViewModel.MachiRendererStatus, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                        </controls:SettingsCard>
+                        <TextBlock
+                            x:Uid="RayscapeSceneSection"
+                            Margin="10,20,0,10"
+                            FontSize="16" />
+                        <controls:SettingsCard x:Uid="FoliaMachiScene" Margin="10,0,10,0">
+                            <ComboBox Width="220" SelectedValue="{x:Bind ViewModel.FoliaMachiScene, Mode=TwoWay}" SelectedValuePath="Tag">
+                                <ComboBoxItem x:Uid="MachiSceneAuto" Tag="auto" />
+                                <ComboBoxItem x:Uid="MachiSceneKonbini" Tag="konbini" />
+                                <ComboBoxItem x:Uid="MachiSceneStation" Tag="station" />
+                                <ComboBoxItem x:Uid="MachiSceneKowloon" Tag="kowloon" />
+                            </ComboBox>
+                        </controls:SettingsCard>
+                        <controls:SettingsCard x:Uid="FoliaMachiTimeOfDay" Margin="10,0,10,0">
+                            <ComboBox Width="220" SelectedValue="{x:Bind ViewModel.FoliaMachiTimeOfDay, Mode=TwoWay}" SelectedValuePath="Tag">
+                                <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_auto" Tag="auto" />
+                                <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_cycle" Tag="cycle" />
+                                <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_day" Tag="day" />
+                                <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_dusk" Tag="dusk" />
+                                <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_night" Tag="night" />
+                            </ComboBox>
+                        </controls:SettingsCard>
+                        <controls:SettingsCard x:Uid="FoliaMachiWeather" Margin="10,0,10,0">
+                            <ComboBox Width="220" SelectedValue="{x:Bind ViewModel.FoliaMachiWeather, Mode=TwoWay}" SelectedValuePath="Tag">
+                                <ComboBoxItem x:Uid="FoliaMachiWeather_auto" Tag="auto" />
+                                <ComboBoxItem x:Uid="FoliaMachiWeather_clear" Tag="clear" />
+                                <ComboBoxItem x:Uid="FoliaMachiWeather_rain" Tag="rain" />
+                                <ComboBoxItem x:Uid="FoliaMachiWeather_snow" Tag="snow" />
+                                <ComboBoxItem x:Uid="FoliaMachiWeather_fog" Tag="fog" />
+                            </ComboBox>
+                        </controls:SettingsCard>
+                        <TextBlock
+                            x:Uid="RayscapeCameraSection"
+                            Margin="10,20,0,10"
+                            FontSize="16" />
+                        <controls:SettingsCard x:Uid="FoliaMachiMotion" Margin="10,0,10,0">
+                            <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaMachiMotion, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+                        <controls:SettingsCard x:Name="FoliaMachiFocalLengthCard" x:Uid="FoliaMachiFocalLength" Margin="10,0,10,0">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Slider Width="160"
+                                    Minimum="{x:Bind model:AppSettings.MachiMinimumFocalLengthMm}"
+                                    Maximum="{x:Bind model:AppSettings.MachiMaximumFocalLengthMm}"
+                                    SmallChange="1" LargeChange="5" StepFrequency="1"
+                                    AutomationProperties.LabeledBy="{x:Bind FoliaMachiFocalLengthCard}"
+                                    Value="{x:Bind ViewModel.FoliaMachiFocalLengthMm, Mode=TwoWay}" />
+                                <TextBlock Width="28" VerticalAlignment="Center" Text="{x:Bind ViewModel.FoliaMachiFocalLengthMm, Mode=OneWay}" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+                        <controls:SettingsCard x:Name="FoliaMachiChromaticAberrationCard" x:Uid="FoliaMachiChromaticAberration" Margin="10,0,10,0">
+                            <ToggleSwitch
+                                AutomationProperties.LabeledBy="{x:Bind FoliaMachiChromaticAberrationCard}"
+                                IsOn="{x:Bind ViewModel.FoliaMachiChromaticAberration, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+                        <controls:SettingsCard x:Name="FoliaMachiDepthOfFieldCard" x:Uid="FoliaMachiDepthOfField" Margin="10,0,10,0">
+                            <ToggleSwitch
+                                AutomationProperties.LabeledBy="{x:Bind FoliaMachiDepthOfFieldCard}"
+                                IsOn="{x:Bind ViewModel.FoliaMachiDepthOfField, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+                        <controls:SettingsCard x:Name="FoliaMachiBloomCard" x:Uid="FoliaMachiBloom" Margin="10,0,10,0">
+                            <ToggleSwitch
+                                AutomationProperties.LabeledBy="{x:Bind FoliaMachiBloomCard}"
+                                IsOn="{x:Bind ViewModel.FoliaMachiBloom, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+                        <controls:SettingsCard
+                            x:Name="FoliaMachiNeonStrengthCard"
+                            x:Uid="FoliaMachiNeonStrength"
+                            Margin="10,0,10,0">
+                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    TextAlignment="Right"
+                                    Style="{StaticResource BodyTextBlockStyle}"
+                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaMachiNeonStrengthSlider.Value), Mode=OneWay}" />
+                                <Slider
+                                    x:Name="FoliaMachiNeonStrengthSlider"
+                                    Grid.Column="1"
+                                    Style="{StaticResource FoliaSliderStyle}"
+                                    Minimum="0"
+                                    Maximum="2"
+                                    SmallChange="0.05"
+                                    LargeChange="0.25"
+                                    StepFrequency="0.05"
+                                    AutomationProperties.LabeledBy="{x:Bind FoliaMachiNeonStrengthCard}"
+                                    Value="{x:Bind ViewModel.FoliaMachiNeonStrength, Mode=TwoWay}" />
+                            </Grid>
+                        </controls:SettingsCard>
+                        <TextBlock
+                            x:Uid="RayscapeQualitySection"
+                            Margin="10,20,0,10"
+                            FontSize="16" />
+                        <controls:SettingsCard x:Name="FoliaMachiDenoiserCard" x:Uid="FoliaMachiDenoiser" Margin="10,0,10,0">
+                            <ComboBox
+                                Width="220"
+                                AutomationProperties.LabeledBy="{x:Bind FoliaMachiDenoiserCard}"
+                                SelectedIndex="{x:Bind ViewModel.FoliaMachiDenoiserIndex, Mode=TwoWay}">
+                                <ComboBoxItem Content="NRD" />
+                                <ComboBoxItem Content="DLSS Ray Reconstruction" />
+                                <ComboBoxItem x:Uid="FoliaMachiDenoiserNone" />
+                            </ComboBox>
+                        </controls:SettingsCard>
+                        <controls:SettingsCard x:Name="FoliaMachiSamplesPerPixelCard" x:Uid="FoliaMachiSamplesPerPixel" Margin="10,0,10,0">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Slider Width="160" Minimum="1" Maximum="{x:Bind model:AppSettings.MachiSamplesPerPixelLimit}"
+                                    SmallChange="1" LargeChange="4" StepFrequency="1"
+                                    AutomationProperties.LabeledBy="{x:Bind FoliaMachiSamplesPerPixelCard}"
+                                    Value="{x:Bind ViewModel.FoliaMachiSamplesPerPixel, Mode=TwoWay}" />
+                                <TextBlock Width="28" VerticalAlignment="Center" Text="{x:Bind ViewModel.FoliaMachiSamplesPerPixel, Mode=OneWay}" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+                        <controls:SettingsCard x:Name="FoliaMachiMaxBouncesCard" x:Uid="FoliaMachiMaxBounces" Margin="10,0,10,0">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Slider Width="160" Minimum="1" Maximum="{x:Bind model:AppSettings.MachiBounceLimit}"
+                                    SmallChange="1" LargeChange="4" StepFrequency="1"
+                                    AutomationProperties.LabeledBy="{x:Bind FoliaMachiMaxBouncesCard}"
+                                    Value="{x:Bind ViewModel.FoliaMachiMaxBounces, Mode=TwoWay}" />
+                                <TextBlock Width="28" VerticalAlignment="Center" Text="{x:Bind ViewModel.FoliaMachiMaxBounces, Mode=OneWay}" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+                        <controls:SettingsExpander
+                            x:Uid="FoliaMachiGpuQualityOverride"
+                            Margin="10,0,10,0"
+                            IsExpanded="False">
+                            <ToggleSwitch
+                                x:Uid="FoliaMachiGpuQualityToggle"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="FoliaMachiGpuQualityOverride"
+                                IsOn="{x:Bind ViewModel.FoliaMachiGpuQualityOverride, Mode=TwoWay}" />
+                            <controls:SettingsExpander.Items>
+                                <controls:SettingsCard
+                                    x:Uid="FoliaMachiAntiAliasing"
+                                    IsEnabled="{x:Bind ViewModel.FoliaMachiGpuQualityOverride, Mode=OneWay}">
+                                    <ComboBox
+                                        x:Uid="GpuAntiAliasingCombo"
+                                        Width="220"
+                                        AutomationProperties.AutomationId="FoliaMachiAntiAliasing"
+                                        SelectedIndex="{x:Bind ViewModel.FoliaMachiAntiAliasingIndex, Mode=TwoWay}">
+                                        <ComboBoxItem x:Uid="GpuAntiAliasingOff" />
+                                        <ComboBoxItem Content="FXAA" />
+                                        <ComboBoxItem Content="SMAA 1x" />
+                                        <ComboBoxItem Content="XeSS" IsEnabled="{x:Bind ViewModel.GpuXeSSAvailable, Mode=OneWay}" />
+                                        <ComboBoxItem Content="FSR 3.1" IsEnabled="{x:Bind ViewModel.GpuFsrAvailable, Mode=OneWay}" />
+                                        <ComboBoxItem Content="DLSS" IsEnabled="{x:Bind ViewModel.GpuDlssAvailable, Mode=OneWay}" />
+                                    </ComboBox>
+                                </controls:SettingsCard>
+                                <controls:SettingsCard
+                                    x:Uid="GpuRenderScale"
+                                    IsEnabled="{x:Bind ViewModel.FoliaMachiGpuQualityOverride, Mode=OneWay}">
+                                    <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="12">
+                                        <Slider
+                                            x:Uid="GpuRenderScaleSlider"
+                                            Width="220"
+                                            AutomationProperties.AutomationId="FoliaMachiRenderScale"
+                                            LargeChange="10"
+                                            Maximum="100"
+                                            Minimum="1"
+                                            SmallChange="1"
+                                            StepFrequency="1"
+                                            Value="{x:Bind ViewModel.FoliaMachiRenderScale, Mode=TwoWay}" />
+                                        <TextBlock
+                                            Width="48"
+                                            VerticalAlignment="Center"
+                                            Text="{x:Bind ViewModel.FoliaMachiRenderScaleLabel, Mode=OneWay}" />
+                                    </StackPanel>
+                                </controls:SettingsCard>
+                            </controls:SettingsExpander.Items>
+                        </controls:SettingsExpander>
                         <TextBlock
                             x:Uid="FoliaSourceSection"
                             Margin="10,20,10,10"

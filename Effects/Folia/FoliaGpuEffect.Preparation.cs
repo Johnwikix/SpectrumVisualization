@@ -16,17 +16,9 @@ internal sealed unsafe partial class FoliaGpuEffect
     {
         float dpi = _size.PixelsPerDip;
         string mode = _settings.FoliaLyricMode;
-        string machiScene = _settings.FoliaMachiScene;
-        if (_failedMachiSelection is { } failed && (mode != "machi" || !ReferenceEquals(song, failed.Song)
-            || machiScene != failed.Scene || _settings.FoliaMachiDenoiser != failed.Denoiser))
-            _failedMachiSelection = null;
-        if (mode == "machi" && (!_hardwareRaytracing || _failedMachiSelection != null)) mode = "classic";
-        string? idleScene = null;
-        if (mode == "machi" && machiScene == "auto" && song.Title.Length == 0 && _machiPlan != null)
-            idleScene = _activeRequest.Song.Title.Length != 0 ? _machiPlan.SceneId : _activeRequest.MachiIdleScene;
         return new(song, _settings.FoliaFontFamily, _settings.FoliaFontWeight,
             mode, _settings.FoliaBackground, _size.OutputWidth / dpi,
-            _size.OutputHeight / dpi, _settings.FoliaFontScale, _settings.FoliaTemperaDecor, _settings.FoliaResolvedTheme, machiScene, idleScene,
+            _size.OutputHeight / dpi, _settings.FoliaFontScale, _settings.FoliaTemperaDecor, _settings.FoliaResolvedTheme, "auto", null,
             _settings.SubtitleFontFamily);
     }
 
@@ -41,7 +33,6 @@ internal sealed unsafe partial class FoliaGpuEffect
         _glyphAtlas.FinishFrame();
         if (!_hasRequest || !_requested.Matches(request))
         {
-            if (request.Mode == "machi") BeginMachiPipelinePreparation();
             _requested = request;
             _hasRequest = true;
             if (_upload != null && !_upload.CanRetainFor(request))
@@ -64,8 +55,6 @@ internal sealed unsafe partial class FoliaGpuEffect
                     App.WriteCrashLog("Folia scene preparation", ready.Error.Message, ready.Error);
                     _upload?.Dispose();
                     _upload = null;
-                    if (request.Mode == "machi")
-                        RecordMachiFailure(request);
                 }
                 _preparation.Retire(ready);
             }
@@ -105,8 +94,7 @@ internal sealed unsafe partial class FoliaGpuEffect
         }
         // A mode or background replacement still commits on the reset frame. Lyric and
         // artwork updates within a stage use local rejection and can commit immediately.
-        bool pipelineReady = request.Mode != "machi" || FinishMachiPipelinePreparation(request);
-        bool canCommit = pipelineReady && candidate is { Complete: true }
+        bool canCommit = candidate is { Complete: true }
             && (!_temporal || _frame.Reset || !ChangesSceneTopology(request));
         if (canCommit && _transitionPending)
         {
@@ -150,8 +138,6 @@ internal sealed unsafe partial class FoliaGpuEffect
             _hanabi = plan.Hanabi;
             _metaphor = plan.Metaphor;
             _nebbia = plan.Nebbia;
-            _machi = plan.Machi;
-            _machiPlan = plan.MachiPlan;
             _latent.SetPalette(request.Song, scene.Colors);
             _activeRequest = request;
             CommitBackgroundTransition();

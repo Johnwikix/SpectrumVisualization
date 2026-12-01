@@ -355,7 +355,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="ResetSettingsDialogMessage" xml:space="preserve"><value>Restore default visualizer settings while keeping the window name, position, and preferred display.</value></data>
   <data name="ResetSettingsDialogConfirm" xml:space="preserve"><value>Reset</value></data>
   <data name="ResetSettingsDialogCancel" xml:space="preserve"><value>Cancel</value></data>
-  <data name="GpuSettingsScope.Text" xml:space="preserve"><value>GPU quality applies to effects drawn directly to the swap chain, including Sonic Topography and Folia Major. Machi can override anti-aliasing and render scale in its own settings.</value></data>
+  <data name="GpuSettingsScope.Text" xml:space="preserve"><value>GPU quality applies to effects drawn directly to the swap chain, including Sonic Topography, Folia, and Rayscape. Rayscape can override anti-aliasing and render scale in its own settings.</value></data>
   <data name="GpuAntiAliasing.Description" xml:space="preserve"><value>FXAA / SMAA smooth edges. XeSS / FSR / DLSS use temporal reconstruction and require effect depth and motion vectors. Unsupported modes fall back to FXAA.</value></data>
   <data name="GpuReconstructionStatus.Header" xml:space="preserve"><value>Current GPU rendering status</value></data>
   <data name="GpuReconstructionWin2D" xml:space="preserve"><value>A Win2D effect is active. Saved GPU quality settings apply when switching to a GPU effect.</value></data>
@@ -418,10 +418,17 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaModeName_hanabi" xml:space="preserve"><value>Hanabi</value></data>
   <data name="FoliaModeName_metaphor" xml:space="preserve"><value>Metaphor</value></data>
   <data name="FoliaModeName_nebbia" xml:space="preserve"><value>Nebbia</value></data>
-  <data name="FoliaModeName_machi" xml:space="preserve"><value>Machi</value></data>
   <data name="FoliaOption_hanabi.Content" xml:space="preserve"><value>Hanabi</value></data>
   <data name="FoliaOption_metaphor.Content" xml:space="preserve"><value>Metaphor</value></data>
   <data name="FoliaOption_nebbia.Content" xml:space="preserve"><value>Nebbia</value></data>
+  <data name="RayscapeEffectName" xml:space="preserve"><value>Rayscape</value></data>
+  <data name="RayscapeEffectOption.Content" xml:space="preserve"><value>Rayscape</value></data>
+  <data name="SettingsSectionRayscape.Text" xml:space="preserve"><value>Rayscape</value></data>
+  <data name="RayscapeIntroduction.Text" xml:space="preserve"><value>Real-time 3D scenes powered by hardware ray tracing (DXR) and path tracing, featuring dynamic weather, lyric signage, and audio-reactive lighting. HDR, DLSS presets, and subtitle typography follow General settings.</value></data>
+  <data name="RayscapeStatusCard.Header" xml:space="preserve"><value>Ray tracing status</value></data>
+  <data name="RayscapeSceneSection.Text" xml:space="preserve"><value>Scene and environment</value></data>
+  <data name="RayscapeCameraSection.Text" xml:space="preserve"><value>Camera and atmosphere</value></data>
+  <data name="RayscapeQualitySection.Text" xml:space="preserve"><value>Ray tracing and quality</value></data>
   <data name="FoliaMachiTimeOfDay.Header" xml:space="preserve"><value>Time of day</value></data>
   <data name="FoliaMachiTimeOfDay_auto.Content" xml:space="preserve"><value>Automatic</value></data>
   <data name="FoliaMachiTimeOfDay_cycle.Content" xml:space="preserve"><value>Day–night cycle (4 minutes)</value></data>
@@ -434,7 +441,6 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaMachiWeather_rain.Content" xml:space="preserve"><value>Rain</value></data>
   <data name="FoliaMachiWeather_snow.Content" xml:space="preserve"><value>Snow</value></data>
   <data name="FoliaMachiWeather_fog.Content" xml:space="preserve"><value>Fog</value></data>
-  <data name="FoliaMachiSettings.Header" xml:space="preserve"><value>Machi settings</value></data>
   <data name="FoliaMachiScene.Header" xml:space="preserve"><value>Scene</value></data>
   <data name="FoliaMachiMotion.Header" xml:space="preserve"><value>Camera drift</value></data>
   <data name="FoliaMachiFocalLength.Header" xml:space="preserve"><value>Focal length (mm)</value></data>
@@ -450,14 +456,14 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaMachiBloom.Header" xml:space="preserve"><value>Bloom</value></data>
   <data name="FoliaMachiBloom.Description" xml:space="preserve"><value>Bloom and horizontal light streaks.</value></data>
   <data name="FoliaMachiNeonStrength.Header" xml:space="preserve"><value>Neon response strength</value></data>
-  <data name="FoliaMachiNeonStrength.Description" xml:space="preserve"><value>Adjusts how much neon colors shift with the music spectrum when realtime motion is on.</value></data>
+  <data name="FoliaMachiNeonStrength.Description" xml:space="preserve"><value>Adjusts how much neon colors shift with the music spectrum; 0 disables it.</value></data>
   <data name="MachiRawActive" xml:space="preserve"><value>Hardware path tracing without denoising is active.</value></data>
   <data name="MachiRawSuperResolutionActive" xml:space="preserve"><value>Hardware path tracing without denoising is using {0}.</value></data>
   <data name="MachiRawFallback" xml:space="preserve"><value>The selected reconstruction mode is unavailable. Using FXAA without denoising.</value></data>
   <data name="MachiRawScaleUnsupported" xml:space="preserve"><value>The selected reconstruction mode does not support this input size. Using FXAA without denoising.</value></data>
   <data name="FoliaMachiGpuQualityOverride.Header" xml:space="preserve"><value>Override GPU quality</value></data>
-  <data name="FoliaMachiGpuQualityOverride.Description" xml:space="preserve"><value>Set anti-aliasing and render scale together for this mode. When off, both follow global GPU quality.</value></data>
-  <data name="FoliaMachiGpuQualityToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Override Machi GPU quality</value></data>
+  <data name="FoliaMachiGpuQualityOverride.Description" xml:space="preserve"><value>Set anti-aliasing and render scale together for Rayscape. When off, both follow global GPU quality.</value></data>
+  <data name="FoliaMachiGpuQualityToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Override Rayscape GPU quality</value></data>
   <data name="FoliaMachiAntiAliasing.Header" xml:space="preserve"><value>Anti-aliasing</value></data>
   <data name="FoliaMachiAntiAliasing.Description" xml:space="preserve"><value>Applies when using NRD or no denoising, including when Ray Reconstruction falls back to NRD. Unsupported modes fall back to FXAA.</value></data>
   <data name="MachiNrdSuperResolutionActive" xml:space="preserve"><value>Hardware path tracing with NRD denoising and {0} is active.</value></data>
@@ -470,14 +476,13 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="MachiSceneName_konbini" xml:space="preserve"><value>Convenience store</value></data>
   <data name="MachiSceneName_station" xml:space="preserve"><value>Gas station</value></data>
   <data name="MachiSceneName_kowloon" xml:space="preserve"><value>Kowloon bar</value></data>
-  <data name="MachiCapabilityPending" xml:space="preserve"><value>Machi requires a GPU with DXR support.</value></data>
-  <data name="MachiRequiresDxr" xml:space="preserve"><value>This GPU does not support DXR. Saved Machi selections use Classic for this session.</value></data>
+  <data name="MachiCapabilityPending" xml:space="preserve"><value>Rayscape requires a GPU with DXR support.</value></data>
+  <data name="MachiRequiresDxr" xml:space="preserve"><value>This GPU does not support DXR. Rayscape is unavailable and displays bottom lyric subtitles only.</value></data>
   <data name="MachiDxrAvailable" xml:space="preserve"><value>Hardware ray tracing is available.</value></data>
   <data name="MachiNrdActive" xml:space="preserve"><value>Hardware path tracing with NRD is active.</value></data>
   <data name="MachiRrActive" xml:space="preserve"><value>Hardware path tracing with DLSS Ray Reconstruction is active.</value></data>
   <data name="MachiRrFallback" xml:space="preserve"><value>DLSS Ray Reconstruction is unavailable. NRD is active.</value></data>
-  <data name="MachiStageFailed" xml:space="preserve"><value>Machi initialization failed. Classic is active. Switch away and back to retry.</value></data>
-  <data name="FoliaOption_machi.Content" xml:space="preserve"><value>Machi</value></data>
+  <data name="MachiStageFailed" xml:space="preserve"><value>Rayscape initialization failed. Showing lyric subtitles only; switch scene or effect to retry.</value></data>
   <data name="FoliaMetaphorSettings.Header" xml:space="preserve"><value>Metaphor settings</value></data>
   <data name="FoliaMetaphorNegative.Header" xml:space="preserve"><value>Light ink on dark paper</value></data>
   <data name="FoliaNebbiaSettings.Header" xml:space="preserve"><value>Fog Writing</value></data>
@@ -534,7 +539,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaDioramaMotionStrength.Header" xml:space="preserve"><value>Ripple and word hop strength</value></data>
   <data name="FoliaPendoloSettings.Header" xml:space="preserve"><value>Pendolo settings</value></data>
   <data name="FoliaPendoloMotionStrength.Header" xml:space="preserve"><value>Drumhead motion and light strength</value></data>
-  <data name="FoliaRealtimeMotion.Description" xml:space="preserve"><value>Uses live loopback spectrum transients in Sonnet, Diorama, Pendolo, Hanabi, Metaphor, Nebbia and Machi. For modes with a strength control, 0 disables motion and 1 is the standard strength.</value></data>
+  <data name="FoliaRealtimeMotion.Description" xml:space="preserve"><value>Uses live loopback spectrum transients in Sonnet, Diorama, Pendolo, Hanabi, Metaphor and Nebbia. For modes with a strength control, 0 disables motion and 1 is the standard strength.</value></data>
   <data name="FoliaFumeSettings.Header" xml:space="preserve"><value>Fume settings</value></data>
   <data name="FoliaFumeGeometry.Header" xml:space="preserve"><value>Geometric background</value></data>
   <data name="FoliaFumeGeometryOpacity.Header" xml:space="preserve"><value>Geometry opacity</value></data>

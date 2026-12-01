@@ -4,6 +4,7 @@ using System;
 using WinExSpectrumTest.Audio;
 using WinExSpectrumTest.Backdrop;
 using WinExSpectrumTest.Effects.Folia;
+using WinExSpectrumTest.Effects.Rayscape;
 using WinExSpectrumTest.Effects.Sonic;
 using WinExSpectrumTest.Services;
 using WinExSpectrumTest.Model;
@@ -67,9 +68,11 @@ namespace WinExSpectrumTest.Effects
             new(new(SonicTopographyEffect.EffectId, "SonicEffectName", EffectHost.Gpu, true, null,
                 static settings => settings.SonicGridSize),
                 static (settings, _) => new SonicGpuEffect(settings)),
-            new(new(FoliaGpuEffect.EffectId, "FoliaEffectName", EffectHost.Gpu, false, null,
+            new(new(FoliaGpuEffect.EffectId, "FoliaEffectName", EffectHost.Gpu, false, null),
+                static (settings, playback) => new FoliaGpuEffect(playback, settings)),
+            new(new(RayscapeGpuEffect.EffectId, "RayscapeEffectName", EffectHost.Gpu, false, null,
                 GetMachiQuality: static settings => settings.EffectiveFoliaMachiGpuQuality),
-                static (settings, playback) => new FoliaGpuEffect(playback, settings))
+                static (settings, playback) => new RayscapeGpuEffect(playback, settings))
         ];
 
         private static RegisteredEffect Find(string? id)

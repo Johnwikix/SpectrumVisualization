@@ -138,6 +138,8 @@ namespace WinExSpectrumTest.Service
             runtime.FoliaMetaphorNegative = settings.FoliaMetaphorNegative;
             runtime.FoliaNebbiaBehind = settings.FoliaNebbiaBehind;
             runtime.FoliaNebbiaGlass = settings.FoliaNebbiaGlass;
+            bool migrateMachiToRayscape = string.Equals(settings.VisualEffect, Effects.Folia.FoliaGpuEffect.EffectId, StringComparison.Ordinal)
+                && string.Equals(settings.FoliaLyricMode, "machi", StringComparison.Ordinal);
             runtime.FoliaRealtimeMotion = settings.FoliaRealtimeMotion;
             runtime.FoliaSonnetMotionStrength = settings.FoliaSonnetMotionStrength;
             runtime.FoliaDioramaMotionStrength = settings.FoliaDioramaMotionStrength;
@@ -180,7 +182,7 @@ namespace WinExSpectrumTest.Service
             runtime.ShowDebugOverlay = settings.ShowDebugOverlay;
             runtime.SampleRate = settings.SampleRate;
             runtime.BarCount = Math.Clamp(settings.BarCount, 128, 512);
-            runtime.VisualEffect = settings.VisualEffect ?? "aurora-ring";
+            runtime.VisualEffect = migrateMachiToRayscape ? Effects.Rayscape.RayscapeGpuEffect.EffectId : (settings.VisualEffect ?? "aurora-ring");
             runtime.SonicTheme = settings.SonicTheme ?? "nocturnal";
             runtime.SonicAudioIntensity = settings.SonicAudioIntensity;
             runtime.SonicResponseRange = settings.SonicResponseRange;

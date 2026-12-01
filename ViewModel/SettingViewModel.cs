@@ -370,6 +370,7 @@ namespace WinExSpectrumTest.ViewModel
             set
             {
                 if (string.IsNullOrEmpty(value)) return;
+                if (_isInitialized && value == Effects.Rayscape.RayscapeGpuEffect.EffectId && !MachiAvailable) return;
                 if (SetProperty(ref _visualEffect, value))
                 {
                     if (_isInitialized)
@@ -479,7 +480,7 @@ namespace WinExSpectrumTest.ViewModel
                 if (Effects.EffectRegistry.Resolve(_settings.VisualEffect).Host != Effects.EffectHost.Gpu)
                     return new Microsoft.Windows.ApplicationModel.Resources.ResourceLoader().GetString("GpuReconstructionWin2D");
                 var status = _owner.Reconstruction.Status;
-                if (_settings.VisualEffect == Effects.Folia.FoliaGpuEffect.EffectId && _settings.FoliaLyricMode == "machi" && status.Machi != Rendering.MachiRenderStatus.Idle)
+                if (_settings.VisualEffect == Effects.Rayscape.RayscapeGpuEffect.EffectId)
                     return MachiRendererStatus;
                 string key = !_owner.Reconstruction.Known ? "GpuReconstructionPending" :
                     status.UnsupportedScale ? "GpuReconstructionScaleUnsupported" :
@@ -744,6 +745,12 @@ namespace WinExSpectrumTest.ViewModel
                     OnPropertyChanged(nameof(FoliaMachiDenoiserIndex));
                 else
                     OnPropertyChanged(name);
+                if (name is nameof(AppSettings.FoliaMachiGpuQualityOverride) or nameof(AppSettings.FoliaMachiGpuQuality)
+                    or nameof(AppSettings.FoliaMachiDenoiser))
+                {
+                    OnPropertyChanged(nameof(MachiRendererStatus));
+                    OnPropertyChanged(nameof(GpuReconstructionStatus));
+                }
                 if (name == nameof(AppSettings.FoliaBackground))
                     OnPropertyChanged(nameof(IsFoliaImageBackground));
                 if (name == nameof(AppSettings.FoliaFontFamily))
