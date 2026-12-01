@@ -30,6 +30,7 @@
     <Content Remove="doc\verification\**\bin\**;doc\verification\**\obj\**" />
     <None Remove="Canvas\CanvasPanel.xaml" />
     <None Remove="Style\ConverterDictionary.xaml" />
+    <None Remove="Style\ComboBoxNMenuFlyoutStyle.xaml" />
     <None Remove="View\SettingWindow.xaml" />
   </ItemGroup>
   <ItemGroup>
@@ -99,6 +100,9 @@
   </ItemGroup>
   <ItemGroup>
     <Page Update="Style\ConverterDictionary.xaml">
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Update="Style\ComboBoxNMenuFlyoutStyle.xaml">
       <Generator>MSBuild:Compile</Generator>
     </Page>
   </ItemGroup>

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Windows.ApplicationModel.Resources;
 using WinExSpectrumTest.Effects;
 using WinExSpectrumTest.Effects.Folia;
+using WinExSpectrumTest.Effects.Sonic;
 using WinExSpectrumTest.Model;
 
 namespace WinExSpectrumTest.ViewModel;
@@ -110,7 +111,14 @@ public partial class SettingViewModel
         {
             if (id == FoliaGpuEffect.EffectId)
             {
-                menu.Add(new MenuModel { Title = name, Tag = id, Children = FoliaSceneMenu, AutomationId = "SwitchEffect_" + id });
+                menu.Add(new MenuModel
+                {
+                    Title = name,
+                    Tag = id,
+                    IconGlyph = GetEffectIconGlyph(id),
+                    Children = FoliaSceneMenu,
+                    AutomationId = "SwitchEffect_" + id
+                });
             }
             else
             {
@@ -118,6 +126,7 @@ public partial class SettingViewModel
                 {
                     Title = name,
                     Tag = id,
+                    IconGlyph = GetEffectIconGlyph(id),
                     GroupName = EffectGroup,
                     IsChecked = id == active,
                     AutomationId = "SwitchEffect_" + id,
@@ -180,4 +189,12 @@ public partial class SettingViewModel
         }
         return items;
     }
+
+    private static string GetEffectIconGlyph(string id) => id switch
+    {
+        AuroraRingEffect.EffectId => "\uEA3A",
+        SonicTopographyEffect.EffectId => "\uE9D2",
+        FoliaGpuEffect.EffectId => "\uE71D",
+        _ => "\uE71D"
+    };
 }

@@ -30,6 +30,9 @@ public partial class MenuModel : ObservableObject
     /// <summary>可选的 UIA AutomationId，供自动化验证定位生成的菜单项。</summary>
     public string? AutomationId { get; set; }
 
+    /// <summary>可选的 Segoe Fluent Icons 字形码点，供菜单扩展生成独立 FontIcon。</summary>
+    public string? IconGlyph { get; set; }
+
     public ICommand? Command { get; set; }
 
     public IReadOnlyList<MenuModel>? Children { get; set; }

@@ -161,11 +161,16 @@ public sealed partial class NotifyIconControl : UserControl
             _windows = windows;
             _dispatcher = dispatcher;
             Window = window;
-            Item = new MenuFlyoutSubItem { MinWidth = 192 };
+            Item = new MenuFlyoutSubItem
+            {
+                MinWidth = 192,
+                Icon = new FontIcon { Glyph = "\uE7F4" }
+            };
             Item.Items.Add(new MenuFlyoutItem
             {
                 Text = resources.GetString("TrayShowWindow"),
-                Command = new RelayCommand(ShowWindow)
+                Command = new RelayCommand(ShowWindow),
+                Icon = new FontIcon { Glyph = "\uE8A7" }
             });
             Item.Items.Add(new MenuFlyoutItem
             {
@@ -179,8 +184,6 @@ public sealed partial class NotifyIconControl : UserControl
             foreach (MenuModel model in window.ViewModel.SceneMenu)
             {
                 if (MenuFlyoutExtensions.CreateItem(model, groupPrefix, ExecuteSceneCommand) is not { } scene) continue;
-                if (model.Tag is FoliaGpuEffect.EffectId && scene is MenuFlyoutSubItem folia)
-                    folia.Icon = new FontIcon { Glyph = "\uE71D" };
                 _scenes.Add((model, scene));
                 Item.Items.Add(scene);
             }

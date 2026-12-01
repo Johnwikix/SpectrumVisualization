@@ -80,6 +80,8 @@ public static class MenuFlyoutExtensions
         if (model.Children is { Count: > 0 } children)
         {
             var subItem = new MenuFlyoutSubItem { Text = model.Title ?? string.Empty, IsEnabled = model.IsEnabled };
+            if (!string.IsNullOrEmpty(model.IconGlyph))
+                subItem.Icon = new FontIcon { Glyph = model.IconGlyph };
             SetAutomationId(subItem, model);
             foreach (var child in children)
             {
@@ -98,6 +100,8 @@ public static class MenuFlyoutExtensions
                 GroupName = groupPrefix + model.GroupName,
                 IsChecked = model.IsChecked
             };
+        if (!string.IsNullOrEmpty(model.IconGlyph))
+            item.Icon = new FontIcon { Glyph = model.IconGlyph };
         item.Command = execute is not null && model.Command is { } command
             ? new RelayCommand<object>(parameter => execute(command, parameter))
             : model.Command;

@@ -2,6 +2,14 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-01 补齐托盘与场景菜单图标
+
+- `NotifyIconControl`、`MenuModel`、`MenuFlyoutExtensions` 与 `SettingViewModel.TrayMenu` 为托盘一级菜单（窗口子菜单、新建窗口）、窗口操作项（显示窗口）以及顶层可视化效果（极光之环、音域回响、辞曲新境）补齐了 Segoe Fluent Icons 图标（并同步覆盖主窗口场景切换菜单）。
+
+## 2026-12-01 移植 ComboBox 与 MenuFlyout 统一隐式样式
+
+- `Style/ComboBoxNMenuFlyoutStyle.xaml`、`App.xaml` 与 `WinExSpectrumTest.csproj` 移植并全局合并了 `MenuFlyoutItem`、`ToggleMenuFlyoutItem`、`RadioMenuFlyoutItem`、`MenuFlyoutSubItem` 与 `ComboBoxItem` 的隐式样式，使 `NotifyIconControl` 托盘菜单、主窗口场景切换菜单与设置页 `ComboBox` 下拉项自动应用统一的悬停位移动效、按压缩放反馈与选中指示条。
+
 ## 2026-11-30 修复壁纸与全屏模式材质退化为透明并扩展调试覆盖层硬件监控
 
 - `WallpaperBackdropSurface`、`CanvasPanel`、`AuroraRingEffect`、`MainWindow` 与 `DesktopWallpaperReader` 将壁纸/全屏材质层直接渲染到 Win2D `CanvasAnimatedControl` 绘制会话底层（取代易被 `SwapChainPanel` 遮挡的 XAML `Image` + `WriteableBitmap`），按显示器壁纸与填充方式后台烘焙并缓存源图，支持五种材质实时切换、零逐帧分配，并同步驱动极光之环的自适应文字亮度判定。
