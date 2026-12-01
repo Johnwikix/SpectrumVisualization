@@ -588,12 +588,13 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
                     preferRayReconstruction: MachiRayReconstructionRequested, lights: asset.Lights,
                     outputWidth: traceSize.OutputWidth, outputHeight: traceSize.OutputHeight,
                     superResolutionMode: _machiSuperResolutionMode, preset: _machiDlssPreset,
-                    disableDenoising: MachiDenoisingRequested == MachiDenoisingMode.None, tracePipeline: _machiTracePipeline!);
+                    disableDenoising: MachiDenoisingRequested == MachiDenoisingMode.None, tracePipeline: _machiTracePipeline!,
+                    dynamicLights: asset.DynamicLights);
             }
             else
             {
                 _machiBackend.ReplaceScene(asset.Mesh, asset.Indices, asset.SignPixels, asset.SignWidth,
-                    asset.SignHeight, asset.StaticIndexCount, asset.Actors, asset.Lights);
+                    asset.SignHeight, asset.StaticIndexCount, asset.Actors, asset.Lights, asset.DynamicLights);
             }
             if (!_machiBackend.DenoisingDisabled && !_machiBackend.DenoiserAvailable && !_machiBackend.RayReconstructionAvailable)
                 throw new InvalidOperationException($"Machi NRD initialization failed: {_machiBackend.DenoiserResult}.");
@@ -727,7 +728,8 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             RainShelters = *(Matrix4x4*)(_lightData + 14),
             SkyBottom = environment.SkyBottom, Artificial = environment.Artificial,
             SnowCover = environment.SnowCover, Mist = environment.Mist, Haze = environment.Haze,
-            NeonEnabled = neonStrength > 0, NeonPeakEnabled = neonPeakEnabled, NeonColorShift = neonColorShift
+            NeonEnabled = neonStrength > 0, NeonPeakEnabled = neonPeakEnabled, NeonColorShift = neonColorShift,
+            Headlights = environment.Headlights
         };
         _machiStaticCameraKey = _machiMotionWeight == 0 ? cameraKey : default;
     }

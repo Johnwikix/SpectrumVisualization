@@ -31,6 +31,7 @@ internal readonly record struct MachiDxrFrame(MachiCamera Camera, Vector3 Sky, V
     internal Vector4 NeonColorShift { get; init; }
     internal int SamplesPerPixel { get; init; } = 1;
     internal int MaxBounces { get; init; } = 8;
+    internal float? Headlights { get; init; }
 }
 
 /// <summary>Records Machi path tracing and reconstruction on the caller's ordered direct queue.</summary>
@@ -68,6 +69,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         public float PixelWidthAtUnitDepth;
         public uint NeonPeakEnabled;
         public Vector4 NeonColorShift;
+        public float HeadlightIntensity;
     }
 
     private int _width, _height;
@@ -117,7 +119,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         int staticIndexCount = 0, ReadOnlySpan<FoliaMachi.Actor> actors = default, bool preferRayReconstruction = false,
         ReadOnlySpan<FoliaMachi.Light> lights = default, int outputWidth = 0, int outputHeight = 0,
         ReconstructionMode superResolutionMode = ReconstructionMode.Off, string preset = "k", bool disableDenoising = false,
-        TracePipeline? tracePipeline = null)
+        TracePipeline? tracePipeline = null, ReadOnlySpan<FoliaMachi.DynamicLight> dynamicLights = default)
     {
         _device = device.QueryInterface<ID3D12Device5>();
         try
@@ -143,7 +145,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             }, "Machi/Resolve/root-v3/" + entry));
             _constantBuffer = Buffer(FrameSlots * 2 * ConstantsStride);
             _mapped = _constantBuffer.Map<byte>(0);
-            ReplaceScene(vertices, indices, signPixels, signWidth, signHeight, staticIndexCount, actors, lights);
+            ReplaceScene(vertices, indices, signPixels, signWidth, signHeight, staticIndexCount, actors, lights, dynamicLights);
             Resize(new(outputWidth > 0 ? outputWidth : width, outputHeight > 0 ? outputHeight : height, width, height),
                 superResolutionMode, preset, preferRayReconstruction, disableDenoising);
         }
@@ -336,6 +338,8 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         }
         var list = _commandLists[frameSlot]!;
         RecordGeometry(list, frameSlot, actorTransforms);
+        float headlights = frame.Artificial <= 0 ? 0f : Math.Max(0f, frame.Headlights ?? frame.Artificial);
+        UpdateAnalyticLights(frameSlot, actorTransforms, headlights);
         bool wasRayReconstruction = RayReconstructionActive;
         bool requestRayReconstruction = !DenoisingDisabled && PrepareRayReconstruction(list, frame.RequestRayReconstruction);
         // The Folia host completes the preceding Machi frame before recording the next.
@@ -372,7 +376,8 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             SamplesPerPixel = (uint)frame.SamplesPerPixel, MaxBounces = (uint)frame.MaxBounces,
             PixelWidthAtUnitDepth = 2 / (camera.Projection.M11 * _width),
             NeonColorShift = frame.NeonEnabled ? frame.NeonColorShift : Vector4.Zero,
-            NeonPeakEnabled = frame.NeonPeakEnabled ? 1u : 0u
+            NeonPeakEnabled = frame.NeonPeakEnabled ? 1u : 0u,
+            HeadlightIntensity = headlights
         };
 
         if (_lyrics[frameSlot] != lyrics.NativePointer)
@@ -452,7 +457,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         list.SetComputeRootShaderResourceView(6, _instanceData.GPUVirtualAddress + (ulong)(frameSlot * _instances.Length * sizeof(InstanceData)));
         list.SetComputeRootShaderResourceView(7, _emitters.GPUVirtualAddress);
         list.SetComputeRootShaderResourceView(8, _emitterPdf.GPUVirtualAddress);
-        list.SetComputeRootShaderResourceView(9, _analyticLights.GPUVirtualAddress);
+        list.SetComputeRootShaderResourceView(9, _analyticLights.GPUVirtualAddress + (ulong)(frameSlot * _analyticSlotBytes));
         list.SetPipelineState1(_tracePipeline.Trace);
         list.DispatchRays(_dispatch);
         TransitionTraceSignals(list, Write, Read, rayReconstruction);

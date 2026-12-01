@@ -616,7 +616,7 @@ def scooter(kit, m):
     kit.rod('Side stand', (-.062, .211, -.02), (-.192, .017, -.074), .013, m['steel'], 14)
     kit.box('Instrument lens', (0, .847, .397), (.117, .017, .084), m['seal'], .007, 3)
     kit.box('Scooter headlamp lens', (0, .788, .508), (.143, .065, .035), m['head'], .017, 3)
-    kit.box('Scooter dipped beam', (0, .788, .527), (.104, .027, .008), m['head'], .004, 2)
+    kit.box('Scooter dipped beam', (0, .788, .527), (.104, .027, .008), m['low'], .004, 2)
     kit.box('Scooter rear light', (0, .428, -.554), (.167, .055, .041), m['tail'], .018, 3)
     kit.box('Scooter rear wheel number plate', (0, .331, -.565), (.128, .079, .015), m['plate'], .006, 2)
     for side in (-1, 1):

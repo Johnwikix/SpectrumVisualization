@@ -2,6 +2,12 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-01 为光迹万象三场景车辆增加真实车头灯光照与投影
+
+- `FoliaMachi.Headlights.cs`、`FoliaMachi.Assets.cs`、`FoliaMachi.cs` 与 `Build/FoliaMachi/vehicles.py` 从三套场景资产提取静态车辆（加油站出租车、轿车、广告卡车与九龙城寨两辆踏板车）与动态行驶车辆（便利店、加油站过路车）的车头灯位姿，提升灯碗发光强度并将九龙城寨踏板车近光灯面升级为自发光发射器。
+- `FoliaMachi.Environment.cs`、`MachiDxrBackend`、`MachiDxrBackend.Lighting.cs`、`MachiDxrBackend.Geometry.cs` 与 `RayscapeGpuEffect.cs` 增加按昼夜与雨雾雪天气平滑启闭的车头灯包络及双缓冲零分配动态解析光源同步（过路车驶离车道时自动隐藏对应灯光）。
+- `MachiTrace.hlsl` 为汽车与踏板车近光灯实现双瓣光强分布、水平上截止线、有限口径镜面粗糙度展宽（防雨夜积水单像素爆闪）及完整的 DXR 光线追踪阴影遮挡。
+
 ## 2026-12-01 将歌词来源设置移至「通用」设置页
 
 - `View/SettingWindow.xaml` 将歌词来源分组（`FoliaSourceSection` / `FoliaLyricsSource`）从「辞曲新境」和「光迹万象」分页统一移至「通用」分页下的「歌词字幕」分组之后。

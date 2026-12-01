@@ -16,5 +16,5 @@ internal sealed partial class FoliaMachi
     [StructLayout(LayoutKind.Sequential)]
     internal readonly record struct Vertex(Vector4 PositionMaterial, Vector4 Color, Vector4 NormalUvX, Vector4 UvY);
 
-    internal Vertex[] Mesh { get; }
+    internal Vertex[] Mesh { get; private set; }
 }

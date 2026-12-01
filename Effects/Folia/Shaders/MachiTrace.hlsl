@@ -35,6 +35,7 @@ cbuffer Camera : register(b0)
     float PixelWidthAtUnitDepth;
     uint NeonPeakEnabled;
     float4 NeonColorShift; // Bass, mid, treble and landmark color envelopes.
+    float HeadlightIntensity;
 }
 
 RaytracingAccelerationStructure Scene : register(t0);
@@ -56,7 +57,7 @@ struct AnalyticEmitter
     float4 positionRange, directionOuter, radianceInner;
     uint alias;
     float threshold, probability;
-    uint padding;
+    uint flags;
 };
 StructuredBuffer<SceneInstance> Instances : register(t5);
 StructuredBuffer<SceneEmitter> Emitters : register(t6);
@@ -501,7 +502,8 @@ Surface Evaluate(Hit hit, float3 rayOrigin)
     }
     if (s.material == 11 && frontFace)
     {
-        s.emission = float3(a.normalU.w, a.v.xy) * Lighting.z;
+        bool isHeadlight = a.v.z < -1.5;
+        s.emission = float3(a.normalU.w, a.v.xy) * (isHeadlight ? HeadlightIntensity : Lighting.z);
         if (a.v.z >= 0)
         {
             uint band = (uint)a.v.z;
@@ -771,35 +773,79 @@ AnalyticEmitter SelectAnalytic(float sample)
     return candidate;
 }
 
+float HeadlightAttenuation(float3 beamDir, float3 toSurface, uint profile)
+{
+    float fwd = dot(toSurface, beamDir);
+    if (fwd <= .15) return 0;
+    float3 right = normalize(cross(float3(0, 1, 0), beamDir));
+    float3 up = cross(beamDir, right);
+    float invFwd = rcp(fwd);
+    float tanH = dot(toSurface, right) * invFwd;
+    float tanV = dot(toSurface, up) * invFwd;
+
+    bool scooter = profile == 2;
+    float floodH = scooter ? .60 : .78;
+    float floodVDown = scooter ? .62 : .68;
+    float coreH = scooter ? .24 : .28;
+    float coreV = scooter ? .15 : .15;
+
+    float cutoff = 1 - smoothstep(.11, .22, tanV);
+    float upper = lerp(.06 * (1 - smoothstep(.22, .55, tanV)), 1, cutoff);
+    float vNorm = tanV < 0 ? (-tanV / floodVDown) : (tanV / .28);
+    float floodR2 = (tanH / floodH) * (tanH / floodH) + vNorm * vNorm;
+    float flood = 1 - smoothstep(.15, 1.0, floodR2);
+    flood *= flood;
+    float coreVOff = (tanV - .04) / coreV;
+    float coreR2 = (tanH / coreH) * (tanH / coreH) + coreVOff * coreVOff;
+    float core = exp(-2.4 * coreR2) * cutoff;
+    float spill = .045 * smoothstep(.20, .70, fwd) * (1 - smoothstep(.35, .75, tanV)) * (1 - smoothstep(.55, 1.30, abs(tanH)));
+    return (.42 * flood * upper + .58 * core + spill) * smoothstep(.15, .35, fwd);
+}
+
 void AnalyticLighting(Surface s, float3 view, AnalyticEmitter light, out float3 diffuse, out float3 specular)
 {
     diffuse = specular = 0;
+    float lightScale = light.flags != 0 ? HeadlightIntensity : Lighting.z;
+    if (lightScale <= 0) return;
     float3 delta = light.positionRange.xyz - s.p;
     float distanceSquared = dot(delta, delta);
     float distance = sqrt(distanceSquared);
     if (distance < Epsilon * 8 || (light.positionRange.w > 0 && distance >= light.positionRange.w)) return;
     float3 direction = delta / distance;
     float cosine = dot(s.n, direction);
-    if (cosine <= 0) return;
+    if (cosine <= 0 || dot(s.face, direction) <= 0) return;
 
-    float attenuation = rcp(max(distanceSquared, .015));
+    float attenuation = rcp(max(distanceSquared, light.flags != 0 ? .12 : .015));
     if (light.positionRange.w > 0)
     {
         float ratio = distance / light.positionRange.w;
         float fade = saturate(1 - ratio * ratio * ratio * ratio);
         attenuation *= fade * fade;
     }
-    if (light.directionOuter.w >= 0)
+    if (light.flags != 0)
+        attenuation *= HeadlightAttenuation(light.directionOuter.xyz, -direction, light.flags);
+    else if (light.directionOuter.w >= 0)
     {
         float cone = dot(-direction, light.directionOuter.xyz);
         attenuation *= smoothstep(light.directionOuter.w, max(light.directionOuter.w + .0001, light.radianceInner.w), cone);
     }
-    if (attenuation <= 0) return;
-    EvaluateBsdf(s, view, direction, diffuse, specular);
+    if (attenuation <= 1e-4) return;
+    if (light.flags != 0)
+    {
+        Surface shaded = s;
+        float lampRough = sqrt(clamp(.14 / max(distance, .35), .0025, .45));
+        shaded.waterRoughness = max(shaded.waterRoughness, lampRough);
+        shaded.roughness = max(shaded.roughness, lampRough);
+        EvaluateBsdf(shaded, view, direction, diffuse, specular);
+    }
+    else
+        EvaluateBsdf(s, view, direction, diffuse, specular);
     if (!any(diffuse + specular > 0)) return;
-    float3 energy = light.radianceInner.rgb * Lighting.z * attenuation * cosine * AnalyticVisibility(s, direction, distance - Epsilon * 7);
+    float3 energy = light.radianceInner.rgb * lightScale * attenuation * cosine * AnalyticVisibility(s, direction, distance - Epsilon * 7);
     diffuse *= energy;
     specular *= energy;
+    if (light.flags != 0)
+        specular = min(specular, 18);
 }
 
 float3 TotalAnalyticLighting(Surface surface, float3 view)

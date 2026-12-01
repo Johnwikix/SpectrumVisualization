@@ -84,7 +84,7 @@ internal sealed partial class FoliaMachi
 
     internal readonly record struct EnvironmentFrame(Vector3 SkyTop, Vector3 SkyBottom, Vector3 SunDirection, Vector3 SunRadiance,
         float Artificial, float Wetness, float PuddleFill, float SnowCover, float Rain, float Snow, float Mist, float Haze, float Daylight,
-        Vector3 HemiSky, Vector3 HemiGround, Vector3 CityGlow);
+        Vector3 HemiSky, Vector3 HemiGround, Vector3 CityGlow, float Headlights);
 
     internal static EnvironmentFrame UpdateEnvironment(ref EnvironmentState state, string timeOfDay, string weather,
         FoliaSong song, DateTime now, float delta, bool reset, string? sceneId = null, double cycleSeconds = 0)
@@ -200,6 +200,8 @@ internal sealed partial class FoliaMachi
         float skyGain = 1 - night * (.55f + .24f * overcast);
         Vector3 sky = Vector3.Lerp(Vector3.Lerp(nightSky, DaySky, d), dawn ? DawnSky : DuskSky, .9f * twilight);
         Vector3 horizon = Vector3.Lerp(Vector3.Lerp(nightHorizon, DayHorizon, d), dawn ? DawnHorizon : DuskHorizon, twilight);
+        float twilightOn = Smooth(.88f, .18f, d);
+        float headlights = MathF.Max(twilightOn, .28f * overcast) * (1 + .10f * night * overcast);
         return new EnvironmentFrame(
             Overcast(sky, overcast * .7f, grayGain) * skyGain,
             Overcast(horizon, overcast * .7f, grayGain) * skyGain,
@@ -207,7 +209,7 @@ internal sealed partial class FoliaMachi
             MoonColor * moon + sunColor * sun,
             .55f + .45f * Smooth(.85f, .2f, d) + night * (.45f + .20f * overcast),
             state.Wetness, state.PuddleFill, state.SnowCover, state.Rain, state.Snow, mist, haze, d,
-            hemiSky * hemisphere, hemiGround * hemisphere, cityGlow);
+            hemiSky * hemisphere, hemiGround * hemisphere, cityGlow, headlights);
     }
 
     private static float LocalSolarPhase(float hour)

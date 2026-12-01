@@ -47,7 +47,8 @@ internal sealed unsafe partial class MachiDxrBackend
     /// <summary>Replaces static scene assets and invalidates history after the host completes prior submissions.</summary>
     internal void ReplaceScene(ReadOnlySpan<FoliaMachi.Vertex> vertices, ReadOnlySpan<uint> indices,
         ReadOnlySpan<byte> signPixels, int signWidth, int signHeight, int staticIndexCount,
-        ReadOnlySpan<FoliaMachi.Actor> actors, ReadOnlySpan<FoliaMachi.Light> lights)
+        ReadOnlySpan<FoliaMachi.Actor> actors, ReadOnlySpan<FoliaMachi.Light> lights,
+        ReadOnlySpan<FoliaMachi.DynamicLight> dynamicLights = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (vertices.IsEmpty || indices.IsEmpty || indices.Length % 3 != 0)
@@ -64,7 +65,7 @@ internal sealed unsafe partial class MachiDxrBackend
         try
         {
             InitializeGeometry(vertices, indices, staticIndexCount, actors);
-            InitializeAnalyticLights(lights);
+            InitializeAnalyticLights(lights, dynamicLights);
             _sign = KeepScene(_device.CreateCommittedResource(new HeapProperties(HeapType.Default), HeapFlags.None,
                 ResourceDescription.Texture2D(Format.R8G8B8A8_UNorm_SRgb, (uint)signWidth, (uint)signHeight, 1, 1), ResourceStates.CopyDest));
             int pitch = checked((signWidth * 4 + 255) & ~255);
@@ -359,9 +360,13 @@ internal sealed unsafe partial class MachiDxrBackend
         _instanceDescriptionsMapped = null;
         if (_instanceDataMapped != null) _instanceData.Unmap(0);
         _instanceDataMapped = null;
+        if (_analyticLightsMapped != null) _analyticLights.Unmap(0);
+        _analyticLightsMapped = null;
         for (int i = _sceneOwned.Count - 1; i >= 0; i--) _sceneOwned[i].Dispose();
         _sceneOwned.Clear();
         _instances = [];
+        _staticLights = [];
+        _dynamicLights = [];
         _initialUploadSlot = -1;
         _sceneBuilt = _historyValid = false;
         _frameIndex = 0;
