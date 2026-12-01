@@ -2,6 +2,11 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-02 将光迹万象车头灯修正为有限面积矩形面光源
+
+- `FoliaMachi.Assets.cs`、`FoliaMachi.Headlights.cs` 与 `MachiDxrBackend.Lighting.cs` 为三套场景各类车型配置物理矩形发光口径（轿车 `0.22 m × 0.08 m`、广告卡车 `0.30 m × 0.11 m`、踏板车 `0.12 m × 0.055 m`），并将半宽/半高与动态车灯标记同步至双缓冲解析光源缓冲区。
+- `Effects/Folia/Shaders/MachiTrace.hlsl` 在车头灯垂直发光矩形面上基于 Sobol 序列进行均匀面积采样，并将直接车头灯贡献接入主路径降噪/重建通道（NRD RELAX SH1 含一阶方向矩、DLSS-RR 与 Raw）、玻璃光学分支及二次弹跳，消除零体积点光源导致的无限锐利刀刃硬阴影，呈现接触硬化与自然半影软阴影。
+
 ## 2026-12-01 为光迹万象三场景车辆增加真实车头灯光照与投影
 
 - `FoliaMachi.Headlights.cs`、`FoliaMachi.Assets.cs`、`FoliaMachi.cs` 与 `Build/FoliaMachi/vehicles.py` 从三套场景资产提取静态车辆（加油站出租车、轿车、广告卡车与九龙城寨两辆踏板车）与动态行驶车辆（便利店、加油站过路车）的车头灯位姿，提升灯碗发光强度并将九龙城寨踏板车近光灯面升级为自发光发射器。

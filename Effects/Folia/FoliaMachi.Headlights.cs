@@ -10,6 +10,9 @@ internal sealed partial class FoliaMachi
     internal const uint CarHeadlightProfile = 1;
     internal const uint ScooterHeadlightProfile = 2;
     internal const float HeadlightEmitterTag = -2f;
+    private static readonly Vector2 CarHeadlightAperture = new(.22f, .08f);
+    private static readonly Vector2 TruckHeadlightAperture = new(.30f, .11f);
+    private static readonly Vector2 ScooterHeadlightAperture = new(.12f, .055f);
 
     private sealed class LampCluster
     {
@@ -190,6 +193,7 @@ internal sealed partial class FoliaMachi
         float cosInner = MathF.Cos(16f * (MathF.PI / 180f));
         const float cosOuter = .90f;
         float tanToe = MathF.Tan(1.5f * (MathF.PI / 180f));
+        Vector2 aperture = isTruck ? TruckHeadlightAperture : CarHeadlightAperture;
 
         Span<LampCluster> pair = [first, second];
         foreach (var lamp in pair)
@@ -201,9 +205,9 @@ internal sealed partial class FoliaMachi
             Vector3 pos = center + forward * forwardOffset;
 
             if (lamp.ActorIndex >= 0)
-                dynamicLights.Add(new(lamp.ActorIndex, pos, aimDir, color, intensity, range, cosInner, cosOuter, CarHeadlightProfile));
+                dynamicLights.Add(new(lamp.ActorIndex, pos, aimDir, color, intensity, range, cosInner, cosOuter, CarHeadlightProfile, aperture));
             else
-                staticLights.Add(new(pos, aimDir, color, intensity, range, cosInner, cosOuter, CarHeadlightProfile));
+                staticLights.Add(new(pos, aimDir, color, intensity, range, cosInner, cosOuter, CarHeadlightProfile, aperture));
 
             UpgradeEmitterCluster(lamp, lensEmission, upgradedVertices);
         }
@@ -222,9 +226,9 @@ internal sealed partial class FoliaMachi
         Vector3 color = new(1.00f, .86f, .60f);
         float cosInner = MathF.Cos(14f * (MathF.PI / 180f));
         if (lamp.ActorIndex >= 0)
-            dynamicLights.Add(new(lamp.ActorIndex, pos, aimDir, color, 56f, 16f, cosInner, .92f, ScooterHeadlightProfile));
+            dynamicLights.Add(new(lamp.ActorIndex, pos, aimDir, color, 56f, 16f, cosInner, .92f, ScooterHeadlightProfile, ScooterHeadlightAperture));
         else
-            staticLights.Add(new(pos, aimDir, color, 56f, 16f, cosInner, .92f, ScooterHeadlightProfile));
+            staticLights.Add(new(pos, aimDir, color, 56f, 16f, cosInner, .92f, ScooterHeadlightProfile, ScooterHeadlightAperture));
         UpgradeEmitterCluster(lamp, new(19f, 16f, 11f), upgradedVertices);
     }
 
@@ -394,7 +398,7 @@ internal sealed partial class FoliaMachi
             Vector3 aimDir = Vector3.Normalize(forward * MathF.Cos(pitch) + Vector3.UnitY * MathF.Sin(pitch));
             Vector3 lightPos = center + forward * (maxFwd + .05f);
             staticLights.Add(new(lightPos, aimDir, new(1.00f, .86f, .60f), 56f, 16f,
-                MathF.Cos(14f * (MathF.PI / 180f)), .92f, ScooterHeadlightProfile));
+                MathF.Cos(14f * (MathF.PI / 180f)), .92f, ScooterHeadlightProfile, ScooterHeadlightAperture));
         }
 
         if (extraVertices.Count > 0)

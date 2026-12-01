@@ -7,12 +7,15 @@ namespace WinExSpectrumTest.Effects.Folia;
 
 internal sealed unsafe partial class MachiDxrBackend
 {
+    private const uint DynamicLightFlag = 4u;
+
     [StructLayout(LayoutKind.Sequential)]
     private struct AnalyticLight
     {
         public Vector4 PositionRange;
         public Vector4 DirectionOuter;
         public Vector4 RadianceInner;
+        public Vector4 Aperture;
         public uint Alias;
         public float Threshold;
         public float Probability;
@@ -75,6 +78,7 @@ internal sealed unsafe partial class MachiDxrBackend
                 PositionRange = new(light.Position, light.Range),
                 DirectionOuter = new(light.Direction, light.CosOuter),
                 RadianceInner = new(light.Color * light.Intensity, light.CosInner),
+                Aperture = new(light.Aperture.X * .5f, light.Aperture.Y * .5f, 0f, 0f),
                 Flags = light.Profile
             };
             _activeWeightsScratch[count] = weight;
@@ -107,7 +111,8 @@ internal sealed unsafe partial class MachiDxrBackend
                     PositionRange = new(worldPos, dyn.Range),
                     DirectionOuter = new(worldDir, dyn.CosOuter),
                     RadianceInner = new(dyn.Color * dyn.Intensity, dyn.CosInner),
-                    Flags = dyn.Profile
+                    Aperture = new(dyn.Aperture.X * .5f, dyn.Aperture.Y * .5f, 0f, 0f),
+                    Flags = dyn.Profile | DynamicLightFlag
                 };
                 _activeWeightsScratch[count] = weight;
                 total += weight;

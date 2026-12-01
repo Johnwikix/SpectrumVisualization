@@ -35,8 +35,10 @@ internal sealed partial class FoliaMachi
     private readonly float _azimuth, _elevation, _zoom;
 
     internal readonly record struct Actor(uint FirstIndex, uint IndexCount, uint Kind, Vector3 Pivot, Vector3 Axis);
-    internal readonly record struct Light(Vector3 Position, Vector3 Direction, Vector3 Color, float Intensity, float Range, float CosInner, float CosOuter, uint Profile = 0);
-    internal readonly record struct DynamicLight(int ActorIndex, Vector3 LocalPosition, Vector3 LocalDirection, Vector3 Color, float Intensity, float Range, float CosInner, float CosOuter, uint Profile);
+    internal readonly record struct Light(Vector3 Position, Vector3 Direction, Vector3 Color, float Intensity, float Range,
+        float CosInner, float CosOuter, uint Profile = 0, Vector2 Aperture = default);
+    internal readonly record struct DynamicLight(int ActorIndex, Vector3 LocalPosition, Vector3 LocalDirection, Vector3 Color,
+        float Intensity, float Range, float CosInner, float CosOuter, uint Profile, Vector2 Aperture = default);
     internal Actor[] Actors { get; } = [];
     internal Light[] Lights { get; }
     internal DynamicLight[] DynamicLights { get; } = [];

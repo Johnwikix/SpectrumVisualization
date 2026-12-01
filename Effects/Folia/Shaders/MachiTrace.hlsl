@@ -52,9 +52,11 @@ struct SceneInstance
     uint2 padding;
 };
 struct SceneEmitter { uint instance, primitive, alias; float threshold, areaPdf; };
+static const uint AnalyticProfileMask = 3u;
+static const uint AnalyticDynamicFlag = 4u;
 struct AnalyticEmitter
 {
-    float4 positionRange, directionOuter, radianceInner;
+    float4 positionRange, directionOuter, radianceInner, aperture;
     uint alias;
     float threshold, probability;
     uint flags;
@@ -802,38 +804,75 @@ float HeadlightAttenuation(float3 beamDir, float3 toSurface, uint profile)
     return (.42 * flood * upper + .58 * core + spill) * smoothstep(.15, .35, fwd);
 }
 
-void AnalyticLighting(Surface s, float3 view, AnalyticEmitter light, out float3 diffuse, out float3 specular)
+float3 SampleHeadlightPosition(AnalyticEmitter light, float2 sampleUv, out float3 lampNormal)
 {
-    diffuse = specular = 0;
-    float lightScale = light.flags != 0 ? HeadlightIntensity : Lighting.z;
+    float3 beamDir = light.directionOuter.xyz;
+    float3 horiz = float3(beamDir.x, 0, beamDir.z);
+    float horizLenSq = dot(horiz, horiz);
+    float3 right, up;
+    if (horizLenSq > 1e-6)
+    {
+        lampNormal = horiz * rsqrt(horizLenSq);
+        right = normalize(cross(float3(0, 1, 0), lampNormal));
+        up = float3(0, 1, 0);
+    }
+    else
+    {
+        lampNormal = beamDir;
+        right = float3(1, 0, 0);
+        up = float3(0, 0, 1);
+    }
+    float2 offset = (sampleUv * 2 - 1) * light.aperture.xy;
+    return light.positionRange.xyz + right * offset.x + up * offset.y;
+}
+
+void AnalyticLighting(Surface s, float3 view, AnalyticEmitter light, float2 apertureSample,
+    out float3 diffuse, out float3 specular, out float3 lightDirection)
+{
+    diffuse = specular = lightDirection = 0;
+    uint profile = light.flags & AnalyticProfileMask;
+    bool isHeadlight = profile != 0;
+    float lightScale = isHeadlight ? HeadlightIntensity : Lighting.z;
     if (lightScale <= 0) return;
-    float3 delta = light.positionRange.xyz - s.p;
+
+    bool hasAperture = isHeadlight && any(light.aperture.xy > 0);
+    float maxRadius = hasAperture ? length(light.aperture.xy) : 0;
+    float3 toCenter = light.positionRange.xyz - s.p;
+    if (light.positionRange.w > 0 && dot(toCenter, toCenter) >= (light.positionRange.w + maxRadius) * (light.positionRange.w + maxRadius))
+        return;
+
+    float3 lampNormal = light.directionOuter.xyz;
+    float3 lightPos = hasAperture ? SampleHeadlightPosition(light, apertureSample, lampNormal) : light.positionRange.xyz;
+    float3 delta = lightPos - s.p;
     float distanceSquared = dot(delta, delta);
     float distance = sqrt(distanceSquared);
     if (distance < Epsilon * 8 || (light.positionRange.w > 0 && distance >= light.positionRange.w)) return;
     float3 direction = delta / distance;
+    if (hasAperture && dot(-direction, lampNormal) <= 0) return;
     float cosine = dot(s.n, direction);
     if (cosine <= 0 || dot(s.face, direction) <= 0) return;
 
-    float attenuation = rcp(max(distanceSquared, light.flags != 0 ? .12 : .015));
+    float minDistSq = hasAperture ? max(.04, dot(light.aperture.xy, light.aperture.xy) + .04) : (isHeadlight ? .12 : .015);
+    float attenuation = rcp(max(distanceSquared, minDistSq));
     if (light.positionRange.w > 0)
     {
         float ratio = distance / light.positionRange.w;
         float fade = saturate(1 - ratio * ratio * ratio * ratio);
         attenuation *= fade * fade;
     }
-    if (light.flags != 0)
-        attenuation *= HeadlightAttenuation(light.directionOuter.xyz, -direction, light.flags);
+    if (isHeadlight)
+        attenuation *= HeadlightAttenuation(light.directionOuter.xyz, -direction, profile);
     else if (light.directionOuter.w >= 0)
     {
         float cone = dot(-direction, light.directionOuter.xyz);
         attenuation *= smoothstep(light.directionOuter.w, max(light.directionOuter.w + .0001, light.radianceInner.w), cone);
     }
     if (attenuation <= 1e-4) return;
-    if (light.flags != 0)
+    if (isHeadlight)
     {
         Surface shaded = s;
-        float lampRough = sqrt(clamp(.14 / max(distance, .35), .0025, .45));
+        float apertureRadius = hasAperture ? max(length(light.aperture.xy), .06) : .08;
+        float lampRough = sqrt(clamp(apertureRadius / (2 * max(distance, .35)), .0025, .45));
         shaded.waterRoughness = max(shaded.waterRoughness, lampRough);
         shaded.roughness = max(shaded.roughness, lampRough);
         EvaluateBsdf(shaded, view, direction, diffuse, specular);
@@ -844,8 +883,9 @@ void AnalyticLighting(Surface s, float3 view, AnalyticEmitter light, out float3 
     float3 energy = light.radianceInner.rgb * lightScale * attenuation * cosine * AnalyticVisibility(s, direction, distance - Epsilon * 7);
     diffuse *= energy;
     specular *= energy;
-    if (light.flags != 0)
+    if (isHeadlight)
         specular = min(specular, 18);
+    lightDirection = direction;
 }
 
 float3 TotalAnalyticLighting(Surface surface, float3 view)
@@ -854,11 +894,39 @@ float3 TotalAnalyticLighting(Surface surface, float3 view)
     [loop]
     for (uint i = 0; i < (uint)AnalyticLightControl.x; i++)
     {
-        float3 d, r;
-        AnalyticLighting(surface, view, AnalyticLights[i], d, r);
+        AnalyticEmitter light = AnalyticLights[i];
+        if ((light.flags & AnalyticProfileMask) != 0) continue;
+        float3 d, r, dir;
+        AnalyticLighting(surface, view, light, .5, d, r, dir);
         total += d + r;
     }
     return total;
+}
+
+void DirectHeadlights(Surface s, float3 view, uint3 path, uint vertex, bool accumulateMoments,
+    float3 dFactor, float3 sFactor, out float3 diffuse, out float3 specular, out float3 momentD, out float3 momentS)
+{
+    diffuse = specular = momentD = momentS = 0;
+    if (HeadlightIntensity <= 0) return;
+    [loop]
+    for (uint i = 0; i < (uint)AnalyticLightControl.x; i++)
+    {
+        AnalyticEmitter light = AnalyticLights[i];
+        if ((light.flags & AnalyticProfileMask) == 0) continue;
+        float3 toCenter = light.positionRange.xyz - s.p;
+        float maxRange = light.positionRange.w + length(light.aperture.xy);
+        if (light.positionRange.w > 0 && dot(toCenter, toCenter) >= maxRange * maxRange) continue;
+        float2 sampleUv = PathSample(path, vertex, 160 + i).xy;
+        float3 ld, lr, dir;
+        AnalyticLighting(s, view, light, sampleUv, ld, lr, dir);
+        diffuse += ld;
+        specular += lr;
+        if (accumulateMoments)
+        {
+            momentD += dir * _NRD_Luminance(ld / dFactor);
+            momentS += dir * _NRD_Luminance(lr / sFactor);
+        }
+    }
 }
 
 void DirectSun(Surface s, float3 view, float2 sample, out float3 d, out float3 r)
@@ -895,8 +963,8 @@ void DirectEmitters(Surface s, float3 view, float3 lightSample, bool separated, 
     if (lightSample.x < analyticChance)
     {
         AnalyticEmitter light = SelectAnalytic(lightSample.x / analyticChance);
-        float3 da, ra;
-        AnalyticLighting(s, view, light, da, ra);
+        float3 da, ra, unusedDir;
+        AnalyticLighting(s, view, light, lightSample.yz, da, ra, unusedDir);
         float sampling = rcp(max(light.probability * analyticChance, 1e-6));
         d += da * sampling;
         r += ra * sampling;
@@ -1082,9 +1150,10 @@ Plane FollowOptical(float3 origin, float3 direction, float3 throughput, uint3 pa
         result.deterministic = throughput * s.emission;
         if (depth == MaxBounces) return result;
         result.deterministic += throughput * TotalAnalyticLighting(s, -direction);
-        float3 sunDiffuse, sunSpecular;
+        float3 sunDiffuse, sunSpecular, hlDiffuse, hlSpecular, unusedMomentD, unusedMomentS;
         DirectSun(s, -direction, PathSample(path, vertex, 4).xy, sunDiffuse, sunSpecular);
-        result.color += throughput * (sunDiffuse + sunSpecular);
+        DirectHeadlights(s, -direction, path, vertex, false, 1, 1, hlDiffuse, hlSpecular, unusedMomentD, unusedMomentS);
+        result.color += throughput * (sunDiffuse + sunSpecular + hlDiffuse + hlSpecular);
         // Stratify the triangle alias-table sample. Use the same number of
         // light samples in the matching BSDF-path MIS weight.
         [loop]
@@ -1241,9 +1310,10 @@ void RayGen()
             for (uint i = 0; i < SamplesPerPixel; i++)
             {
                 uint3 path = uint3(pixel, firstSample + i);
-                float3 sampleD, sampleS, sunD, sunS;
+                float3 sampleD, sampleS, sunD, sunS, hlD, hlS, hlMomentD, hlMomentS;
                 DirectEmitters(s, view, PathSample(path, 0, 3), true, wetRoad ? -1 : specularRate, true, sampleD, sampleS);
                 DirectSun(s, view, PathSample(path, 0, 4).xy, sunD, sunS);
+                DirectHeadlights(s, view, path, 0, writeDenoiser, dFactor, sFactor, hlD, hlS, hlMomentD, hlMomentS);
                 sampleD += sunD;
                 sampleS += sunS;
                 float3 outgoingD = -primary, outgoingS = -primary;
@@ -1278,12 +1348,12 @@ void RayGen()
                         diffuseRays++;
                     }
                 }
-                d += sampleD;
-                r += sampleS;
+                d += sampleD + hlD;
+                r += sampleS + hlS;
                 if (writeDenoiser)
                 {
-                    momentD += outgoingD * _NRD_Luminance(sampleD / dFactor);
-                    momentS += outgoingS * _NRD_Luminance(sampleS / sFactor);
+                    momentD += outgoingD * _NRD_Luminance(sampleD / dFactor) + hlMomentD;
+                    momentS += outgoingS * _NRD_Luminance(sampleS / sFactor) + hlMomentS;
                 }
             }
             if (writeDenoiser)
