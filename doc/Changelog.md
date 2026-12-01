@@ -2,6 +2,11 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-01 将歌词来源设置移至「通用」设置页
+
+- `View/SettingWindow.xaml` 将歌词来源分组（`FoliaSourceSection` / `FoliaLyricsSource`）从「辞曲新境」和「光迹万象」分页统一移至「通用」分页下的「歌词字幕」分组之后。
+- `Strings/zh-CN/Resources.resw` 与 `Strings/en-us/Resources.resw` 更新 `SubtitleFontFamily.Description`，涵盖全部四个可视化模式（极光之环、音域回响、辞曲新境与光迹万象）。
+
 ## 2026-12-01 将 DXR 光追场景独立为第四个效果页「光迹万象」
 
 - `Effects/Rayscape/RayscapeGpuEffect.cs`、`Effects/IVisualizerEffect.cs` 与 `Effects/Folia/*` 将原辞曲新境中的三套 DXR 硬件路径追踪场景拆分为独立效果页 **光迹万象 / Rayscape**（`EffectId = "rayscape"`），并使霓虹灯频谱响应强度脱离「辞曲新境」实时动感总开关，直接由滑块独立控制（`0` 即关闭）。

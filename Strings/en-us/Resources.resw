@@ -641,7 +641,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="SonicLyricsToggle.AutomationProperties.Name" xml:space="preserve"><value>Lyrics subtitle</value></data>
   <data name="GeneralSubtitleSection.Text" xml:space="preserve"><value>Lyrics subtitle</value></data>
   <data name="SubtitleFontFamily.Header" xml:space="preserve"><value>Subtitle font</value></data>
-  <data name="SubtitleFontFamily.Description" xml:space="preserve"><value>Applies independently to bottom lyrics subtitles across Aurora Ring, Sonic Topography, and Folia without changing Folia's stage typography.</value></data>
+  <data name="SubtitleFontFamily.Description" xml:space="preserve"><value>Applies independently to bottom lyrics subtitles across Aurora Ring, Sonic Topography, Folia, and Rayscape without changing Folia's stage typography.</value></data>
   <data name="SubtitleFontPicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Subtitle font</value></data>
   <data name="SubtitleFontSize.Header" xml:space="preserve"><value>Subtitle font size</value></data>
   <data name="SubtitleFontSize.Description" xml:space="preserve"><value>Base font size for bottom lyrics subtitles (12–48 px). Long lines and compact windows still scale to fit automatically.</value></data>

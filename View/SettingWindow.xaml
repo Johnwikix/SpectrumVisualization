@@ -458,6 +458,19 @@
                             </StackPanel>
                         </controls:SettingsCard>
                         <TextBlock
+                            x:Uid="FoliaSourceSection"
+                            Margin="10,20,10,10"
+                            FontSize="16" />
+                        <controls:SettingsCard x:Uid="FoliaLyricsSource" Margin="10,0,10,0">
+                            <StackPanel MaxWidth="380" Spacing="8">
+                                <TextBlock Text="{x:Bind ViewModel.FoliaLyricsStatus, Mode=OneWay}" TextWrapping="Wrap" />
+                                <Button
+                                    x:Uid="FoliaRetry"
+                                    HorizontalAlignment="Right"
+                                    Command="{x:Bind ViewModel.RetryFoliaLyricsCommand}" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+                        <TextBlock
                             x:Uid="GeneralAdvancedSection"
                             Margin="10,20,10,10"
                             FontSize="16" />
@@ -1998,19 +2011,6 @@
                                     Value="{x:Bind ViewModel.FoliaFontWeight, Mode=TwoWay}" />
                             </Grid>
                         </controls:SettingsCard>
-                        <TextBlock
-                            x:Uid="FoliaSourceSection"
-                            Margin="10,20,10,10"
-                            FontSize="16" />
-                        <controls:SettingsCard x:Uid="FoliaLyricsSource" Margin="10,0,10,0">
-                            <StackPanel MaxWidth="380" Spacing="8">
-                                <TextBlock Text="{x:Bind ViewModel.FoliaLyricsStatus, Mode=OneWay}" TextWrapping="Wrap" />
-                                <Button
-                                    x:Uid="FoliaRetry"
-                                    HorizontalAlignment="Right"
-                                    Command="{x:Bind ViewModel.RetryFoliaLyricsCommand}" />
-                            </StackPanel>
-                        </controls:SettingsCard>
                     </StackPanel>
                 </ScrollView>
             </controls:Case>
@@ -2199,19 +2199,6 @@
                                 </controls:SettingsCard>
                             </controls:SettingsExpander.Items>
                         </controls:SettingsExpander>
-                        <TextBlock
-                            x:Uid="FoliaSourceSection"
-                            Margin="10,20,10,10"
-                            FontSize="16" />
-                        <controls:SettingsCard x:Uid="FoliaLyricsSource" Margin="10,0,10,0">
-                            <StackPanel MaxWidth="380" Spacing="8">
-                                <TextBlock Text="{x:Bind ViewModel.FoliaLyricsStatus, Mode=OneWay}" TextWrapping="Wrap" />
-                                <Button
-                                    x:Uid="FoliaRetry"
-                                    HorizontalAlignment="Right"
-                                    Command="{x:Bind ViewModel.RetryFoliaLyricsCommand}" />
-                            </StackPanel>
-                        </controls:SettingsCard>
                     </StackPanel>
                 </ScrollView>
             </controls:Case>

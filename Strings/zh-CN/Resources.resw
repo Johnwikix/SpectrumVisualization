@@ -641,7 +641,7 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="SonicLyricsToggle.AutomationProperties.Name" xml:space="preserve"><value>歌词字幕</value></data>
   <data name="GeneralSubtitleSection.Text" xml:space="preserve"><value>歌词字幕</value></data>
   <data name="SubtitleFontFamily.Header" xml:space="preserve"><value>字幕字体</value></data>
-  <data name="SubtitleFontFamily.Description" xml:space="preserve"><value>独立应用于极光之环、音域回响与辞曲新境底部的歌词字幕，不影响辞曲新境舞台艺术字。</value></data>
+  <data name="SubtitleFontFamily.Description" xml:space="preserve"><value>独立应用于极光之环、音域回响、辞曲新境与光迹万象底部的歌词字幕，不影响辞曲新境舞台艺术字。</value></data>
   <data name="SubtitleFontPicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>字幕字体</value></data>
   <data name="SubtitleFontSize.Header" xml:space="preserve"><value>字幕字号</value></data>
   <data name="SubtitleFontSize.Description" xml:space="preserve"><value>设置底部歌词字幕的基准字号（12–48 px），超宽或小窗口下仍会自动等比缩放。</value></data>
