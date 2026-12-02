@@ -2043,6 +2043,7 @@
                                 <ComboBoxItem x:Uid="MachiSceneKonbini" Tag="konbini" />
                                 <ComboBoxItem x:Uid="MachiSceneStation" Tag="station" />
                                 <ComboBoxItem x:Uid="MachiSceneKowloon" Tag="kowloon" />
+                                <ComboBoxItem x:Uid="MachiSceneCruise" Tag="cruise" />
                             </ComboBox>
                         </controls:SettingsCard>
                         <controls:SettingsCard x:Uid="FoliaMachiTimeOfDay" Margin="10,0,10,0">

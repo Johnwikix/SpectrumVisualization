@@ -69,6 +69,7 @@ internal sealed partial class FoliaMachi
             {
                 "station" => 2.02f / 4.79f,
                 "kowloon" => 1.8f / 4.2f,
+                "cruise" => 2.15f / 5.40f,
                 _ => 2.18f / 5.46f
             });
             var swatches = song.CoverColors ?? FoliaCoverPalette.Extract(song.CoverRgba, song.CoverWidth, song.CoverHeight, token);
@@ -188,12 +189,17 @@ internal sealed partial class FoliaMachi
             Vector3 ink = SceneId == "konbini" ? new(.012f, .017f, .022f) : _lit;
             if (SceneId == "station")
                 WriteMotelTitle(ref painter, output);
+            else if (SceneId == "cruise")
+                WriteStretchedMetadata(ref painter, output, _atlas.Title, _atlas.TitleWidth, 421.5f, 4.40f / .56f, new(.97f, .92f, .78f));
             else
                 WriteMetadata(ref painter, _atlas.Title, _atlas.TitleWidth, BoardHeight + TickerHeight, ink, false);
             int endTitle = painter.Count;
             MarkBand(output, endTicker, endTitle, 2);
-            WriteMetadata(ref painter, _atlas.Artist, _atlas.ArtistWidth, BoardHeight + TickerHeight + MetadataHeight,
-                SceneId == "station" ? new(.012f, .017f, .022f) : new(.06f, .025f, .018f), neon);
+            if (SceneId == "cruise")
+                WriteStretchedMetadata(ref painter, output, _atlas.Artist, _atlas.ArtistWidth, 461.5f, 3.40f / .44f, new(.94f, .78f, .48f));
+            else
+                WriteMetadata(ref painter, _atlas.Artist, _atlas.ArtistWidth, BoardHeight + TickerHeight + MetadataHeight,
+                    SceneId == "station" ? new(.012f, .017f, .022f) : new(.06f, .025f, .018f), neon);
             int endArtist = painter.Count;
             MarkBand(output, endTitle, endArtist, 3);
             if (neon)
@@ -376,14 +382,19 @@ internal sealed partial class FoliaMachi
             PaintText(ref painter, page, x, BoardHeight + TickerHeight * .5f, font, _tickerColor);
         }
 
-        private void WriteMotelTitle(ref FoliaPainter painter, Span<FoliaInstance> output)
+        private void WriteMotelTitle(ref FoliaPainter painter, Span<FoliaInstance> output) =>
+            WriteStretchedMetadata(ref painter, output, _atlas.Title, _atlas.TitleWidth, 421.5f, 2.1f / .62f, new(.29f, .67f, 1));
+
+        private static void WriteStretchedMetadata(ref FoliaPainter painter, Span<FoliaInstance> output,
+            ReadOnlySpan<FoliaPreparedGlyph> glyphs, float width, float centerY, float physicalAspect, Vector3 color)
         {
-            // Band 2 uses 38 rows to represent the 2.1 x .62 m sign inside its horizontal margins.
-            const float Stretch = PanelWidth / (38 * (2.1f / .62f) * .92f);
-            float font = Math.Min(38 * .62f, PanelWidth * .86f / (.92f * Stretch * Math.Max(1, _atlas.TitleWidth)));
+            if (glyphs.IsEmpty) return;
+            // Band 2/3 uses 38 rows inside horizontal margins; Stretch compensates for wide plaques.
+            float stretch = PanelWidth / (38 * physicalAspect * .92f);
+            float font = Math.Min(38 * .62f, PanelWidth * .86f / (.92f * stretch * Math.Max(1, width)));
             int start = painter.Count;
-            PaintCentered(ref painter, _atlas.Title, _atlas.TitleWidth, 421.5f, font, new(.29f, .67f, 1));
-            StretchBand(output[start..painter.Count], Stretch);
+            PaintCentered(ref painter, glyphs, width, centerY, font, color);
+            StretchBand(output[start..painter.Count], stretch);
         }
 
         private void WriteHologram(ref FoliaPainter painter, Span<FoliaInstance> output, int target)

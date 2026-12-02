@@ -106,7 +106,7 @@ namespace WinExSpectrumTest.Model
         private int _foliaMachiSamplesPerPixel = 1, _foliaMachiMaxBounces = 8;
         public int FoliaMachiSamplesPerPixel { get => _foliaMachiSamplesPerPixel; set => Set(ref _foliaMachiSamplesPerPixel, Math.Clamp(value, 1, MachiSamplesPerPixelLimit)); }
         public int FoliaMachiMaxBounces { get => _foliaMachiMaxBounces; set => Set(ref _foliaMachiMaxBounces, Math.Clamp(value, 1, MachiBounceLimit)); }
-        public string FoliaMachiScene { get => _foliaMachiScene; set => Set(ref _foliaMachiScene, value is "konbini" or "station" or "kowloon" ? value : "auto"); }
+        public string FoliaMachiScene { get => _foliaMachiScene; set => Set(ref _foliaMachiScene, value is "konbini" or "station" or "kowloon" or "cruise" ? value : "auto"); }
         public bool FoliaMachiMotion { get => _foliaMachiMotion; set => Set(ref _foliaMachiMotion, value); }
         public string FoliaMachiDenoiser { get => _foliaMachiDenoiser; set => Set(ref _foliaMachiDenoiser, value is "dlss-rr" or "none" ? value : "nrd"); }
         private bool _foliaMachiChromaticAberration = true;

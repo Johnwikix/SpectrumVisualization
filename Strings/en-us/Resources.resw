@@ -472,10 +472,12 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="MachiSceneKonbini.Content" xml:space="preserve"><value>Convenience store</value></data>
   <data name="MachiSceneStation.Content" xml:space="preserve"><value>Gas station</value></data>
   <data name="MachiSceneKowloon.Content" xml:space="preserve"><value>Kowloon bar</value></data>
+  <data name="MachiSceneCruise.Content" xml:space="preserve"><value>Ocean cruise</value></data>
   <data name="MachiSceneName_auto" xml:space="preserve"><value>Choose by song</value></data>
   <data name="MachiSceneName_konbini" xml:space="preserve"><value>Convenience store</value></data>
   <data name="MachiSceneName_station" xml:space="preserve"><value>Gas station</value></data>
   <data name="MachiSceneName_kowloon" xml:space="preserve"><value>Kowloon bar</value></data>
+  <data name="MachiSceneName_cruise" xml:space="preserve"><value>Ocean cruise</value></data>
   <data name="MachiCapabilityPending" xml:space="preserve"><value>Rayscape requires a GPU with DXR support.</value></data>
   <data name="MachiRequiresDxr" xml:space="preserve"><value>This GPU does not support DXR. Rayscape is unavailable and displays bottom lyric subtitles only.</value></data>
   <data name="MachiDxrAvailable" xml:space="preserve"><value>Hardware ray tracing is available.</value></data>

@@ -32,6 +32,7 @@ internal readonly record struct MachiDxrFrame(MachiCamera Camera, Vector3 Sky, V
     internal int SamplesPerPixel { get; init; } = 1;
     internal int MaxBounces { get; init; } = 8;
     internal float? Headlights { get; init; }
+    internal Vector4 OceanParams { get; init; }
 }
 
 /// <summary>Records Machi path tracing and reconstruction on the caller's ordered direct queue.</summary>
@@ -70,6 +71,8 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         public uint NeonPeakEnabled;
         public Vector4 NeonColorShift;
         public float HeadlightIntensity;
+        private float _padding0, _padding1, _padding2;
+        public Vector4 OceanParams;
     }
 
     private int _width, _height;
@@ -377,7 +380,8 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             PixelWidthAtUnitDepth = 2 / (camera.Projection.M11 * _width),
             NeonColorShift = frame.NeonEnabled ? frame.NeonColorShift : Vector4.Zero,
             NeonPeakEnabled = frame.NeonPeakEnabled ? 1u : 0u,
-            HeadlightIntensity = headlights
+            HeadlightIntensity = headlights,
+            OceanParams = frame.OceanParams
         };
 
         if (_lyrics[frameSlot] != lyrics.NativePointer)

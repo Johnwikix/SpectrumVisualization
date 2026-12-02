@@ -61,8 +61,13 @@ float4 AtmospherePS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
         float drift=.65*Fbm(world.xz*.32+wind)+.35*Fbm(world.xz*.9-wind*1.7);
         float h=max(world.y,0);
         float3 mist=HorizonMist.rgb*(1.35-.4*Weather.w);
-        float groundFog=saturate((.65*Weather.z+.025*Weather.x)*exp(-h/.55)*(.35+.9*drift));
-        float distanceFog=Weather.z*(.3+.7*smoothstep(-10,10,ViewDistance(depth)-FocusDistance));
+        bool isCruise=SteamSunRadiance.w>.5;
+        float weatherFog=isCruise?saturate((Weather.z-.28)*2.5):1;
+        float groundFog=saturate(((isCruise?.55*weatherFog:.65*Weather.z)+.025*Weather.x)*exp(-h/.55)*(.35+.9*drift));
+        float farRange=isCruise
+            ? lerp(smoothstep(18,155,ViewDistance(depth)-FocusDistance),smoothstep(-10,10,ViewDistance(depth)-FocusDistance),weatherFog)
+            : (.3+.7*smoothstep(-10,10,ViewDistance(depth)-FocusDistance));
+        float distanceFog=Weather.z*farRange;
         rgb=lerp(rgb,mist,groundFog);
         rgb=lerp(rgb,mist,distanceFog)*(1+.18*Scene.z);
         [branch] if (Scene.w>1.5) {
@@ -78,7 +83,13 @@ float4 AtmospherePS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
 }
 // Keep the foreground and backdrop apertures continuous as tilt crosses the focus plane.
 float2 BlurRadii(float2 uv) {
-    float offset=ViewDistance(SampleDeviceDepth(uv))-FocusDistance;
+    float distance=ViewDistance(SampleDeviceDepth(uv));
+    float offset=distance-FocusDistance;
+    if (SteamSunRadiance.w>.5) {
+        // Defocus scales with the change in inverse distance on the wide ocean set.
+        float defocus=sign(offset)*smoothstep(.35,.95,abs(offset)/max(.01,distance));
+        return float2(max(defocus,0),max(-defocus,0))*(.006*Screen.y);
+    }
     float depth=sign(offset)*smoothstep(3.4,10.9,abs(offset));
     float tilt=.3*smoothstep(.2,.55,abs(uv.y-.5));
     return float2(max(depth,tilt*(1-saturate(-depth))),max(-depth,0))*(.006*Screen.y);

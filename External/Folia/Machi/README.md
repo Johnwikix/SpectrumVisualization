@@ -24,6 +24,7 @@ The donor extraction culls or decimates repeated hardware details in Blender. Cl
 | Convenience store | 380,271 | 272,734 | 2048 × 1215 | 0 | 10 | 3,414,885 |
 | Gas station | 486,235 | 361,738 | 2048 × 1626 | 2 | 4 | 4,265,142 |
 | Kowloon | 473,023 | 322,056 | 2048 × 1022 | 5 | 1 | 3,843,419 |
+| Ocean cruise | 531,538 | 501,200 | 2048 × 510 | 0 | 5 | 4,801,261 |
 
 The 600,000-triangle limit includes static geometry and all actors in each packed scene. Street luminaires, occupied windows, under-awning diffusers and vehicle lights contribute through emissive mesh triangles.
 
@@ -47,6 +48,10 @@ Use the pinned Folia Major checkout with its dependencies installed, Blender 5.2
 & <blender.exe> --background --disable-autoexec <RainyCorner.blend> --python Build/FoliaMachi/extract-rainy-corner.py -- .tools/rainy-corner-props.json
 & <blender.exe> --background --factory-startup --python-exit-code 1 --python Build/FoliaMachi/author.py -- .tools/machi-models
 node Build/FoliaMachi/sync.mjs <folia-major-checkout> .tools/rainy-corner-props.json .tools/machi-models [chromium-executable]
+
+# Ocean cruise (standalone Blender source + Node.js MCH4 packer):
+& <blender.exe> --background --factory-startup --python-exit-code 1 --python Build/FoliaMachi/cruise.py -- .tools/cruise-raw
+node Build/FoliaMachi/pack-cruise.mjs .tools/cruise-raw External/Folia/Machi/cruise.machi.br
 ```
 
 The exporter uses headless Chromium for the upstream Canvas 2D signage. Its page is fulfilled locally and the context is offline. Microsoft YaHei is the reference typeface for the fixed sign canvas. The app consumes the Brotli assets directly. It uses the prepared Spectrum font for the live karaoke board, ticker, title, artist, Kowloon hologram and station price-board progress display. The station's vacancy sign stores both original Canvas faces in its static atlas and selects the lit NO during a chorus.

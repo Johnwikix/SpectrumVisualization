@@ -2,6 +2,21 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-02 减少「海上邮轮」海面的规则重复波纹
+
+- `Effects/Folia/Shaders/MachiTrace.hlsl` 为涌浪和风浪增加随海面移动的波包，变化波峰的间距、走向和强弱，并按局部波向过滤像素覆盖的波纹，减轻远海的平行条纹。
+
+## 2026-12-02 修复「海上邮轮」海面黑斑和波纹模糊
+
+- `Effects/Folia/Shaders/MachiTrace.hlsl` 修正掠视海面的波面法线，分开计算水体散射、天空与船体反射，保留尾流和水下折射，减轻波峰过亮及水线泡沫连成白边的问题。
+- `Effects/Folia/Shaders/Machi.hlsl` 按邮轮场景的拍摄距离调整景深，保留景深开关并减少船体前后海面的虚化。
+
+## 2026-12-02 为「光迹万象」新增第四个场景「海上邮轮」
+
+- `Build/FoliaMachi/cruise.py`、`Build/FoliaMachi/pack-cruise.mjs` 与 `External/Folia/Machi/cruise.machi.br` 借助本地 Codex CLI 驱动 Blender MCP 建模并打包高精度豪华邮轮与开放海面场景（501,200 三角形、5 个动态演员含海浪纵横摇与起伏、双转子船用雷达及船首/船尾旗帜），在顶层甲板配置主歌词 LED 大屏、下方滚动条屏以及船侧歌名/艺人灯牌。
+- `Effects/Folia/Shaders/MachiTrace.hlsl`、`Effects/Folia/Shaders/Machi.hlsl`、`Effects/Folia/MachiDxrBackend.cs` 与 `Effects/Rayscape/RayscapeGpuEffect.cs` 为海洋（材质 17）与泳池/按摩浴缸水体（材质 18）实现物理水体路径追踪着色：包含多尺度方向重力波与毛细波、基于像素足迹与 Toksvig 方差滤波的粗糙度抗锯齿、船首波浪与水线泡沫、开尔文 V 型尾迹与双桨推进气泡尾流、潜没船体/球鼻艏/铜质螺旋桨水下折射与 Beer-Lambert 吸收、波峰次表面透光散射、泳池折射吸收、远海天际线无缝淡出及海洋大气雾效区分。
+- `Effects/Folia/FoliaMachi.*`、`Model/AppSettings.cs`、`View/SettingWindow.xaml`、`ViewModel/SettingViewModel.TrayMenu.cs` 与双语资源接入 `"cruise"`（海上邮轮 / Ocean cruise）场景选择、自动选景、船体灯牌拉伸排版、海况烟囱排烟跟随与频谱霓虹分区。
+
 ## 2026-12-02 将光迹万象车头灯修正为有限面积矩形面光源
 
 - `FoliaMachi.Assets.cs`、`FoliaMachi.Headlights.cs` 与 `MachiDxrBackend.Lighting.cs` 为三套场景各类车型配置物理矩形发光口径（轿车 `0.22 m × 0.08 m`、广告卡车 `0.30 m × 0.11 m`、踏板车 `0.12 m × 0.055 m`），并将半宽/半高与动态车灯标记同步至双缓冲解析光源缓冲区。

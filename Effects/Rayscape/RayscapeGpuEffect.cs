@@ -705,16 +705,27 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             }
         }
         float weatherTime = (float)(_backgroundTime % 3600);
+        bool isCruise = _machiPlan!.SceneId == "cruise";
         _lightData[MachiSteamLighting] = new((environment.HemiSky + environment.HemiGround) * .5f
             + environment.CityGlow + new Vector3(.014f, .02f, .028f), 0);
         _lightData[MachiSteamLighting + 1] = new(environment.SunDirection, 0);
-        _lightData[MachiSteamLighting + 2] = new(environment.SunRadiance, 0);
+        _lightData[MachiSteamLighting + 2] = new(environment.SunRadiance, isCruise ? 1f : 0f);
         _lightData[11] = new(environment.SkyTop, camera.FocusDistance);
         float neonStrength = _settings.FoliaMachiNeonStrength;
         long audioPublication = _analyzer.PublicationCount;
         var neonColorShift = _machiNeonMotion.Update(features, _data[1].W, neonStrength,
             firstEnvironmentFrame, audioPublication);
         bool neonPeakEnabled = MachiHdrOutput;
+        if (isCruise && _machiSteamCount > 0)
+        {
+            var swell = FoliaMachi.CruiseSwellTransform(_backgroundTime);
+            for (int i = 0; i < _machiSteamCount; ++i)
+            {
+                int slot = MachiSteamStart + i * MachiSteamStride;
+                _lightData[slot] = new(Vector3.Transform(asset.Steam[i].Position, swell), asset.Steam[i].Height);
+                _lightData[slot + 3] = new(Vector3.Transform(asset.Steam[i].LightPosition, swell), 0);
+            }
+        }
         _lightData[10] = new(asset.SceneHalf, weatherTime, flash, neonPeakEnabled ? 2 : 0);
 
         _machiFrame = new(camera, environment.SkyTop, environment.SunDirection, environment.SunRadiance,
@@ -729,7 +740,8 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             SkyBottom = environment.SkyBottom, Artificial = environment.Artificial,
             SnowCover = environment.SnowCover, Mist = environment.Mist, Haze = environment.Haze,
             NeonEnabled = neonStrength > 0, NeonPeakEnabled = neonPeakEnabled, NeonColorShift = neonColorShift,
-            Headlights = environment.Headlights
+            Headlights = environment.Headlights,
+            OceanParams = isCruise ? new Vector4(environment.Haze, environment.Mist, 3.0f, environment.Daylight) : Vector4.Zero
         };
         _machiStaticCameraKey = _machiMotionWeight == 0 ? cameraKey : default;
     }

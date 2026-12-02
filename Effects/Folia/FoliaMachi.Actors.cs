@@ -8,6 +8,14 @@ internal sealed partial class FoliaMachi
 {
     private const double DoorCycle = 4.35;
 
+    internal static Matrix4x4 CruiseSwellTransform(double ambientTime)
+    {
+        float heave = .042f * Wave(ambientTime, 7.6, .3);
+        float roll = .0070f * Wave(ambientTime, 9.4, 1.1);
+        float pitch = .0040f * Wave(ambientTime, 6.8, 2.2);
+        return Matrix4x4.CreateRotationX(roll) * Matrix4x4.CreateRotationZ(pitch) * Matrix4x4.CreateTranslation(0, heave, 0);
+    }
+
     internal void WriteActorTransforms(Span<Matrix4x4> output, Plan plan, double position, double ambientTime,
         float delta, ref float? previousDoor)
     {
@@ -19,6 +27,8 @@ internal sealed partial class FoliaMachi
             door = Math.Clamp(door, previous - travel, previous + travel);
         }
         previousDoor = door;
+        bool isCruise = plan.SceneId == "cruise";
+        Matrix4x4 swell = isCruise ? CruiseSwellTransform(ambientTime) : Matrix4x4.Identity;
         int fan = 0;
         int flag = 0;
         for (int i = 0; i < Actors.Length; i++)
@@ -28,9 +38,10 @@ internal sealed partial class FoliaMachi
             {
                 1 => Matrix4x4.CreateTranslation(-.86f * door, 0, 0),
                 2 => Matrix4x4.CreateTranslation(.86f * door, 0, 0),
-                3 => RotateAt(actor.Pivot, actor.Axis, (float)(-ambientTime * (plan.FanSpeed + fan++ * .37) * (Math.PI * 2) % (Math.PI * 2))),
-                4 => RotateAt(actor.Pivot, Vector3.UnitY, .12f * Wave(ambientTime, 1.7, flag++ * 1.9)),
+                3 => RotateAt(actor.Pivot, actor.Axis, (float)(-ambientTime * (plan.FanSpeed + fan++ * .37) * (Math.PI * 2) % (Math.PI * 2))) * swell,
+                4 => RotateAt(actor.Pivot, Vector3.UnitY, (isCruise ? .06f : .12f) * Wave(ambientTime, 1.7, flag++ * 1.9)) * swell,
                 5 => TrafficPose(plan, ambientTime),
+                7 => swell,
                 _ => Matrix4x4.Identity,
             };
         }

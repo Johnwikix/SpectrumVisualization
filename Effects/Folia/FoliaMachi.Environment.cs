@@ -60,8 +60,9 @@ internal sealed partial class FoliaMachi
     private static readonly Vector3 KonbiniNightSky = Color(0x121a36), KonbiniNightHorizon = Color(0x29345c);
     private static readonly Vector3 StationNightSky = Color(0x18182e), StationNightHorizon = Color(0x443458);
     private static readonly Vector3 KowloonNightSky = Color(0x1a1734), KowloonNightHorizon = Color(0x423160);
+    private static readonly Vector3 CruiseNightSky = Color(0x091326), CruiseNightHorizon = Color(0x1b3354);
     private static readonly Vector3 KonbiniGlow = Color(0x3d5785), StationGlow = Color(0x5d467e),
-        KowloonGlow = Color(0x794d9f);
+        KowloonGlow = Color(0x794d9f), CruiseGlow = Color(0x285a82);
 
     internal record struct EnvironmentState
     {
@@ -194,6 +195,7 @@ internal sealed partial class FoliaMachi
             "konbini" => (KonbiniNightSky, KonbiniNightHorizon, KonbiniGlow * .14f),
             "station" => (StationNightSky, StationNightHorizon, StationGlow * .13f),
             "kowloon" => (KowloonNightSky, KowloonNightHorizon, KowloonGlow * .22f),
+            "cruise" => (CruiseNightSky, CruiseNightHorizon, CruiseGlow * .10f),
             _ => (NightSky, NightHorizon, Vector3.Zero)
         };
         Vector3 cityGlow = glow * ((1 - .75f * d) * (1 - .85f * d) / MathF.PI);

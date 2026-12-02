@@ -16,7 +16,7 @@ public partial class SettingViewModel
     private const string EffectGroup = "QuickSceneEffect";
     private const string FoliaLyricGroup = "QuickSceneFoliaLyricMode";
     private const string MachiSceneGroup = "QuickSceneMachiScene";
-    private static readonly string[] MachiScenes = ["auto", "konbini", "station", "kowloon"];
+    private static readonly string[] MachiScenes = ["auto", "konbini", "station", "kowloon", "cruise"];
 
     private ObservableCollection<MenuModel>? _sceneMenu;
     private MenuModel[]? _foliaSceneMenu;

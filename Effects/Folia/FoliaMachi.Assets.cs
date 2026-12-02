@@ -100,7 +100,7 @@ internal sealed partial class FoliaMachi
             uint kind = reader.ReadUInt32();
             uint first = reader.ReadUInt32();
             uint count = reader.ReadUInt32();
-            if (kind is < 1 or > 6 || first != nextIndex || count == 0 || count % 3 != 0 || count > indexCount - (long)first)
+            if (kind is < 1 or > 7 || first != nextIndex || count == 0 || count % 3 != 0 || count > indexCount - (long)first)
                 throw new InvalidDataException("Invalid Machi actor range.");
             var pivot = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
             var axis = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
@@ -128,14 +128,17 @@ internal sealed partial class FoliaMachi
         SignPixels = new byte[checked(SignWidth * SignHeight * 4)];
         reader.BaseStream.ReadExactly(SignPixels);
         cancellationToken.ThrowIfCancellationRequested();
-        BuildVehicleHeadlights(sceneId, Lights, out var combinedLights, out var dynamicLights);
-        Lights = combinedLights;
-        DynamicLights = dynamicLights;
+        if (sceneId != "cruise")
+        {
+            BuildVehicleHeadlights(sceneId, Lights, out var combinedLights, out var dynamicLights);
+            Lights = combinedLights;
+            DynamicLights = dynamicLights;
+        }
     }
 
     internal static FoliaMachi Load(string sceneId, CancellationToken cancellationToken = default)
     {
-        sceneId = sceneId is "station" or "kowloon" ? sceneId : "konbini";
+        sceneId = sceneId is "station" or "kowloon" or "cruise" ? sceneId : "konbini";
         cancellationToken.ThrowIfCancellationRequested();
         using Stream stream = typeof(FoliaMachi).Assembly.GetManifestResourceStream($"Spectrum.Folia.Machi.{sceneId}.machi.br")
             ?? throw new InvalidDataException($"The Machi scene '{sceneId}' is missing.");
@@ -145,6 +148,7 @@ internal sealed partial class FoliaMachi
         {
             "station" => (StationWeather, StationSteam),
             "kowloon" => (KowloonWeather, KowloonSteam),
+            "cruise" => (CruiseWeather, CruiseSteam),
             _ => (KonbiniWeather, KonbiniSteam)
         };
         return new FoliaMachi(reader, cancellationToken, weather, steam, sceneId);
@@ -152,12 +156,13 @@ internal sealed partial class FoliaMachi
 
     internal static string ResolveSceneId(string requested, FoliaSong song)
     {
-        if (requested is "konbini" or "station" or "kowloon")
+        if (requested is "konbini" or "station" or "kowloon" or "cruise")
             return requested;
-        return (Hash("machi-scene:", song.Title, song.Artist) % 3) switch
+        return (Hash("machi-scene:", song.Title, song.Artist) % 4) switch
         {
             1 => "station",
             2 => "kowloon",
+            3 => "cruise",
             _ => "konbini"
         };
     }
