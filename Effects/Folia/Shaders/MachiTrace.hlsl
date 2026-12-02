@@ -1,4 +1,5 @@
 #include "NRD.hlsli"
+#include "MachiDxrCamera.hlsl"
 #include "Microfacet.hlsli"
 #include "NoiseAndSequences.hlsli"
 
@@ -16,28 +17,6 @@ struct Plane
     float3 albedo, specularAlbedo;
     float hitDistance, roughness;
 };
-
-cbuffer Camera : register(b0)
-{
-    row_major float4x4 RayBasis;
-    row_major float4x4 ViewProjection;
-    row_major float4x4 PreviousViewProjection;
-    row_major float4x4 WorldToView;
-    float4 SkyWetness, SunDirectionFrame, SunRadianceFar, SizeJitter, Lighting, SkyBottom;
-    float2 AnalyticLightControl;
-    float NoVacancy, TraceGuideMode;
-    float4 HemiSkyRain, HemiGroundTime;
-    float3 CityGlow;
-    float BoardWhiteRadiance;
-    float4 Puddles;
-    float4 RainShelters[4];
-    uint SamplesPerPixel, MaxBounces;
-    float PixelWidthAtUnitDepth;
-    uint NeonPeakEnabled;
-    float4 NeonColorShift; // Bass, mid, treble and landmark color envelopes.
-    float HeadlightIntensity;
-    float4 OceanParams; // Haze, mist, ship speed (zero on land), continuous wave time.
-}
 
 RaytracingAccelerationStructure Scene : register(t0);
 StructuredBuffer<Vertex> Vertices : register(t1);
@@ -112,6 +91,25 @@ uint PathSeed(uint2 pixel, uint vertex, uint effect)
 float3 PathSample(uint3 path, uint vertex, uint effect)
 {
     return burley_shuffled_scrambled_sobol_3D(path.z, PathSeed(path.xy, vertex, effect));
+}
+
+// The 3x3 NRD hit-distance reconstruction needs both lobes nearby at 1 spp.
+// Every 2x2 footprint covers all four strata, and each pixel visits them all in four samples.
+float NrdLobeSample(uint3 path)
+{
+    uint bayer = (((path.x ^ path.y) & 1u) << 1) | (path.y & 1u);
+    // Rotate the order between quartets so lobe choice cannot lock to low bits of BSDF Sobol indices.
+    uint stratum = bayer ^ ((path.z ^ Hash32(path.z >> 2)) & 3u);
+    float offset = burley_shuffled_scrambled_sobol_1D(path.z >> 2, PathSeed(path.xy, 0, 5));
+    return (stratum + offset) * .25;
+}
+
+void AddSpecularHitDistance(inout float distance, float hitDistance, bool nrd)
+{
+    if (nrd)
+        NRD_FrontEnd_SpecHitDistAveraging_Add(distance, hitDistance);
+    else
+        distance += hitDistance;
 }
 float3 CelestialDisk(float3 direction)
 {
@@ -423,7 +421,7 @@ float PanelDots(float2 uv, uint material, Vertex a, Vertex b, Vertex c, SceneIns
     float4 abClip = mul(float4(ab, 0), ViewProjection);
     float4 acClip = mul(float4(ac, 0), ViewProjection);
     float2 ndc = clip.xy / clip.w;
-    float2 scale = .5 * SizeJitter.xy / clip.w;
+    float2 scale = .5 * ShadingSize / clip.w;
     float2 abScreen = (abClip.xy - ndc * abClip.w) * scale;
     float2 acScreen = (acClip.xy - ndc * acClip.w) * scale;
     float determinant = abScreen.x * acScreen.y - acScreen.x * abScreen.y;
@@ -520,7 +518,10 @@ Surface Evaluate(Hit hit, float3 rayOrigin)
         s.previousP.y = history.x;
         s.previousNormal = normalize(float3(history.y, sqrt(saturate(1 - dot(history.yz, history.yz))), history.z)) * orientation;
         s.base = OceanBodyColor;
-        s.waterRoughness = 0.105 + 0.045 * saturate(HemiSkyRain.w);
+        float baseRoughness = .105 + .045*saturate(HemiSkyRain.w);
+        float baseAlpha = baseRoughness*baseRoughness;
+        float slopeVariance = dot(float3(a.v.w,b.v.w,c.v.w),weights);
+        s.waterRoughness = sqrt(sqrt(baseAlpha*baseAlpha + max(0,slopeVariance)));
         s.roughness = s.waterRoughness;
         s.wetCoverage = 1;
         s.metal = 0;
@@ -700,6 +701,17 @@ float PowerHeuristic(float a, float b)
 }
 float WaterAlpha(Surface s) { return max(.0025, s.waterRoughness * s.waterRoughness); }
 
+float OceanSkyReflectance(Surface s, float nv)
+{
+    // Integrate sky energy over the same rough lobe used for sun and ship
+    // reflections. A single perfect-mirror Fresnel term exaggerates long
+    // grazing highlights after individual short waves become unresolved.
+    float alpha = WaterAlpha(s);
+    float smoothWater = GlassFresnel(nv, WaterEta);
+    float roughWater = saturate(approxSpecularIntegralGGX(WaterF0.xxx,alpha,nv).x);
+    return lerp(smoothWater,roughWater,smoothstep(.012,.08,alpha));
+}
+
 float SpecularProbability(Surface s, float3 view)
 {
     float nv = saturate(dot(s.n, view));
@@ -821,7 +833,7 @@ float3 OceanVolumeRadiance(Surface s, float3 view)
 {
     // Broad in-scattering averages over the ripples. Use the surface angle for transmission,
     // so the sky-lit water stays visible when a single wave facet turns away from the eye.
-    float transmitted = s.wetCoverage * (1.0 - GlassFresnel(saturate(dot(s.n, view)), WaterEta));
+    float transmitted = s.wetCoverage * (1.0 - OceanSkyReflectance(s, saturate(dot(s.n, view))));
     float3 sunDirection = SunDirectionFrame.xyz;
     float sunHeight = saturate(sunDirection.y);
     float3 sunlight = SunRadianceFar.rgb;
@@ -1009,15 +1021,15 @@ void DirectHeadlights(Surface s, float3 view, uint3 path, uint vertex, bool accu
     }
 }
 
-void DirectSun(Surface s, float3 view, float2 sample, out float3 d, out float3 r)
+void DirectSun(Surface s, float3 view, float2 sample, out float3 d, out float3 r, out float3 l)
 {
-    d = r = 0;
+    d = r = l = 0;
     if (!any(SunRadianceFar.rgb > 0)) return;
     // Uniform solid angle on the cap. The half-angle form avoids subtracting near-equal cosines.
     float height = 2 * sin(.5 * CelestialRadius) * sin(.5 * CelestialRadius) * sample.x;
     float radial = sqrt(height * (2 - height));
     float phi = 2 * Pi * sample.y;
-    float3 l = FromLocal(float3(radial * cos(phi), radial * sin(phi), 1 - height), SunDirectionFrame.xyz);
+    l = FromLocal(float3(radial * cos(phi), radial * sin(phi), 1 - height), SunDirectionFrame.xyz);
     float cosine = dot(s.n, l);
     if (cosine > 0)
     {
@@ -1034,17 +1046,16 @@ void DirectSun(Surface s, float3 view, float2 sample, out float3 d, out float3 r
 }
 
 void DirectEmitters(Surface s, float3 view, float3 lightSample, bool separated, float primarySpecularRate,
-    bool allAnalytic, out float3 d, out float3 r, uint emitterSamples = 1)
+    bool allAnalytic, out float3 d, out float3 r, out float3 l, uint emitterSamples = 1)
 {
-    d = r = 0;
-    float3 l;
+    d = r = l = 0;
     float cosine;
     float analyticChance = allAnalytic ? 0 : AnalyticLightControl.y;
     if (lightSample.x < analyticChance)
     {
         AnalyticEmitter light = SelectAnalytic(lightSample.x / analyticChance);
-        float3 da, ra, unusedDir;
-        AnalyticLighting(s, view, light, lightSample.yz, da, ra, unusedDir);
+        float3 da, ra;
+        AnalyticLighting(s, view, light, lightSample.yz, da, ra, l);
         float sampling = rcp(max(light.probability * analyticChance, 1e-6));
         d += da * sampling;
         r += ra * sampling;
@@ -1166,9 +1177,9 @@ Plane Follow(float3 origin, float3 direction, float3 throughput, float bsdfPdf,
         bool isOptical = s.material == 1 || s.material == 18;
         if (!isOptical)
         {
-            float3 d, r, sunD, sunR;
-            DirectEmitters(s, -direction, PathSample(path, vertex, 3), false, 0, false, d, r);
-            DirectSun(s, -direction, PathSample(path, vertex, 4).xy, sunD, sunR);
+            float3 d, r, sunD, sunR, unusedDirection;
+            DirectEmitters(s, -direction, PathSample(path, vertex, 3), false, 0, false, d, r, unusedDirection);
+            DirectSun(s, -direction, PathSample(path, vertex, 4).xy, sunD, sunR, unusedDirection);
             result.color += throughput * (d + r + sunD + sunR);
         }
         priorAnalytic = false;
@@ -1244,8 +1255,8 @@ Plane FollowOptical(float3 origin, float3 direction, float3 throughput, uint3 pa
             result.deterministic += throughput * OceanVolumeRadiance(s, -direction);
         if (depth == MaxBounces) return result;
         result.deterministic += throughput * TotalAnalyticLighting(s, -direction);
-        float3 sunDiffuse, sunSpecular, hlDiffuse, hlSpecular, unusedMomentD, unusedMomentS;
-        DirectSun(s, -direction, PathSample(path, vertex, 4).xy, sunDiffuse, sunSpecular);
+        float3 sunDiffuse, sunSpecular, hlDiffuse, hlSpecular, unusedMomentD, unusedMomentS, unusedDirection;
+        DirectSun(s, -direction, PathSample(path, vertex, 4).xy, sunDiffuse, sunSpecular, unusedDirection);
         DirectHeadlights(s, -direction, path, vertex, false, 1, 1, hlDiffuse, hlSpecular, unusedMomentD, unusedMomentS);
         result.color += throughput * (sunDiffuse + sunSpecular + hlDiffuse + hlSpecular);
         // Stratify the triangle alias-table sample. Use the same number of
@@ -1256,7 +1267,7 @@ Plane FollowOptical(float3 origin, float3 direction, float3 throughput, uint3 pa
             float3 sample = PathSample(path, vertex, 3 + 32 * stratum);
             sample.x = (sample.x + stratum) / OpticalLightSamples;
             float3 d, r;
-            DirectEmitters(s, -direction, sample, true, -1, true, d, r, OpticalLightSamples);
+            DirectEmitters(s, -direction, sample, true, -1, true, d, r, unusedDirection, OpticalLightSamples);
             result.color += throughput * (d + r) / OpticalLightSamples;
         }
         // Sample each lobe once and use its conditional PDF for MIS.
@@ -1309,9 +1320,8 @@ float DeviceDepth(float3 position)
 
 void CameraRay(uint2 pixel, out float3 origin, out float3 primary, out float limit)
 {
-    float2 ndc = (float2(pixel) + .5 + SizeJitter.zw) / SizeJitter.xy * float2(2, -2) + float2(-1, 1);
     // Generating the ray directly avoids cancellation from unprojecting device Z=1.
-    float3 eyeRay = mul(float3(ndc, 1), (float3x3)RayBasis);
+    float3 eyeRay = WorldEyeRay(pixel);
     float nearDistance = RayBasis[2].w;
     float rayLength = length(eyeRay);
     origin = RayBasis[3].xyz + eyeRay * nearDistance;
@@ -1353,11 +1363,10 @@ void ShadeScene(uint2 pixel, uint group)
     float3 origin, primary;
     float limit;
     CameraRay(pixel, origin, primary, limit);
-    // 0: NRD guides. 1: raw only. 2: raw with temporal AA. 3: DLSS Ray Reconstruction guides.
-    bool writeDenoiser = TraceGuideMode == 0;
-    bool writeRayReconstruction = TraceGuideMode == 3;
+    bool writeDenoiser = TraceGuideMode == NrdGuides || TraceGuideMode == NrdSuperResolutionGuides;
+    bool writeRayReconstruction = TraceGuideMode == RayReconstructionGuides;
     bool needsGeometryGuides = writeDenoiser || writeRayReconstruction;
-    bool writeMotion = writeDenoiser || TraceGuideMode == 2;
+    bool writeMotion = writeDenoiser || TraceGuideMode == RawMotionGuides;
 
     uint firstSample = (uint)SunDirectionFrame.w * SamplesPerPixel;
     float inverseSpp = rcp((float)SamplesPerPixel);
@@ -1384,17 +1393,20 @@ void ShadeScene(uint2 pixel, uint group)
         Surface s = Evaluate(hit, origin);
         deterministic = s.emission;
         neonPeak = s.neonPeak;
+        bool opticalSurface = group == OpticalGroup || (group == AllGroups && (s.material == 1 || s.material == 18));
         if (needsGeometryGuides)
         {
             worldNormal = s.n;
             roughness = GuideRoughness(s);
-            rawAlbedo = (s.material == 1 || s.material == 18) ? 0 : s.base * (1 - s.metal);
+            rawAlbedo = opticalSurface ? 0 : s.base * (1 - s.metal);
             rawSpecular = F0(s);
-            z = SignedViewZ(s.p);
+            // Glass has no primary SH lighting. Its reflection and transmission use their
+            // own view depths, so exclude the empty lobes from neighboring surface histories.
+            if (!opticalSurface) z = SignedViewZ(s.p);
         }
         depth = DeviceDepth(s.p);
         if (writeMotion || writeRayReconstruction) motion = Reproject(s.p, s.previousP);
-        if (group == OpticalGroup || (group == AllGroups && (s.material == 1 || s.material == 18)))
+        if (opticalSurface)
         {
             float3 reflected = reflect(primary, s.n);
             float n1n2 = s.material == 18 ? WaterEta : 1.0 / 1.5;
@@ -1434,11 +1446,16 @@ void ShadeScene(uint2 pixel, uint group)
         else if (group == OceanGroup || (group == AllGroups && s.material == 17))
         {
             float3 view = -primary;
-            float horizonMix = smoothstep(82.0, 178.0, length(s.p - origin));
+            // Only conceal the end of the finite water or the camera's far
+            // plane. Slant range alone fades the corners of a wide lens even
+            // when both the wave mesh and depth buffer still resolve them.
+            float meshEdge = max(abs(s.p.x),abs(s.p.z))/188.0;
+            float farPlane = length(s.p-origin)/limit;
+            float horizonMix = smoothstep(.84,1,max(meshEdge,farPlane));
             if (writeDenoiser)
                 NRD_MaterialFactors(s.n, view, 0, rawSpecular, roughness, dFactor, sFactor);
             float nv = saturate(dot(s.n, view));
-            float waterF = GlassFresnel(nv, WaterEta);
+            float waterF = OceanSkyReflectance(s, nv);
             float clearWater = (1.0 - waterF) * s.wetCoverage;
             float3 reflected = reflect(primary, s.n);
             // Resolve open sky at the mean direction. Where the ship can reflect, keep both sky
@@ -1448,22 +1465,25 @@ void ShadeScene(uint2 pixel, uint group)
             float nearShipSq = dot(s.p.xz, s.p.xz);
             float3 momentS = 0;
             uint specularRays = 0;
+            if (writeDenoiser) sDistance = NRD_FrontEnd_SpecHitDistAveraging_Begin();
             [loop]
             for (uint i = 0; i < SamplesPerPixel; i++)
             {
                 uint3 path = uint3(pixel, firstSample + i);
-                float3 sampleD, sampleS;
-                DirectSun(s, view, PathSample(path, 0, 4).xy, sampleD, sampleS);
+                float3 sampleD, sampleS, sunDirection;
+                DirectSun(s, view, PathSample(path, 0, 4).xy, sampleD, sampleS, sunDirection);
+                if (writeDenoiser) momentS += sunDirection * _NRD_Luminance(sampleS / sFactor);
                 if (nearShipSq < 40.0 * 40.0)
                 {
-                    float3 emitD, emitS;
-                    DirectEmitters(s, view, PathSample(path, 0, 3), true, -1, true, emitD, emitS);
+                    float3 emitD, emitS, lightDirection;
+                    DirectEmitters(s, view, PathSample(path, 0, 3), true, -1, true, emitD, emitS, lightDirection);
                     sampleD += emitD;
                     sampleS += emitS;
+                    if (writeDenoiser) momentS += lightDirection * _NRD_Luminance(emitS / sFactor);
                 }
-                float3 outgoingS = reflected;
                 if (reflectionWeight > 0.0)
                 {
+                    float3 outgoingS = reflected;
                     float3 samples = PathSample(path, 0, 2);
                     float3 direction = SampleSpecular(s, view, samples.xy, samples.z);
                     float3 sampledDiffuse, sampledSpecular;
@@ -1475,15 +1495,16 @@ void ShadeScene(uint2 pixel, uint group)
                         Plane sample = Follow(Offset(s, direction), direction, weight, conditionalPdf.y, path, 4,
                             min(MaxBounces - 1, 3u), 1, true);
                         tracedReflection = sample.color;
-                        sDistance += sample.hitDistance;
+                        AddSpecularHitDistance(sDistance, sample.hitDistance, writeDenoiser);
                         specularRays++;
                         outgoingS = direction;
                     }
-                    sampleS += tracedReflection * reflectionWeight;
+                    float3 reflectionSample = tracedReflection * reflectionWeight;
+                    sampleS += reflectionSample;
+                    if (writeDenoiser) momentS += outgoingS * _NRD_Luminance(reflectionSample / sFactor);
                 }
                 d += sampleD;
                 r += sampleS;
-                if (writeDenoiser) momentS += outgoingS * _NRD_Luminance(sampleS / sFactor);
             }
             if (writeDenoiser)
             {
@@ -1494,11 +1515,17 @@ void ShadeScene(uint2 pixel, uint group)
             d *= inverseSpp;
             r *= inverseSpp;
             deterministic += skyReflection * (1.0 - reflectionWeight);
-            if (needsGeometryGuides) sDistance = specularRays > 0 ? sDistance / specularRays : SunRadianceFar.w;
+            if (writeDenoiser)
+            {
+                NRD_FrontEnd_SpecHitDistAveraging_End(sDistance);
+                if (reflectionWeight == 0) sDistance = SunRadianceFar.w; // Only distant sky and direct lighting.
+            }
+            else if (writeRayReconstruction)
+                sDistance = specularRays > 0 ? sDistance / specularRays : SunRadianceFar.w;
             if (writeDenoiser && Lighting.w == 0 && reflectionWeight > 0.0 && s.wetCoverage > .45 && nearShipSq < 42.0 * 42.0)
             {
                 Hit guideHit = Trace(Offset(s, reflected), reflected, SunRadianceFar.w);
-                if (guideHit.primitive != 0xffffffff) sDistance = guideHit.t;
+                if (guideHit.primitive != 0xffffffff) sDistance = sDistance > 0 ? min(sDistance, guideHit.t) : guideHit.t;
             }
             float3 volume = OceanVolumeRadiance(s, view);
             // Refracted underwater hull, bulbous bow & bronze propellers.
@@ -1541,18 +1568,24 @@ void ShadeScene(uint2 pixel, uint group)
             if (writeDenoiser) NRD_MaterialFactors(s.n, view, rawAlbedo, rawSpecular, roughness, dFactor, sFactor);
             float3 momentD = 0, momentS = 0;
             uint diffuseRays = 0, specularRays = 0;
+            if (writeDenoiser) sDistance = NRD_FrontEnd_SpecHitDistAveraging_Begin();
             [loop]
             for (uint i = 0; i < SamplesPerPixel; i++)
             {
                 uint3 path = uint3(pixel, firstSample + i);
                 float3 sampleD, sampleS, sunD, sunS, hlD, hlS, hlMomentD, hlMomentS;
-                DirectEmitters(s, view, PathSample(path, 0, 3), true, wetRoad ? -1 : specularRate, true, sampleD, sampleS);
-                DirectSun(s, view, PathSample(path, 0, 4).xy, sunD, sunS);
+                float3 lightDirection, sunDirection;
+                DirectEmitters(s, view, PathSample(path, 0, 3), true, wetRoad ? -1 : specularRate, true, sampleD, sampleS, lightDirection);
+                DirectSun(s, view, PathSample(path, 0, 4).xy, sunD, sunS, sunDirection);
                 DirectHeadlights(s, view, path, 0, writeDenoiser, dFactor, sFactor, hlD, hlS, hlMomentD, hlMomentS);
+                if (writeDenoiser)
+                {
+                    momentD += lightDirection * _NRD_Luminance(sampleD / dFactor) + sunDirection * _NRD_Luminance(sunD / dFactor) + hlMomentD;
+                    momentS += lightDirection * _NRD_Luminance(sampleS / sFactor) + sunDirection * _NRD_Luminance(sunS / sFactor) + hlMomentS;
+                }
                 sampleD += sunD;
                 sampleS += sunS;
-                float3 outgoingD = -primary, outgoingS = -primary;
-                bool selectSpecular = PathSample(path, 0, 5).x < specularRate;
+                bool selectSpecular = (writeDenoiser ? NrdLobeSample(path) : PathSample(path, 0, 5).x) < specularRate;
                 // Wet surfaces sample both lobes. Other surfaces importance-sample one.
                 [loop]
                 for (uint lobe = 0; lobe < (wetRoad ? 2 : 1); lobe++)
@@ -1571,25 +1604,20 @@ void ShadeScene(uint2 pixel, uint group)
                     if (specular)
                     {
                         sampleS += sample.color;
-                        outgoingS = direction;
-                        sDistance += sample.hitDistance;
+                        if (writeDenoiser) momentS += direction * _NRD_Luminance(sample.color / sFactor);
+                        AddSpecularHitDistance(sDistance, sample.hitDistance, writeDenoiser);
                         specularRays++;
                     }
                     else
                     {
                         sampleD += sample.color;
-                        outgoingD = direction;
+                        if (writeDenoiser) momentD += direction * _NRD_Luminance(sample.color / dFactor);
                         dDistance += sample.hitDistance;
                         diffuseRays++;
                     }
                 }
                 d += sampleD + hlD;
                 r += sampleS + hlS;
-                if (writeDenoiser)
-                {
-                    momentD += outgoingD * _NRD_Luminance(sampleD / dFactor) + hlMomentD;
-                    momentS += outgoingS * _NRD_Luminance(sampleS / sFactor) + hlMomentS;
-                }
             }
             if (writeDenoiser)
             {
@@ -1597,8 +1625,9 @@ void ShadeScene(uint2 pixel, uint group)
                 dDirection = momentD / max(1e-8, _NRD_Luminance(d / dFactor));
                 sDirection = momentS / max(1e-8, _NRD_Luminance(r / sFactor));
                 dDistance /= max(1u, diffuseRays);
+                NRD_FrontEnd_SpecHitDistAveraging_End(sDistance);
             }
-            if (needsGeometryGuides) sDistance /= max(1u, specularRays);
+            else if (writeRayReconstruction) sDistance /= max(1u, specularRays);
             d *= inverseSpp;
             r *= inverseSpp;
             // Keep the NRD hit distance stable when wet microfacets sample
@@ -1609,7 +1638,7 @@ void ShadeScene(uint2 pixel, uint group)
                 if (dot(direction, s.face) > 0)
                 {
                     Hit guideHit = Trace(Offset(s, direction), direction, SunRadianceFar.w);
-                    if (guideHit.primitive != 0xffffffff) sDistance = guideHit.t;
+                    if (guideHit.primitive != 0xffffffff) sDistance = sDistance > 0 ? min(sDistance, guideHit.t) : guideHit.t;
                 }
             }
         }
@@ -1652,19 +1681,21 @@ void ShadeScene(uint2 pixel, uint group)
         TransmissionNormal[pixel] = NRD_FrontEnd_PackNormalAndRoughness(transmission.normal, transmission.roughness, 0);
         TransmissionZ[pixel] = validT ? transmittedZ : -1e6;
         TransmissionMotion[pixel] = transmissionMotion;
-        Deterministic[pixel] = float4(min(NRD_FP16_MAX, deterministic + reflection.deterministic + transmission.deterministic
-            + (validR ? 0 : reflection.color) + (validT ? 0 : transmission.color)), 1);
+        float3 direct = deterministic + reflection.deterministic + transmission.deterministic
+            + (validR ? 0 : reflection.color) + (validT ? 0 : transmission.color);
+        // Keep the current glass sample's luminance separate from emission for the SR resolve.
+        float opticalLuma = _NRD_Luminance((validR ? reflection.color : 0) + (validT ? transmission.color : 0));
+        Deterministic[pixel] = min(NRD_FP16_MAX, float4(direct, opticalLuma));
     }
     if (writeMotion) Motion[pixel] = motion;
     Noisy[pixel] = float4(min(NRD_FP16_MAX, deterministic + reflection.deterministic + transmission.deterministic
         + d + r + reflection.color + transmission.color), 1);
     Depth[pixel] = depth;
     if (NeonPeakEnabled != 0) NeonPeak[pixel] = neonPeak;
-    if (writeRayReconstruction)
+    if (writeRayReconstruction || TraceGuideMode == NrdSuperResolutionGuides)
     {
-        // RR has one G-buffer. Choose its optical lobe from the Fresnel
-        // weights, independently of the stochastic sample's brightness.
-        // The primary device depth above still supplies weather and DOF.
+        // SR reprojects the composed glass color. Select one optical path by its
+        // Fresnel weight, keeping the actual pane depth for weather and DOF.
         bool useReflection = validR && (!validT || reflectionDominance > 0);
         if (useReflection || validT)
         {
@@ -1672,13 +1703,19 @@ void ShadeScene(uint2 pixel, uint group)
             if (useReflection) guide = reflection;
             depth = DeviceDepth(guide.position);
             motion = useReflection ? reflectionMotion : transmissionMotion;
-            worldNormal = guide.normal;
-            roughness = guide.roughness;
-            rawAlbedo = guide.albedo;
-            rawSpecular = guide.specularAlbedo;
+            if (writeRayReconstruction)
+            {
+                worldNormal = guide.normal;
+                roughness = guide.roughness;
+                rawAlbedo = guide.albedo;
+                rawSpecular = guide.specularAlbedo;
+            }
         }
         ReconstructionDepth[pixel] = depth;
         ReconstructionMotion[pixel] = motion;
+    }
+    if (writeRayReconstruction)
+    {
         Albedo[pixel] = float4(rawAlbedo, 1);
         SpecularAlbedo[pixel] = float4(rawSpecular, 1);
         LinearNormal[pixel] = float4(worldNormal, roughness);

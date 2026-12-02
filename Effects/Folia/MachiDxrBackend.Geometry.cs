@@ -152,7 +152,7 @@ internal sealed unsafe partial class MachiDxrBackend
             {
                 RootSignature = _oceanRoot,
                 ComputeShader = ShaderCompiler.Compile(FoliaShaderLibrary.Load("MachiOcean"), "Displace", "cs_6_0")
-            }, "Machi/Ocean/root-v2/swell-bands"));
+            }, "Machi/Ocean/root-v3/slope-variance"));
         }
         _vertices = SceneBuffer((ulong)vertices.Length * (uint)sizeof(FoliaMachi.Vertex), HeapType.Default, ResourceStates.CopyDest,
             _oceanVertexCount > 0 ? ResourceFlags.AllowUnorderedAccess : ResourceFlags.None);

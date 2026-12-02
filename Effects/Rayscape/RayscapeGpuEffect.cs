@@ -41,6 +41,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     private int _glyphVersion;
 
     private ID3D12RootSignature _root = null!;
+    private string _rootLayoutKey = null!;
     private ID3D12DescriptorHeap _srv = null!, _rtv = null!;
     private ID3D12Resource _constants = null!, _instances = null!;
     private Vector4* _mappedFrame;
@@ -184,7 +185,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             ResourceDescription.Buffer((ulong)(Capacity * sizeof(FoliaInstance))), ResourceStates.GenericRead);
         _mapped = _instances.Map<FoliaInstance>(0);
         _prepared = new FoliaInstance[Capacity];
-        _root = _device.CreateRootSignature(new RootSignatureDescription1(RootSignatureFlags.None,
+        _root = GpuPipelineCache.CreateRootSignature(_device, new RootSignatureDescription1(RootSignatureFlags.None,
             [new RootParameter1(RootParameterType.ConstantBufferView, new RootDescriptor1(0, 0), ShaderVisibility.All),
              new RootParameter1(new RootDescriptorTable1([
                  new DescriptorRange1(DescriptorRangeType.ShaderResourceView, 5, 0, 0, 0, DescriptorRangeFlags.None),
@@ -195,7 +196,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
              new RootParameter1(RootParameterType.ConstantBufferView, new RootDescriptor1(1, 0), ShaderVisibility.All),
              new RootParameter1(new RootConstants(2, 0, 1), ShaderVisibility.Vertex),
              new RootParameter1(RootParameterType.ShaderResourceView, new RootDescriptor1(5, 0), ShaderVisibility.All)],
-            [Sampler(0, TextureAddressMode.Clamp), Sampler(1, TextureAddressMode.Wrap)]));
+            [Sampler(0, TextureAddressMode.Clamp), Sampler(1, TextureAddressMode.Wrap)]), out _rootLayoutKey);
 
         _copy = Pipeline("Stage", "Fullscreen", "CopyPS");
         _sprites = Pipeline("Stage", "SpriteVS", "SpritePS", sprites: true);
@@ -796,7 +797,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         }
         float weatherTime = (float)(_backgroundTime % 3600);
         _lightData[MachiSteamLighting] = new((environment.HemiSky + environment.HemiGround) * .5f
-            + environment.CityGlow + new Vector3(.014f, .02f, .028f), 0);
+            + environment.CityGlow + new Vector3(.014f, .02f, .028f), isCruise ? FoliaMachi.CruiseSea.ShipSpeed : 0);
         _lightData[MachiSteamLighting + 1] = new(environment.SunDirection, 0);
         _lightData[MachiSteamLighting + 2] = new(environment.SunRadiance, isCruise ? 1f : 0f);
         _lightData[11] = new(environment.SkyTop, camera.FocusDistance);
@@ -805,8 +806,9 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         var neonColorShift = _machiNeonMotion.Update(features, _data[1].W, neonStrength,
             firstEnvironmentFrame, audioPublication);
         bool neonPeakEnabled = MachiHdrOutput;
-        if (isCruise && _machiSteamCount > 0)
+        if (isCruise)
         {
+            *(Matrix4x4*)(_lightData + MachiSteamLighting + 3) = swell;
             for (int i = 0; i < _machiSteamCount; ++i)
             {
                 int slot = MachiSteamStart + i * MachiSteamStride;
@@ -964,7 +966,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             BlendState = sprites ? BlendDescription.AlphaBlend : BlendDescription.Opaque,
             RasterizerState = new() { CullMode = CullMode.None, FillMode = FillMode.Solid },
             DepthStencilState = new() { DepthEnable = false, DepthWriteMask = DepthWriteMask.All, DepthFunc = ComparisonFunction.Always, StencilEnable = false }
-        }, $"Folia/root-v{pipelineVersion}-native-stages/{file}/{vs}/{ps}/{sprites}/False/False");
+        }, $"Folia/{_rootLayoutKey}/v{pipelineVersion}/{file}/{vs}/{ps}/{sprites}/False/False");
     }
 
     private ID3D12PipelineState StagePipeline(string file, string vs, string ps, in BlendDescription blend, Format color, Format geometry = Format.Unknown, bool depth = true)
@@ -991,7 +993,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             SampleMask = uint.MaxValue,
             RasterizerState = new() { CullMode = CullMode.None, FillMode = FillMode.Solid },
             DepthStencilState = new() { DepthEnable = mesh, DepthWriteMask = DepthWriteMask.All, DepthFunc = ComparisonFunction.LessEqual, StencilEnable = false }
-        }, $"Folia/root-v{pipelineVersion}-native-stages/{file}/{vs}/{ps}/{color}/{geometry}/{mesh}");
+        }, $"Folia/{_rootLayoutKey}/v{pipelineVersion}/{file}/{vs}/{ps}/{color}/{geometry}/{mesh}");
     }
 
     private ID3D12Resource Texture(Format format, ResourceStates state, ResourceFlags flags) =>

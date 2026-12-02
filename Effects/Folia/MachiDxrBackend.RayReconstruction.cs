@@ -47,9 +47,13 @@ internal sealed unsafe partial class MachiDxrBackend
         catch (EntryPointNotFoundException exception) { RayReconstructionResult = exception.HResult; }
     }
 
-    private static bool IsRayReconstructionGuide(int index) => (MachiDxrSignal)index is MachiDxrSignal.Albedo or MachiDxrSignal.SpecularAlbedo
-        or MachiDxrSignal.LinearNormal or MachiDxrSignal.SpecularDistance or MachiDxrSignal.ReconstructionDepth
-        or MachiDxrSignal.ReconstructionMotion;
+    private void EnsureTraceOutput(MachiDxrSignal signal)
+    {
+        int i = (int)signal;
+        if (_signals[i] != null) return;
+        _signals[i] = Texture(SignalFormat(i));
+        for (int slot = 0; slot < FrameSlots; slot++) BindTraceOutput(slot, i);
+    }
 
     private bool PrepareRayReconstruction(ID3D12GraphicsCommandList commands, bool requested)
     {
@@ -61,11 +65,8 @@ internal sealed unsafe partial class MachiDxrBackend
             try
             {
                 for (int i = 0; i < TraceOutputs; i++)
-                    if (IsRayReconstructionGuide(i) && _signals[i] == null)
-                    {
-                        _signals[i] = Texture(SignalFormat(i));
-                        for (int slot = 0; slot < FrameSlots; slot++) BindTraceOutput(slot, i);
-                    }
+                    if (WritesTraceSignal(TraceGuides.RayReconstruction, (MachiDxrSignal)i))
+                        EnsureTraceOutput((MachiDxrSignal)i);
                 RayReconstructionResult = CreateRayReconstruction(_device.NativePointer, commands.NativePointer,
                     6, 0, (uint)_renderSize.OutputWidth, (uint)_renderSize.OutputHeight, (uint)_width, (uint)_height, out _rayReconstruction);
             }
@@ -105,29 +106,40 @@ internal sealed unsafe partial class MachiDxrBackend
         return true;
     }
 
-    private bool PrepareSuperResolution(ID3D12GraphicsCommandList commands)
+    private bool PrepareSuperResolution(ID3D12GraphicsCommandList commands, bool useNrd)
     {
         if (_superResolutionMode < ReconstructionMode.XeSS || _superResolutionFailed) return false;
         if (!_superResolutionAttempted)
         {
             _superResolutionAttempted = true;
-            try { _superResolution = TemporalReconstruction.Create(_device, commands, _superResolutionMode, _preset, _renderSize, reactiveMask: false); }
+            try
+            {
+                _superResolution = TemporalReconstruction.Create(_device, commands, _superResolutionMode, _preset, _renderSize, reactiveMask: false);
+                if (useNrd)
+                {
+                    EnsureTraceOutput(MachiDxrSignal.ReconstructionDepth);
+                    EnsureTraceOutput(MachiDxrSignal.ReconstructionMotion);
+                }
+            }
             catch (ReconstructionSizeException) { SuperResolutionResult = -30; }
             catch (Exception error)
             {
+                // Creation can record GPU work. Retain any partial context until the queue drains on resize.
+                _superResolutionFailed = true;
                 SuperResolutionResult = error.HResult;
                 App.WriteCrashLog("Machi super resolution initialization", error.Message, error);
             }
         }
-        return _superResolution != null;
+        return !_superResolutionFailed && _superResolution != null;
     }
 
     private bool TrySuperResolution(ID3D12GraphicsCommandList commands, ID3D12Resource output, in MachiCamera camera,
-        in TemporalFrame temporal, float seconds)
+        in TemporalFrame temporal, float seconds, bool denoised)
     {
         var lens = new TemporalCamera(FoliaMachi.Near, FoliaMachi.Far, camera.VerticalFieldOfView);
-        SuperResolutionResult = _superResolution!.Execute(commands, _resolveInput!, SurfaceDepth,
-            Signal(MachiDxrSignal.Motion), null, output, lens, temporal, seconds);
+        var depth = denoised ? Signal(MachiDxrSignal.ReconstructionDepth) : SurfaceDepth;
+        var motion = Signal(denoised ? MachiDxrSignal.ReconstructionMotion : MachiDxrSignal.Motion);
+        SuperResolutionResult = _superResolution!.Execute(commands, _resolveInput!, depth, motion, null, output, lens, temporal, seconds);
         if (SuperResolutionResult != 0)
         {
             _superResolutionFailed = true;

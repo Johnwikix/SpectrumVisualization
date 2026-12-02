@@ -32,11 +32,15 @@ float3 Swell(float2 p, float4 band, float pitch)
         * Crest(dot(band.xy, p) + band.w, band.xy);
 }
 
-float3 WindSea(float2 p, float2 dir, float wavelength, float amplitude, float seed, float pitch)
+float4 WindSea(float2 p, float2 dir, float wavelength, float amplitude, float seed, float pitch)
 {
     float weight = BandLimit(wavelength, pitch);
-    if (weight <= 0) return 0;
     float k = Tau / wavelength;
+    // Preserve filtered slope energy in the optical roughness. The mean of
+    // envelope^2 * crestDerivative^2 over the two phases is about .264.
+    float slope = amplitude*SeaState*k;
+    float variance = .264*slope*slope*(1 - weight*weight);
+    if (weight <= 0) return float4(0,0,0,variance);
     float omega = sqrt(Gravity*k);
     float2 across = float2(-dir.y, dir.x);
     float along = k * dot(p, dir), lateral = k * dot(p, across);
@@ -48,8 +52,9 @@ float3 WindSea(float2 p, float2 dir, float wavelength, float amplitude, float se
     float2 gradient = k*(dir + .85*dBend*(.24*across + .12*dir));
     float3 wave = Crest(phase, gradient);
     float envelope = .67 + .33*group;
-    return amplitude * SeaState * weight * float3(wave.x*envelope,
+    float3 resolved = amplitude * SeaState * weight * float3(wave.x*envelope,
         wave.yz*envelope + wave.x*(.33*dGroup*k)*(.23*dir + .19*across));
+    return float4(resolved,variance);
 }
 
 float KelvinBand(float aft, float beam, float2 direction, float pitch)
@@ -98,13 +103,13 @@ void Displace(uint id : SV_DispatchThreadID)
     float2 p = v.positionMaterial.xz;
     float pitch = 64*v.normalU.w;
     float2 sea = p + float2(ShipSpeed*Time, 0);
-    float3 wave = Swell(p,PrimarySwell,pitch) + Swell(p,SecondarySwell,pitch)
-        + WindSea(sea,float2(-.88,.475),8.1,.145,1.7,pitch)
-        + WindSea(sea,float2(-.985,.173),4.65,.104,4.1,pitch)
-        + WindSea(sea,float2(-.64,.768),2.68,.073,2.2,pitch)
-        + WindSea(sea,float2(-.80,.60),1.59,.044,5.3,pitch)
-        + WindSea(sea,float2(-.97,.243),1.04,.029,.52,pitch)
-        + WindSea(sea,float2(-.57,.822),.76,.018,3.2,pitch);
+    float4 wind = WindSea(sea,float2(-.74,-.673),8.1,.145,1.7,pitch)
+        + WindSea(sea,float2(-.957,-.290),4.65,.104,4.1,pitch)
+        + WindSea(sea,float2(-.57,-.822),2.68,.073,2.2,pitch)
+        + WindSea(sea,float2(-.982,.189),1.59,.044,5.3,pitch)
+        + WindSea(sea,float2(-.848,-.530),1.04,.029,.52,pitch)
+        + WindSea(sea,float2(-.48,-.877),.76,.018,3.2,pitch);
+    float3 wave = Swell(p,PrimarySwell,pitch) + Swell(p,SecondarySwell,pitch) + wind.xyz;
     if (p.x < 13.9 && abs(p.y) < 5.4 + .52*(12.75-p.x) && ShipSpeed > 0)
     {
         const float h = .035;
@@ -115,6 +120,7 @@ void Displace(uint id : SV_DispatchThreadID)
     }
     float3 n = normalize(float3(-wave.y, 1, -wave.z));
     v.v.xyz = FirstFrame ? float3(wave.x,n.xz) : float3(v.positionMaterial.y,v.normalU.xz);
+    v.v.w = wind.w;
     v.positionMaterial.y = wave.x;
     v.normalU.xyz = n;
     Vertices[id] = v;

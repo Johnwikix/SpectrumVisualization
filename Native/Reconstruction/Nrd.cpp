@@ -161,8 +161,8 @@ struct NrdContext {
     ComPtr<ID3D12Resource> constants;
     uint8_t* mapped = nullptr;
     uint32_t width = 0, height = 0, stride = 0, descriptorsPerSet = 0, constantStride = 0, maxSets = 0;
-    uint32_t dispatchCount = 0, configuredMaxFrames = 0;
-    bool sh = false, combined = false, settingsInitialized = false;
+    uint32_t dispatchCount = 0, diffuseHistoryFrames = 0, specularHistoryFrames = 0;
+    bool sh = false, combined = false, opticalPath = false;
     ~NrdContext() {
         if (mapped) constants->Unmap(0, nullptr);
         if (instance) api.destroy(*instance);
@@ -184,19 +184,27 @@ struct NrdContext {
             texture.resource = texture.owned.Get();
         }
     }
-    void SetSettings(uint32_t maxFrames) {
-        if (settingsInitialized && configuredMaxFrames == maxFrames) return;
+    void SetSettings(uint32_t diffuseFrames, uint32_t specularFrames) {
+        if (diffuseHistoryFrames == diffuseFrames && specularHistoryFrames == specularFrames) return;
         nrd::RelaxSettings settings{};
-        settings.enableAntiFirefly = true;
-        if (maxFrames) {
-            settings.diffuseMaxAccumulatedFrameNum = maxFrames;
-            settings.specularMaxAccumulatedFrameNum = maxFrames;
-            settings.diffuseMaxFastAccumulatedFrameNum = std::min(settings.diffuseMaxFastAccumulatedFrameNum, maxFrames - 1);
-            settings.specularMaxFastAccumulatedFrameNum = std::min(settings.specularMaxFastAccumulatedFrameNum, maxFrames - 1);
-        }
+        // Subpixel lamps are genuine high-radiance samples on the primary surface. The
+        // separate glass paths mix secondary bounces and still benefit from outlier rejection.
+        settings.enableAntiFirefly = !sh;
+        settings.diffusePrepassBlurRadius = 15.0f;
+        settings.specularPrepassBlurRadius = 25.0f;
+        settings.atrousIterationNum = 4;
+        settings.diffuseMaxAccumulatedFrameNum = diffuseFrames;
+        settings.specularMaxAccumulatedFrameNum = specularFrames;
+        // RELAX defaults give fast history one fifth of the accumulation window at 60 Hz.
+        auto fastFrames = [](uint32_t frames) { return std::min(frames - 1, std::max(1u, (frames + 2) / 5)); };
+        settings.diffuseMaxFastAccumulatedFrameNum = fastFrames(diffuseFrames);
+        settings.specularMaxFastAccumulatedFrameNum = fastFrames(specularFrames);
+        uint32_t shortestFast = std::min(settings.diffuseMaxFastAccumulatedFrameNum, settings.specularMaxFastAccumulatedFrameNum);
+        settings.historyFixFrameNum = std::min(settings.historyFixFrameNum, shortestFast ? shortestFast - 1 : 0);
         if (combined) settings.hitDistanceReconstructionMode = nrd::HitDistanceReconstructionMode::AREA_3X3;
         Check(api.settings(*instance, denoiserId, &settings), "Configure NRD RELAX");
-        configuredMaxFrames = maxFrames; settingsInitialized = true;
+        diffuseHistoryFrames = diffuseFrames;
+        specularHistoryFrames = specularFrames;
     }
     void Initialize(ID3D12Device* gpu, uint32_t w, uint32_t h, bool pbr = false, bool radiancePbr = false,
         NrdContext* opticalPeer = nullptr) {
@@ -204,7 +212,8 @@ struct NrdContext {
         nrd::DenoiserDesc denoiser{denoiserId, sh ? nrd::Denoiser::RELAX_DIFFUSE_SPECULAR_SH : combined ? nrd::Denoiser::RELAX_DIFFUSE_SPECULAR : nrd::Denoiser::RELAX_DIFFUSE};
         nrd::InstanceCreationDesc creation{}; creation.denoisers = &denoiser; creation.denoisersNum = 1;
         Check(api.create(creation, instance), "Create NRD RELAX_DIFFUSE");
-        SetSettings(0);
+        nrd::RelaxSettings defaults{};
+        SetSettings(defaults.diffuseMaxAccumulatedFrameNum, defaults.specularMaxAccumulatedFrameNum);
         const auto& desc = *api.description(*instance);
         Pool(permanent, desc.permanentPool, desc.permanentPoolSize);
         if (opticalPeer) {
@@ -276,7 +285,22 @@ struct NrdContext {
     }
     void Execute(ID3D12GraphicsCommandList* commands, const NrdFrame& frame) {
         if (frame.frameSlot >= 2) throw std::runtime_error("Invalid NRD frame slot");
-        SetSettings(frame.maxAccumulatedFrames);
+        if (frame.maxAccumulatedFrames) {
+            uint32_t limit = std::min(frame.maxAccumulatedFrames, nrd::RELAX_MAX_HISTORY_FRAME_NUM);
+            SetSettings(limit, limit);
+        } else {
+            float fps = frame.milliseconds > 0 ? 1000.0f / std::max(1.0f, frame.milliseconds) : 60.0f;
+            auto framesFor = [fps](float seconds) {
+                return std::clamp(nrd::GetMaxAccumulatedFrameNum(seconds, fps), 2u, nrd::RELAX_MAX_HISTORY_FRAME_NUM);
+            };
+            uint32_t normalFrames = framesFor(nrd::RELAX_DEFAULT_ACCUMULATION_TIME);
+            bool moving = memcmp(frame.worldToView, frame.worldToViewPrev, sizeof(frame.worldToView)) != 0
+                || memcmp(frame.viewToClip, frame.viewToClipPrev, sizeof(frame.viewToClip)) != 0;
+            // The optical RELAX_DIFFUSE contexts carry reflections/transmission. Keep their
+            // former 8-frame response at 60 Hz, while primary diffuse can fully converge in motion.
+            uint32_t reflectionFrames = moving ? framesFor(8.0f / 60.0f) : normalFrames;
+            SetSettings(opticalPath ? reflectionFrames : normalFrames, reflectionFrames);
+        }
         nrd::CommonSettings common{};
         memcpy(common.worldToViewMatrix, frame.worldToView, 64); memcpy(common.worldToViewMatrixPrev, frame.worldToViewPrev, 64);
         memcpy(common.viewToClipMatrix, frame.viewToClip, 64); memcpy(common.viewToClipMatrixPrev, frame.viewToClipPrev, 64);
@@ -390,6 +414,7 @@ API int NrdCreateOpticalPair(ID3D12Device* device, uint32_t width, uint32_t heig
         first->Initialize(device, width, height);
         auto second = std::make_unique<NrdContext>();
         second->Initialize(device, width, height, false, false, first.get());
+        first->opticalPath = second->opticalPath = true;
         *reflection = first.release();
         *transmission = second.release();
         return 0;
@@ -408,5 +433,5 @@ API int NrdCreateRadiance(ID3D12Device* device, uint32_t width, uint32_t height,
     catch (...) { strcpy_s(diagnostic, "Unknown radiance NRD initialization error"); return -3; }
 }
 API uint32_t NrdDispatchCount(const NrdContext* context) noexcept { return context ? context->dispatchCount : 0; }
-API uint32_t NrdMaxAccumulatedFrames(const NrdContext* context) noexcept { return context && context->settingsInitialized ? context->configuredMaxFrames : 0; }
+API uint32_t NrdMaxAccumulatedFrames(const NrdContext* context) noexcept { return context ? context->diffuseHistoryFrames : 0; }
 API void NrdDestroy(NrdContext* context) noexcept { delete context; }

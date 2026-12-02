@@ -346,27 +346,42 @@ def hull_point(x,y,side):
 
 
 def ocean(g):
-    # The follow camera sees most detail abeam and astern. Keep equal spacing
-    # across the ship, then stretch both axes continuously towards the horizon.
-    i = np.arange(129, dtype=float)
-    positive = .22*i + .006*np.maximum(0, i-64)**2
-    horizon = np.maximum(0, (i-112)/16)
-    positive += (188-positive[-1])*horizon**3
-    axis = np.concatenate((-positive[:0:-1],positive))
-    line = len(axis)
+    # A regular patch carries the hull and its wake. Each outer ring spends
+    # its vertices around the perimeter instead of extending thin rows across
+    # the whole ocean. This resolves offshore swell at the 28 mm lens as well.
+    cells,rings,step,reach = 128,96,.22,188.
+    line = cells+1
+    axis = (np.arange(line)-cells/2)*step
     g.points((x,0,z) for z in axis for x in axis)
-    for row in range(line-1):
-        for col in range(line-1):
+    def quad(a,b,c,d,parity):
+        pair = ((a,b,d),(b,c,d)) if parity%2 else ((a,b,c),(a,c,d))
+        for tri in pair:
+            g.face(tri,"OceanWater",True)
+    for row in range(cells):
+        for col in range(cells):
             a = row*line+col
-            b,c,d = a+1,a+line,a+line+1
-            pair = ((a,c,b),(b,c,d)) if (row+col)%2 else ((a,c,d),(a,d,b))
-            for tri in pair:
-                g.face(tri,"OceanWater",True)
+            quad(a,a+line,a+line+1,a+1,row+col)
+    edge = ([(i,0) for i in range(cells)] + [(cells,i) for i in range(cells)] +
+            [(cells-i,cells) for i in range(cells)] + [(0,cells-i) for i in range(cells)])
+    inner = [z*line+x for x,z in edge]
+    directions = np.asarray(edge)*(2/cells)-1
+    ray_length = np.linalg.norm(directions,axis=1)
+    i = np.arange(rings+1)
+    radii = axis[-1]+step*i+(reach-axis[-1]-step*rings)*(i/rings)**3
+    widths = np.maximum(np.diff(radii,prepend=radii[0]),np.diff(radii,append=radii[-1]))
+    center_pitch = np.full(line*line,step)
+    center_pitch[inner] = np.maximum(step,widths[0]*ray_length)
+    pitches = [center_pitch]
+    for ring,radius in enumerate(radii[1:],1):
+        base = g.points((x,0,z) for x,z in radius*directions)
+        outer = range(base,base+len(edge))
+        for j in range(len(edge)):
+            k = (j+1)%len(edge)
+            quad(inner[j],inner[k],outer[k],outer[j],ring+j)
+        pitches.append(np.maximum(2*radius/cells,widths[ring]*ray_length))
+        inner = outer
     mesh = g.finish("Sea • open water and ship wake").data
-    # Store the local cell width so the GPU filters waves above this grid's
-    # spatial sampling limit, including on the outermost stretched cells.
-    widths = np.maximum(np.diff(axis,prepend=axis[0]),np.diff(axis,append=axis[-1]))
-    pitch = np.maximum.outer(widths,widths).ravel()
+    pitch = np.concatenate(pitches)
     corners = read_attribute(mesh.loops,"vertex_index",1,np.int32).ravel()
     uv = np.zeros((len(corners),2),dtype=np.float32)
     uv[:,0] = pitch[corners]/64
@@ -644,8 +659,10 @@ def promenade(g):
                     furniture_chair(g,a,0,-.27,pi/2 if a>0 else -pi/2)
         path = [hull_point(x,sheer(x)+.012,side) for x in np.linspace(-10.7,12.93,74)]
         railing(g,path,.21,.43)
-        for i in range(8):
-            tender(g,-8.66+i*2.11,side)
+        # Keep the full boat and its cradle inside the launch bay. The rail
+        # turns in at the bow and the deck rises under the aft propellers.
+        for station in np.linspace(-8.02,5.32,8):
+            tender(g,station,side)
     g.finish("Promenade • dining galleries and sixteen gravity-davit tenders")
 
 

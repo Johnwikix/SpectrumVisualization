@@ -15,8 +15,9 @@ internal sealed partial class FoliaMachi
         internal static CruiseSea At(double time, float haze, float rain, float snow)
         {
             float strength = .88f - .38f * haze + .45f * rain + .24f * snow;
-            return new(Band(31, -.92f, .392f, .43f, .75),
-                Band(16.7f, -.76f, .65f, .195f, 2.38), strength);
+            // A quartering head sea and a weaker crossing swell.
+            return new(Band(31, -.82f, -.572f, .43f, .75),
+                Band(16.7f, -.965f, .262f, .195f, 2.38), strength);
 
             Vector4 Band(float wavelength, float dx, float dz, float amplitude, double initial)
             {

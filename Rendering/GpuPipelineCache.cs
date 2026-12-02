@@ -53,6 +53,17 @@ internal static class GpuPipelineCache
     internal static int DiskHits { get; private set; }
     internal static int Created { get; private set; }
 
+    internal static ID3D12RootSignature CreateRootSignature(ID3D12Device device, RootSignatureDescription1 description, out string layoutKey)
+    {
+        var error = D3D12.D3D12SerializeVersionedRootSignature(new VersionedRootSignatureDescription(description), out var serialized);
+        using (serialized)
+        {
+            if (serialized == null) throw new InvalidOperationException(error ?? "Could not serialize the D3D12 root signature.");
+            layoutKey = Convert.ToHexString(SHA256.HashData(serialized.AsSpan()));
+            return device.CreateRootSignature(0, serialized);
+        }
+    }
+
     // layout identifies the root signature and fixed pipeline variant at the call site. Shader edits invalidate automatically.
     internal static unsafe ID3D12PipelineState Create(ID3D12Device device, GraphicsPipelineStateDescription description, string layout)
     {

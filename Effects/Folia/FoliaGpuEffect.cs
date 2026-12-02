@@ -33,6 +33,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     private ID3D12Device _device = null!;
     private SpectrumAnalyzer _analyzer = null!;
     private ID3D12RootSignature _root = null!;
+    private string _rootLayoutKey = null!;
     private ID3D12DescriptorHeap _srv = null!, _rtv = null!, _dsv = null!;
     private ID3D12Resource _constants = null!, _instances = null!;
     // Root CBV addresses in the shared upload buffer must be 256-byte aligned.
@@ -144,7 +145,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _instances = _device.CreateCommittedResource(new HeapProperties(HeapType.Upload), HeapFlags.None, ResourceDescription.Buffer((ulong)(Capacity * sizeof(FoliaInstance))), ResourceStates.GenericRead);
         _mapped = _instances.Map<FoliaInstance>(0);
         _prepared = new FoliaInstance[Capacity];
-        _root = _device.CreateRootSignature(new RootSignatureDescription1(RootSignatureFlags.None,
+        _root = GpuPipelineCache.CreateRootSignature(_device, new RootSignatureDescription1(RootSignatureFlags.None,
             [new RootParameter1(RootParameterType.ConstantBufferView,new RootDescriptor1(0,0),ShaderVisibility.All),
              new RootParameter1(new RootDescriptorTable1([new DescriptorRange1(DescriptorRangeType.ShaderResourceView,5,0,0,0,DescriptorRangeFlags.None),new DescriptorRange1(DescriptorRangeType.ShaderResourceView,1,6,0,6,DescriptorRangeFlags.None),new DescriptorRange1(DescriptorRangeType.ShaderResourceView,1,8,0,7,DescriptorRangeFlags.None),new DescriptorRange1(DescriptorRangeType.ShaderResourceView,1,9,0,5,DescriptorRangeFlags.None),new DescriptorRange1(DescriptorRangeType.ShaderResourceView,1,10,0,8,DescriptorRangeFlags.None)]),ShaderVisibility.Pixel),
              new RootParameter1(RootParameterType.ConstantBufferView,new RootDescriptor1(1,0),ShaderVisibility.All),
@@ -152,7 +153,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
              new RootParameter1(RootParameterType.ShaderResourceView,new RootDescriptor1(5,0),ShaderVisibility.All),
              new RootParameter1(RootParameterType.ConstantBufferView,new RootDescriptor1(3,0),ShaderVisibility.Vertex),
              new RootParameter1(RootParameterType.ShaderResourceView,new RootDescriptor1(7,0),ShaderVisibility.Vertex)],
-            [Sampler(0, TextureAddressMode.Clamp), Sampler(1, TextureAddressMode.Wrap)]));
+            [Sampler(0, TextureAddressMode.Clamp), Sampler(1, TextureAddressMode.Wrap)]), out _rootLayoutKey);
         _backgrounds[0] = Pipeline("Stage", "Fullscreen", "PS");
         string[] paper = ["mesh-gradient", "dithering", "image-dithering", "fluted-glass", "paper-texture", "halftone-dots", "lens-distortion"];
         for (int i = 0; i < paper.Length; i++)
@@ -196,7 +197,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             BlendState = screen ? new BlendDescription(Blend.One, Blend.InverseSourceColor, Blend.One, Blend.InverseSourceAlpha) : sprites ? BlendDescription.AlphaBlend : BlendDescription.Opaque,
             RasterizerState = new() { CullMode = CullMode.None, FillMode = FillMode.Solid },
             DepthStencilState = new() { DepthEnable = temporal, DepthWriteMask = DepthWriteMask.All, DepthFunc = ComparisonFunction.Always, StencilEnable = false }
-    }, $"Folia/root-v{pipelineVersion}-native-stages/{file}/{vs}/{ps}/{sprites}/{temporal}/{screen}");
+    }, $"Folia/{_rootLayoutKey}/v{pipelineVersion}/{file}/{vs}/{ps}/{sprites}/{temporal}/{screen}");
     }
 
     public void ConfigureTemporal(bool enabled)

@@ -17,7 +17,7 @@ internal static class MachiDxrShaders
 {
     private static readonly Lazy<string> TraceSource = new(BuildTrace);
     private static readonly Lazy<string> InlineTraceSource = new(() => "#define MACHI_INLINE_TRACE 1\n" + Trace);
-    private static readonly Lazy<string> ResolveSource = new(() => WithNrd(FoliaShaderLibrary.Load("MachiResolve")));
+    private static readonly Lazy<string> ResolveSource = new(() => ExpandSharedIncludes(FoliaShaderLibrary.Load("MachiResolve")));
     internal static string Trace => TraceSource.Value;
     internal static string InlineTrace => InlineTraceSource.Value;
     internal static readonly string[] InlinePasses = ["TracePrimary", "ShadeSolid", "ShadeOptical", "ShadeOcean"];
@@ -37,7 +37,7 @@ internal static class MachiDxrShaders
         string source = FoliaShaderLibrary.Load("MachiTrace");
         ValidateTraceBindings(source);
         string microfacet = Resource("RTXPT", "Microfacet").Replace("#include \"BxDFConfig.hlsli\"", Resource("RTXPT", "BxDFConfig"));
-        return WithNrd(source).Replace("#include \"Microfacet.hlsli\"", microfacet)
+        return ExpandSharedIncludes(source).Replace("#include \"Microfacet.hlsli\"", microfacet)
             .Replace("#include \"NoiseAndSequences.hlsli\"", Resource("RTXPT", "NoiseAndSequences"));
     }
 
@@ -62,10 +62,11 @@ internal static class MachiDxrShaders
         if (seen.Contains(false)) throw new InvalidDataException("Machi trace is missing a signal binding.");
     }
 
-    private static string WithNrd(string source)
+    private static string ExpandSharedIncludes(string source)
     {
         string nrd = Resource("NRD", "NRD").Replace("#include \"NRDConfig.hlsli\"", Resource("NRD", "NRDConfig"));
-        return source.Replace("#include \"NRD.hlsli\"", nrd);
+        return source.Replace("#include \"NRD.hlsli\"", nrd)
+            .Replace("#include \"MachiDxrCamera.hlsl\"", FoliaShaderLibrary.Load("MachiDxrCamera"));
     }
 
     private static string Resource(string library, string name)

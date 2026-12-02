@@ -32,9 +32,9 @@ internal sealed partial class FoliaMachi
 
     private static readonly SteamEmitter[] CruiseSteam =
     [
-        new(new(-6.35f, 7.32f, -0.38f), 2.15f, 0.24f, 0.72f, 1.65f, 0.35f,
-            new(-1.85f, 0.12f), 0.14f, 1.0f, new(-6.20f, 7.25f, -0.38f), new(0.32f, 0.20f, 0.10f)),
-        new(new(-6.35f, 7.32f, 0.38f), 2.15f, 0.24f, 0.72f, 1.65f, 0.35f,
-            new(-1.85f, 0.12f), 0.14f, 1.0f, new(-6.20f, 7.25f, 0.38f), new(0.32f, 0.20f, 0.10f))
+        new(new(-6.35f, 7.32f, -0.38f), 3.35f, 0.23f, 1.05f, 1.85f, 0.35f,
+            new(0, 0.18f), 0.34f, 1.0f, new(-6.20f, 7.25f, -0.38f), new(0.32f, 0.20f, 0.10f)),
+        new(new(-6.35f, 7.32f, 0.38f), 3.35f, 0.23f, 1.05f, 1.85f, 0.35f,
+            new(0, 0.18f), 0.34f, 1.0f, new(-6.20f, 7.25f, 0.38f), new(0.32f, 0.20f, 0.10f))
     ];
 }

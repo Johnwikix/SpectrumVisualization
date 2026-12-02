@@ -2,6 +2,22 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-02 改善 DXR 场景的 NRD 降噪与超分画质
+
+- `MachiTrace.hlsl` 按各光源和反弹方向累积光照，修正低采样时的漫反射、镜面采样分布和多样本反射命中距离。
+- `MachiResolve.hlsl`、`MachiDxrCamera.hlsl` 和 `MachiDxrBackend` 在 SR 前按当前子像素的法线与深度恢复光照细节，按输出像素过滤表面纹理和 LED 图案。
+- `MachiDxrBackend.RayReconstruction`、`MachiTrace.hlsl` 与 `MachiResolve.hlsl` 为 SR 配对使用主要反射或透射目标的深度和运动，排除主表面滤波中的空玻璃样本，并在超分前恢复舱窗细节的局部亮度对比。
+- `Nrd.cpp` 缩小空间滤波范围，保留水面上真实的灯光高亮，并按帧间隔分别控制移动镜头中的漫反射、镜面和玻璃历史。
+- 离屏固定夜景邮轮，1080p 输入、4K 输出、1 spp、累积 32 帧：相对 512 spp 参考，NRD＋DLSS SR 的全图平均绝对误差从 0.00673 降至 0.00485，同条件 RR 为 0.00372（RGB 经 `sqrt(x/(1+x))` 映射）。
+
+## 2026-12-02 修复辞曲与 DXR 双向切换时的画面损坏，调整邮轮远海与航行效果
+
+- `GpuPipelineCache`、`FoliaGpuEffect` 和 `RayscapeGpuEffect` 用实际 D3D12 根签名区分歌词精灵、复制及场景管线，修复切换后歌词缺失、色块和邮轮歌词面板误画到左上角。
+- `GpuGraphics` 按新效果的重建模式一次分配渲染目标，切换失败时恢复旧效果。
+- `cruise.py` 与邮轮模型重新布置两舷 16 艘救生艇及吊架，使其避开弯入的舷栏和升高的艉甲板。
+- `FoliaMachi.CruiseSea`、`MachiOcean.hlsl` 和 `MachiTrace.hlsl` 重新分布远海网格和涌浪方向，按不可分辨的短波调整反射粗糙度，修正 28 mm 广角下的汇聚亮脊和过早淡入天空的海面。
+- `Machi.hlsl`、`FoliaMachi.CruiseData` 和 `RayscapeGpuEffect` 按相对船速计算雨雪轨迹和双烟囱排烟，雨雪遮挡跟随甲板运动，烟团向船尾输送并随扩散淡出。
+
 ## 2026-12-02 邮轮迎浪航行、海雾与驾驶台穿模修正
 
 - `cruise.py` 与邮轮模型将海面细分到 131,072 个三角形，消除驾驶台侧翼与客舱、甲板的相交，船锚和吃水标志贴合船壳曲面。

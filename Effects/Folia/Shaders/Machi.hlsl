@@ -14,7 +14,10 @@ cbuffer MachiPost : register(b1) {
     float2 DepthUvOffset;
     float ChromaticAberrationEnabled, DepthOfFieldEnabled;
     SteamEmitter Steam[2];
-    float4 SteamAmbient, SteamSunDirection, SteamSunRadiance;
+    float3 SteamAmbient;
+    float ShipSpeed;
+    float4 SteamSunDirection, SteamSunRadiance;
+    row_major float4x4 HullToWorld;
 };
 float Noise2(float2 p) {
     float2 cell=floor(p), t=frac(p);
@@ -180,13 +183,21 @@ struct Particle {float4 pos:SV_Position;float2 uv:TEXCOORD0;nointerpolation uint
 // Paired with the instance count in FoliaGpuEffect.NativeStages.
 static const uint FlakesPerLayer = 3072, DripStart = FlakesPerLayer * 2;
 cbuffer WeatherDraw : register(b2) { uint FirstSkippedParticle; };
+float2 ApparentWind() {
+    // The layout gives wind slant at the nominal rain terminal speed.
+    // In the camera's translating frame every airborne particle loses the ship velocity.
+    return 11*Precipitation.yz - float2(ShipSpeed,0);
+}
+float3 HullSpace(float3 world) {
+    return mul((float3x3)HullToWorld, world-HullToWorld[3].xyz);
+}
 Particle WeatherVS(uint vertex:SV_VertexID,uint id:SV_InstanceID) {
     // Keep the original particle seeds and drip indices when either layer is absent.
     id += id >= FirstSkippedParticle ? FlakesPerLayer : 0;
-    Particle o;
+    Particle o=(Particle)0;
     float2 q=float2(vertex==1||vertex==2||vertex==4,vertex>=2&&vertex<=4);
     float seed=Hash(float2(id,41)), phase=Hash(float2(id,27));
-    o.uv=q; o.strength=1; o.glint=0;
+    o.uv=q;
     float2 base=(float2(Hash(float2(id,3)),Hash(float2(id,8)))*2-1)*Scene.x;
     float3 head;
     if (id>=DripStart) {
@@ -195,6 +206,12 @@ Particle WeatherVS(uint vertex:SV_VertexID,uint id:SV_InstanceID) {
         float t=fmod(Scene.y+timing.y*timing.x,timing.x);
         float falling=sqrt(2*max(0,d.z-d.w)/9.8);
         float3 p=float3(d.x,d.z-.5*9.8*t*t,d.y);
+        if (SteamSunRadiance.w>.5) {
+            p=mul(float4(p,1),HullToWorld).xyz;
+            // A drop leaving the scupper initially shares the ship's velocity.
+            const float dragTime=.32;
+            p.xz+=ApparentWind()*(t-dragTime*(1-exp(-t/dragTime)));
+        }
         p.xz+=(q-.5)*.025;
         p.y+=(q.y-.5)*(.03+.05*t/max(falling,.001));
         o.kind=2;
@@ -203,23 +220,52 @@ Particle WeatherVS(uint vertex:SV_VertexID,uint id:SV_InstanceID) {
         return o;
     }
     bool snow=id>=FlakesPerLayer;
-    float ground=GroundHeight(base);
+    bool cruise=SteamSunRadiance.w>.5;
+    // Let the depth-tested surface intercept drops even in a wave trough.
+    float ground=cruise ? Precipitation.x-1.5 : GroundHeight(base);
     float fall=max(.01,9.5-ground);
     float speed=snow?.75+.45*seed:11*(.85+.3*seed);
     float y=9.5-frac(Scene.y*speed/fall+phase)*fall;
-    float2 drift=(9.5-y)*Precipitation.yz*(snow?.6:1);
-    if(snow)drift+=float2(1,.6)*(.22*sin(Scene.y*1.1+phase*40)+.08*sin(Scene.y*2.3+seed*23));
+    float2 velocity=cruise ? ApparentWind() : speed*Precipitation.yz*(snow?.6:1);
+    float2 drift=(cruise ? Scene.y : (9.5-y)/speed)*velocity;
+    if(snow) {
+        float2 sway=Scene.y*float2(1.1,2.3)+float2(phase*40,seed*23);
+        drift+=float2(1,.6)*dot(float2(.22,.08),sin(sway));
+        if (cruise) velocity+=float2(1,.6)*dot(float2(.242,.184),cos(sway));
+    }
     head=float3(base.x+drift.x,y,base.y+drift.y);
+    float clearance=y-ground;
+    float3 lightingPosition=head;
+    if (cruise) {
+        // Wrap at the weather volume edges so snow also enters at the bow.
+        // Test the roof under the moving particle, in the rocking hull's frame.
+        head.xz=(frac(head.xz/(2*Scene.x)+.5)-.5)*(2*Scene.x);
+        float3 local=HullSpace(head);
+        lightingPosition=local;
+        float roof=GroundHeight(local.xz);
+        if (roof>Precipitation.x) clearance=local.y-roof;
+    }
     float4 clipPos=mul(float4(head,1),Camera);
-    float3 up=normalize(float3(-Precipitation.y,1,-Precipitation.z));
-    float4 tail=mul(float4(head+up*.42*(.75+.5*seed),1),Camera);
-    o.pos=snow?clipPos:lerp(clipPos,tail,q.y);
-    o.pos.xy+=float2((q.x-.5)*(snow?2.4:.75)/Screen.x,snow?(q.y-.5)*2.4/Screen.y:0)*2*o.pos.w;
+    float3 upstream=float3(-velocity.x,speed,-velocity.y);
+    float3 trail=snow ? upstream*.025 : normalize(upstream)*(.42*(.75+.5*seed));
+    float4 tail=mul(float4(head+trail,1),Camera);
+    o.pos=snow ? clipPos : lerp(clipPos,tail,q.y);
+    float2 offset=float2((q.x-.5)*(snow?2.4:.75),snow?(q.y-.5)*2.4:0);
+    if (cruise) {
+        float2 delta=(tail.xy/max(tail.w,.001)-clipPos.xy/max(clipPos.w,.001))*Screen.xy*.5;
+        float span=length(delta);
+        float2 along=span>.001 ? delta/span : float2(0,1);
+        float2 across=float2(along.y,-along.x);
+        offset=(q.x-.5)*across*(snow?2.4:.75);
+        if(snow)offset+=(q.y-.5)*along*(2.4+min(5.0,span));
+    }
+    o.pos.xy+=offset*2*o.pos.w/Screen.xy;
     o.kind=snow?1:0;
-    o.strength=(snow?Weather.y:Weather.x)*smoothstep(0,.6,y-ground);
-    if(any(abs(head.xz)>Scene.x+.1))o.strength=0;
+    o.strength=(snow?Weather.y:Weather.x)*smoothstep(0,.6,clearance);
+    if(cruise)o.strength*=smoothstep(0,.7,Scene.x-max(abs(head.x),abs(head.z)));
+    else if(any(abs(head.xz)>Scene.x+.1))o.strength=0;
     [unroll]for(int i=0;i<3;i++){
-        float3 d=head-Glints[i].xyz;
+        float3 d=lightingPosition-Glints[i].xyz;
         o.glint+=exp(-dot(d,d)/max(.001,Glints[i].w*Glints[i].w));
     }
     return o;
@@ -242,25 +288,54 @@ struct SteamVertex {
     nointerpolation uint emitter:TEXCOORD0;
 };
 
+static const float ExhaustLifetime = 3.2;
 float2 SteamDrift(SteamEmitter source) {
-    return source.Flow.xy + Precipitation.yz * .6;
+    return source.Flow.xy + (SteamSunRadiance.w>.5 ? ApparentWind()*ExhaustLifetime : Precipitation.yz*.6);
+}
+float3x3 ExhaustBasis(float2 drift, float height) {
+    float3 downwind=normalize(float3(drift.x,height,drift.y));
+    float3 across=normalize(float3(-drift.y,0,drift.x));
+    return float3x3(downwind,across,cross(across,downwind));
 }
 
-void SteamBounds(SteamEmitter source, out float3 lower, out float3 upper) {
-    float2 drift = SteamDrift(source);
+struct SteamVolume {
+    float3x3 basis;
+    float3 lower, upper, settled;
+    float2 drift;
+    float extent;
+};
+SteamVolume SteamBounds(SteamEmitter source) {
+    SteamVolume v;
+    v.drift = SteamDrift(source);
     float radius = max(source.Profile.x, source.Profile.y) + source.Flow.z;
-    lower = source.PositionHeight.xyz + float3(min(drift.x, 0) - radius, 0, min(drift.y, 0) - radius);
-    upper = source.PositionHeight.xyz + float3(max(drift.x, 0) + radius, source.PositionHeight.w, max(drift.y, 0) + radius);
+    if (SteamSunRadiance.w>.5) {
+        // A tight volume aligned with the exhaust axis serves both the screen
+        // quad and the raymarch. Allow for the rising bend and the funnel heave.
+        v.basis=ExhaustBasis(v.drift,source.PositionHeight.w);
+        v.extent=length(float3(v.drift,source.PositionHeight.w));
+        v.settled=mul(v.basis,HullSpace(source.PositionHeight.xyz)-source.PositionHeight.xyz);
+        v.lower=float3(0,-radius,-radius)+min(0,v.settled);
+        v.upper=float3(v.extent,radius,.5*source.PositionHeight.w+radius)+max(0,v.settled);
+    } else {
+        v.basis=float3x3(1,0,0,0,1,0,0,0,1);
+        v.extent=1;
+        v.settled=0;
+        v.lower=float3(min(v.drift.x,0)-radius,0,min(v.drift.y,0)-radius);
+        v.upper=float3(max(v.drift.x,0)+radius,source.PositionHeight.w,max(v.drift.y,0)+radius);
+    }
+    return v;
 }
 
 SteamVertex SteamVS(uint vertex:SV_VertexID,uint id:SV_InstanceID) {
-    float3 lower, upper;
-    SteamBounds(Steam[id], lower, upper);
+    SteamEmitter source=Steam[id];
+    SteamVolume volume=SteamBounds(source);
     float2 minimum = 1, maximum = -1;
     // The projected bounds keep the ray integration off the rest of the target.
     [unroll] for (uint corner = 0; corner < 8; ++corner) {
-        float3 basis = float3(corner & 1, (corner >> 1) & 1, (corner >> 2) & 1);
-        float4 clipPos = mul(float4(lerp(lower, upper, basis), 1), Camera);
+        float3 cornerBits = float3(corner & 1, (corner >> 1) & 1, (corner >> 2) & 1);
+        float3 local=lerp(volume.lower,volume.upper,cornerBits);
+        float3 world=source.PositionHeight.xyz+mul(local,volume.basis);
+        float4 clipPos = mul(float4(world,1),Camera);
         float2 ndc = clipPos.xy / max(clipPos.w, .0001);
         minimum = min(minimum, ndc);
         maximum = max(maximum, ndc);
@@ -289,6 +364,34 @@ float SteamNoise(float3 p) {
     float4 z = lerp(lower, upper, f.z);
     float2 x = lerp(z.xz, z.yw, f.x);
     return lerp(x.x, x.y, f.y);
+}
+
+float CruiseSteamDensity(SteamEmitter source, float3 local, float3 settled, float extent, float seed) {
+    // In this frame x is distance along the exhaust axis; y and z span a puff.
+    // Recently emitted smoke follows the funnel. Older puffs mix into the moving air.
+    local -= settled*smoothstep(0,.55,local.x/extent);
+    float age=local.x/extent;
+    if (age<=0 || age>=1) return 0;
+    float height=source.PositionHeight.w;
+    local.z-=height*((1-exp(-4*age))/(1-exp(-4.0))-age);
+
+    float born=Scene.y-age*ExhaustLifetime;
+    float pulse=.5+.5*sin(5.7*born+seed+.78*sin(2.1*born+seed));
+    float2 meander=sin(born*float2(2.8,3.6)+float2(seed,seed+1.8));
+    float2 crossSection=local.yz-meander*(source.Flow.z*smoothstep(0,.55,age));
+    float radius=lerp(source.Profile.x,source.Profile.y,age)*lerp(.78,1,pulse);
+    float core=saturate(1-dot(crossSection,crossSection)/(radius*radius));
+    if (core<=0) return 0;
+    // Texture and emission pulses share a birth time, so features travel aft
+    // together and remain recognisable across successive frames.
+    float3 field=float3(crossSection*(1.6/radius),1.8*born+seed);
+    float eddies=.68*SteamNoise(field)+.32*SteamNoise(field*2.07+float3(7,3,11));
+    float opacity=lerp(.24,1,pulse)*lerp(.24,1,smoothstep(.27,.75,eddies));
+    // As the cross section expands the same exhaust mixes into more air.
+    // This also keeps overlapping plumes from forming a bright cap downwind.
+    float expansion=lerp(source.Profile.x,source.Profile.y,age)/source.Profile.x;
+    float dilution=smoothstep(0,.018,age)*(1-smoothstep(.53,1,age))/expansion;
+    return source.Profile.z*dilution*core*core*opacity;
 }
 
 float SteamDensity(SteamEmitter source, float3 world, float2 drift) {
@@ -320,10 +423,12 @@ float4 SteamPS(SteamVertex i):SV_Target {
     float rayLength = length(eyeRay);
     float3 origin = RayBasis[3].xyz + eyeRay * nearDistance;
     float3 ray = eyeRay / rayLength;
-    float3 lower, upper;
-    SteamBounds(source, lower, upper);
-    float3 inverseRay = (2 * step(0, ray) - 1) / max(abs(ray), .00001);
-    float3 a = (lower - origin) * inverseRay, b = (upper - origin) * inverseRay;
+    SteamVolume volume=SteamBounds(source);
+    float3 densityOrigin=mul(volume.basis,origin-source.PositionHeight.xyz);
+    float3 densityRay=mul(volume.basis,ray);
+    bool cruise=SteamSunRadiance.w>.5;
+    float3 inverseRay = (2 * step(0, densityRay) - 1) / max(abs(densityRay), .00001);
+    float3 a = (volume.lower - densityOrigin) * inverseRay, b = (volume.upper - densityOrigin) * inverseRay;
     float3 first = min(a, b), last = max(a, b);
     float start = max(0, max(first.x, max(first.y, first.z)));
     float end = min(last.x, min(last.y, last.z));
@@ -340,7 +445,7 @@ float4 SteamPS(SteamVertex i):SV_Target {
     const int sampleCount = 16;
     float stepLength = (end - start) / sampleCount;
     float3 samplePosition = origin + ray * (start + .5 * stepLength);
-    float2 drift = SteamDrift(source);
+    float3 densityPosition=densityOrigin+densityRay*(start+.5*stepLength);
     float moisture = max(Weather.x, max(Weather.y, Weather.z));
     float strength = 1 + source.Profile.w * moisture;
     // Single scattering uses daylight and one nearby practical light per emitter.
@@ -352,7 +457,11 @@ float4 SteamPS(SteamVertex i):SV_Target {
     float3 scattering = 0;
     float transmission = 1;
     [loop] for (int stepIndex = 0; stepIndex < sampleCount; ++stepIndex) {
-        float density = SteamDensity(source, samplePosition, drift);
+        float density;
+        [branch] if (cruise)
+            density=CruiseSteamDensity(source,densityPosition,volume.settled,volume.extent,5.31*i.emitter);
+        else
+            density=SteamDensity(source,samplePosition,volume.drift);
         [branch] if (density > .0001) {
             float3 toLight = source.LightPosition.xyz - samplePosition;
             float3 light = sky + source.LightRadiance.rgb / (.24 + 3 * dot(toLight, toLight));
@@ -361,6 +470,7 @@ float4 SteamPS(SteamVertex i):SV_Target {
             transmission *= segmentTransmission;
         }
         samplePosition += ray * stepLength;
+        densityPosition += densityRay*stepLength;
     }
     return float4(scattering, 1 - transmission);
 }

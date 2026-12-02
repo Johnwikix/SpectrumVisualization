@@ -233,27 +233,28 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
     public void ChangeEffect(Func<IGpuVisualizerEffect> factory)
     {
         WaitForGpu();
+        var previous = _effect;
         var candidate = factory();
         try
         {
             candidate.Initialize(new GpuEffectServices(_compute, _device, _analyzer, _hardwareRaytracing, _reconstructionDeferred));
-            if (candidate is ITemporalGpuEffect temporal) temporal.ConfigureTemporal(_temporal != null);
-            candidate.Resize(_size);
+            _effect = candidate;
+            // Resolve this effect's reconstruction mode and allocate its targets once, at their final size.
+            CreateSceneResources(_options);
         }
-        catch (global::System.Exception caughtException2)
+        catch
         {
-            AppLog.Caught(caughtException2);
             DisposeResource(candidate);
+            if (_effect == candidate)
+            {
+                _effect = previous;
+                CreateSceneResources(_options);
+                ResetHistory();
+            }
             throw;
         }
-        var previous = _effect;
-        _effect = candidate;
         _effectFactory = factory;
-        DisposeResource(_temporal);
-        _temporal = null;
         DisposeResource(previous);
-        // A different effect may not expose temporal inputs. Re-evaluate the selected algorithm.
-        CreateSceneResources(_options);
         ResetHistory();
     }
 

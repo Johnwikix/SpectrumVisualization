@@ -6,9 +6,6 @@ namespace WinExSpectrumTest.Rendering;
 /// <summary>Declares the full NRD RELAX dispatch adapter and its borrowed-resource frame contract.</summary>
 internal static unsafe partial class NativeNrd
 {
-    // Preserve stationary convergence while limiting low-SPP history lag during camera motion.
-    internal const uint DefaultMaxAccumulatedFrames = 30, MotionMaxAccumulatedFrames = 8;
-
     [StructLayout(LayoutKind.Sequential)]
     internal struct Frame
     {
@@ -20,6 +17,7 @@ internal static unsafe partial class NativeNrd
         internal uint FrameIndex, Reset, FrameSlot;
         internal nint Specular, SpecularOutput;
         internal float DenoisingRange;
+        // A nonzero value overrides the bridge's time-based history for both lobes.
         internal uint MaxAccumulatedFrames;
         internal nint DiffuseSh, SpecularSh, DiffuseShOutput, SpecularShOutput;
     }

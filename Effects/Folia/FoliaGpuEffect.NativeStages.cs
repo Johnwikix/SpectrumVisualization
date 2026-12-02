@@ -103,7 +103,7 @@ internal sealed unsafe partial class FoliaGpuEffect
             SampleMask = uint.MaxValue,
             RasterizerState = new() { CullMode = CullMode.None, FillMode = FillMode.Solid },
             DepthStencilState = new() { DepthEnable = mesh, DepthWriteMask = DepthWriteMask.All, DepthFunc = ComparisonFunction.LessEqual, StencilEnable = false }
-        }, $"Folia/root-v10-native-stages/{file}/{vs}/{ps}/{color}/{geometry}/{mesh}");
+        }, $"Folia/{_rootLayoutKey}/v10/{file}/{vs}/{ps}/{color}/{geometry}/{mesh}");
     }
 
     private CpuDescriptorHandle NativeRtv(int slot) => _stageRtv!.GetCPUDescriptorHandleForHeapStart() + slot * _rtvStride;
