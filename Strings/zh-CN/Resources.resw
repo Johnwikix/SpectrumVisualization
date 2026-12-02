@@ -450,6 +450,7 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="FoliaMachiMaxBounces.Header" xml:space="preserve"><value>最大反弹次数</value></data>
   <data name="FoliaMachiMaxBounces.Description" xml:space="preserve"><value>单条光路允许的反射或折射次数。提高可保留更多间接光。</value></data>
   <data name="FoliaMachiDenoiser.Header" xml:space="preserve"><value>路径追踪降噪</value></data>
+  <data name="FoliaMachiDenoiserAuto.Content" xml:space="preserve"><value>自动（优先 DLSS RR）</value></data>
   <data name="FoliaMachiDenoiserNone.Content" xml:space="preserve"><value>无降噪</value></data>
   <data name="FoliaMachiChromaticAberration.Header" xml:space="preserve"><value>色散</value></data>
   <data name="FoliaMachiDepthOfField.Header" xml:space="preserve"><value>景深模糊</value></data>

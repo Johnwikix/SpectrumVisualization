@@ -8,16 +8,8 @@ internal sealed partial class FoliaMachi
 {
     private const double DoorCycle = 4.35;
 
-    internal static Matrix4x4 CruiseSwellTransform(double ambientTime)
-    {
-        float heave = .042f * Wave(ambientTime, 7.6, .3);
-        float roll = .0070f * Wave(ambientTime, 9.4, 1.1);
-        float pitch = .0040f * Wave(ambientTime, 6.8, 2.2);
-        return Matrix4x4.CreateRotationX(roll) * Matrix4x4.CreateRotationZ(pitch) * Matrix4x4.CreateTranslation(0, heave, 0);
-    }
-
     internal void WriteActorTransforms(Span<Matrix4x4> output, Plan plan, double position, double ambientTime,
-        float delta, ref float? previousDoor)
+        float delta, ref float? previousDoor, in Matrix4x4 swell)
     {
         float door = DoorOpenness(plan, position);
         if (previousDoor is float previous)
@@ -28,7 +20,6 @@ internal sealed partial class FoliaMachi
         }
         previousDoor = door;
         bool isCruise = plan.SceneId == "cruise";
-        Matrix4x4 swell = isCruise ? CruiseSwellTransform(ambientTime) : Matrix4x4.Identity;
         int fan = 0;
         int flag = 0;
         for (int i = 0; i < Actors.Length; i++)

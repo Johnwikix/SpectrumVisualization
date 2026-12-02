@@ -20,6 +20,7 @@ internal static class MachiDxrShaders
     private static readonly Lazy<string> ResolveSource = new(() => WithNrd(FoliaShaderLibrary.Load("MachiResolve")));
     internal static string Trace => TraceSource.Value;
     internal static string InlineTrace => InlineTraceSource.Value;
+    internal static readonly string[] InlinePasses = ["TracePrimary", "ShadeSolid", "ShadeOptical", "ShadeOcean"];
     internal static string Resolve => ResolveSource.Value;
 
     internal static int SignalComponents(MachiDxrSignal signal) => signal switch

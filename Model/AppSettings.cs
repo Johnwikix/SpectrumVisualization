@@ -101,14 +101,14 @@ namespace WinExSpectrumTest.Model
         public string FoliaMachiTimeOfDay { get => _foliaMachiTimeOfDay; set => Set(ref _foliaMachiTimeOfDay, value is "auto" or "day" or "dusk" or "night" ? value : "cycle"); }
         private string _foliaMachiWeather = "auto";
         public string FoliaMachiWeather { get => _foliaMachiWeather; set => Set(ref _foliaMachiWeather, value is "clear" or "rain" or "snow" or "fog" ? value : "auto"); }
-        private string _foliaMachiDenoiser = "nrd";
+        private string _foliaMachiDenoiser = "auto";
         public const int MachiSamplesPerPixelLimit = 16, MachiBounceLimit = 32;
         private int _foliaMachiSamplesPerPixel = 1, _foliaMachiMaxBounces = 8;
         public int FoliaMachiSamplesPerPixel { get => _foliaMachiSamplesPerPixel; set => Set(ref _foliaMachiSamplesPerPixel, Math.Clamp(value, 1, MachiSamplesPerPixelLimit)); }
         public int FoliaMachiMaxBounces { get => _foliaMachiMaxBounces; set => Set(ref _foliaMachiMaxBounces, Math.Clamp(value, 1, MachiBounceLimit)); }
         public string FoliaMachiScene { get => _foliaMachiScene; set => Set(ref _foliaMachiScene, value is "konbini" or "station" or "kowloon" or "cruise" ? value : "auto"); }
         public bool FoliaMachiMotion { get => _foliaMachiMotion; set => Set(ref _foliaMachiMotion, value); }
-        public string FoliaMachiDenoiser { get => _foliaMachiDenoiser; set => Set(ref _foliaMachiDenoiser, value is "dlss-rr" or "none" ? value : "nrd"); }
+        public string FoliaMachiDenoiser { get => _foliaMachiDenoiser; set => Set(ref _foliaMachiDenoiser, value is "dlss-rr" or "none" or "nrd" ? value : "auto"); }
         private bool _foliaMachiChromaticAberration = true;
         public bool FoliaMachiChromaticAberration { get => _foliaMachiChromaticAberration; set => Set(ref _foliaMachiChromaticAberration, value); }
         private bool _foliaMachiDepthOfField = true;

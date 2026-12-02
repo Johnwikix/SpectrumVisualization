@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Vortice.Direct3D12;
 using Vortice.DXGI;
+using WinExSpectrumTest.Rendering;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
@@ -30,7 +31,23 @@ internal sealed unsafe partial class MachiDxrBackend
     private readonly record struct Emitter(uint Instance, uint Primitive, uint Alias, float Threshold, float AreaPdf);
     private readonly record struct AliasEntry(uint Alias, float Threshold);
 
+    // Native D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC, triangle-array variant.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TriangleBuild
+    {
+        public ulong Destination;
+        public RaytracingAccelerationStructureType Type;
+        public RaytracingAccelerationStructureBuildFlags Flags;
+        public uint GeometryCount;
+        public ElementsLayout Layout;
+        public RaytracingGeometryDescription* Geometry;
+        public ulong Source, Scratch;
+    }
+
     private Mesh[] _instances = [];
+    private uint _oceanVertexCount;
+    private ID3D12RootSignature? _oceanRoot;
+    private ID3D12PipelineState? _oceanPipeline;
     private readonly List<IDisposable> _sceneOwned = [];
     private ID3D12Resource _vertices = null!, _indices = null!, _verticesUpload = null!, _indicesUpload = null!;
     private ID3D12Resource _tlas = null!, _tlasScratch = null!, _instanceDescriptions = null!, _instanceData = null!;
@@ -123,13 +140,32 @@ internal sealed unsafe partial class MachiDxrBackend
 
         _verticesUpload = Upload(vertices);
         _indicesUpload = Upload(indices);
-        _vertices = SceneBuffer((ulong)vertices.Length * (uint)sizeof(FoliaMachi.Vertex), HeapType.Default, ResourceStates.CopyDest);
+        // In the cruise asset the water occupies the vertex prefix and the first BLAS.
+        while (_oceanVertexCount < vertices.Length && vertices[(int)_oceanVertexCount].PositionMaterial.W == 17)
+            _oceanVertexCount++;
+        if (_oceanVertexCount > 0 && _oceanPipeline == null)
+        {
+            _oceanRoot = Keep(_device.CreateRootSignature(new RootSignatureDescription1(RootSignatureFlags.None,
+                [new RootParameter1(new RootConstants(0, 0, 14), ShaderVisibility.All),
+                 new RootParameter1(RootParameterType.UnorderedAccessView, new RootDescriptor1(0, 0), ShaderVisibility.All)])));
+            _oceanPipeline = Keep(GpuPipelineCache.Create(_device, new ComputePipelineStateDescription
+            {
+                RootSignature = _oceanRoot,
+                ComputeShader = ShaderCompiler.Compile(FoliaShaderLibrary.Load("MachiOcean"), "Displace", "cs_6_0")
+            }, "Machi/Ocean/root-v2/swell-bands"));
+        }
+        _vertices = SceneBuffer((ulong)vertices.Length * (uint)sizeof(FoliaMachi.Vertex), HeapType.Default, ResourceStates.CopyDest,
+            _oceanVertexCount > 0 ? ResourceFlags.AllowUnorderedAccess : ResourceFlags.None);
         _indices = SceneBuffer((ulong)indices.Length * sizeof(uint), HeapType.Default, ResourceStates.CopyDest);
         _instances = new Mesh[actors.Length + 1];
         bool alphaGeometry = false;
-        for (int i = 0; i < staticIndexCount && !alphaGeometry; i += 3)
-            alphaGeometry = vertices[(int)indices[i]].PositionMaterial.W == 8;
-        _instances[0] = CreateMesh(0, (uint)staticIndexCount, (uint)vertices.Length, 0, alphaGeometry);
+        uint lastStaticVertex = 0;
+        for (int i = 0; i < staticIndexCount; i += 3)
+        {
+            alphaGeometry |= vertices[(int)indices[i]].PositionMaterial.W == 8;
+            lastStaticVertex = Math.Max(lastStaticVertex, Math.Max(indices[i], Math.Max(indices[i + 1], indices[i + 2])));
+        }
+        _instances[0] = CreateMesh(0, (uint)staticIndexCount, lastStaticVertex + 1, 0, alphaGeometry, deformable: _oceanVertexCount > 0);
         uint nextIndex = (uint)staticIndexCount;
         for (int i = 0; i < actors.Length; i++)
         {
@@ -150,7 +186,7 @@ internal sealed unsafe partial class MachiDxrBackend
         {
             Type = RaytracingAccelerationStructureType.TopLevel,
             Flags = RaytracingAccelerationStructureBuildFlags.PreferFastTrace
-                | (_instances.Length > 1 ? RaytracingAccelerationStructureBuildFlags.AllowUpdate : RaytracingAccelerationStructureBuildFlags.None),
+                | (_instances.Length > 1 || _oceanVertexCount > 0 ? RaytracingAccelerationStructureBuildFlags.AllowUpdate : RaytracingAccelerationStructureBuildFlags.None),
             DescriptorsCount = (uint)_instances.Length,
             Layout = ElementsLayout.Array,
             InstanceDescriptions = _instanceDescriptions.GPUVirtualAddress
@@ -159,12 +195,13 @@ internal sealed unsafe partial class MachiDxrBackend
         InitializeEmitters(vertices, indices);
     }
 
-    private Mesh CreateMesh(uint firstIndex, uint count, uint vertexCount, uint kind, bool alphaGeometry)
+    private Mesh CreateMesh(uint firstIndex, uint count, uint vertexCount, uint kind, bool alphaGeometry, bool deformable = false)
     {
         var inputs = new BuildRaytracingAccelerationStructureInputs
         {
             Type = RaytracingAccelerationStructureType.BottomLevel,
-            Flags = RaytracingAccelerationStructureBuildFlags.PreferFastTrace,
+            Flags = RaytracingAccelerationStructureBuildFlags.PreferFastTrace
+                | (deformable ? RaytracingAccelerationStructureBuildFlags.AllowUpdate : RaytracingAccelerationStructureBuildFlags.None),
             DescriptorsCount = 1,
             Layout = ElementsLayout.Array,
             GeometryDescriptions = [new RaytracingGeometryDescription(new RaytracingGeometryTrianglesDescription(
@@ -268,11 +305,11 @@ internal sealed unsafe partial class MachiDxrBackend
 
     private static Vector3 ToVector(Vector4 value) => new(value.X, value.Y, value.Z);
 
-    private void RecordGeometry(ID3D12GraphicsCommandList4 commands, int slot, ReadOnlySpan<Matrix4x4> actorTransforms)
+    private void RecordGeometry(ID3D12GraphicsCommandList4 commands, int slot, ReadOnlySpan<Matrix4x4> actorTransforms, in MachiDxrFrame frame)
     {
         if (!actorTransforms.IsEmpty && actorTransforms.Length != _instances.Length - 1)
             throw new ArgumentException("Machi requires one transform for each scene actor.", nameof(actorTransforms));
-        bool changed = !_sceneBuilt;
+        bool changed = !_sceneBuilt || _oceanVertexCount > 0;
         int baseIndex = slot * _instances.Length;
         var data = new Span<InstanceData>(_instanceDataMapped, _instances.Length * FrameSlots)[baseIndex..];
         var descriptors = new Span<byte>(_instanceDescriptionsMapped, _instances.Length * FrameSlots * 64)[(baseIndex * 64)..];
@@ -290,7 +327,9 @@ internal sealed unsafe partial class MachiDxrBackend
                 FirstIndex = mesh.FirstIndex, Visible = visible ? 1u : 0u
             };
             mesh.Current = transform;
-            WriteInstance(descriptors.Slice(i * 64, 64), i, transform, mesh.Blas.GPUVirtualAddress, visible);
+            // The ocean volume's skylight rays only test the ship. Surface rays see both masks.
+            uint mask = i == 0 && _oceanVertexCount != 0 ? 2u : 1u;
+            WriteInstance(descriptors.Slice(i * 64, 64), i, transform, mesh.Blas.GPUVirtualAddress, visible ? mask : 0u);
         }
         if (!_sceneBuilt)
         {
@@ -308,6 +347,12 @@ internal sealed unsafe partial class MachiDxrBackend
             commands.CopyTextureRegion(new TextureCopyLocation(_sign, 0), 0, 0, 0,
                 new TextureCopyLocation(_signUpload, _signFootprint), null);
             commands.ResourceBarrierTransition(_sign, ResourceStates.CopyDest, Read);
+        }
+        if (_oceanVertexCount > 0)
+            DisplaceOcean(commands, frame);
+
+        if (!_sceneBuilt)
+        {
             foreach (var mesh in _instances)
             {
                 commands.BuildRaytracingAccelerationStructure(new(mesh.Blas.GPUVirtualAddress, mesh.Inputs, 0, mesh.Scratch.GPUVirtualAddress));
@@ -327,7 +372,8 @@ internal sealed unsafe partial class MachiDxrBackend
                 ReleaseUpload(_emitterPdfUpload);
             }
             ReleaseUpload(_signUpload);
-            foreach (var mesh in _instances) ReleaseUpload(mesh.Scratch);
+            for (int i = _oceanVertexCount > 0 ? 1 : 0; i < _instances.Length; i++)
+                ReleaseUpload(_instances[i].Scratch);
             _initialUploadSlot = -1;
         }
         if (changed)
@@ -348,6 +394,46 @@ internal sealed unsafe partial class MachiDxrBackend
 
     internal uint SceneBuildCount { get; private set; }
 
+    private void DisplaceOcean(ID3D12GraphicsCommandList4 commands, in MachiDxrFrame frame)
+    {
+        commands.ResourceBarrierTransition(_vertices, Read, Write);
+        commands.SetComputeRootSignature(_oceanRoot!);
+        uint* constants = stackalloc uint[14];
+        constants[0] = _oceanVertexCount;
+        constants[1] = BitConverter.SingleToUInt32Bits(frame.OceanParams.W);
+        constants[2] = BitConverter.SingleToUInt32Bits(frame.OceanParams.Z);
+        constants[3] = BitConverter.SingleToUInt32Bits(frame.Sea.Strength);
+        *(Vector4*)(constants + 4) = frame.Sea.Primary;
+        *(Vector4*)(constants + 8) = frame.Sea.Secondary;
+        constants[12] = _sceneBuilt ? 0u : 1u;
+        constants[13] = BitConverter.SingleToUInt32Bits(FoliaMachi.CruiseSea.Gravity);
+        commands.SetComputeRoot32BitConstants(0, 14, constants, 0);
+        commands.SetComputeRootUnorderedAccessView(1, _vertices.GPUVirtualAddress);
+        commands.SetPipelineState(_oceanPipeline!);
+        commands.Dispatch((_oceanVertexCount + 63) / 64, 1, 1);
+        commands.ResourceBarrierTransition(_vertices, Write, Read);
+        if (!_sceneBuilt) return;
+
+        var water = _instances[0];
+        commands.ResourceBarrierUnorderedAccessView(water.Blas);
+        // Vortice 3.6 allocates a native geometry array when marshalling a BLAS build.
+        // D3D12 consumes this single descriptor during recording, so it can live on the stack.
+        var triangle = water.Inputs.GeometryDescriptions![0];
+        var build = new TriangleBuild
+        {
+            Destination = water.Blas.GPUVirtualAddress, Source = water.Blas.GPUVirtualAddress,
+            Type = RaytracingAccelerationStructureType.BottomLevel,
+            Flags = water.Inputs.Flags | RaytracingAccelerationStructureBuildFlags.PerformUpdate,
+            GeometryCount = 1, Layout = ElementsLayout.Array, Geometry = &triangle, Scratch = water.Scratch.GPUVirtualAddress
+        };
+        const int BuildRaytracingAccelerationStructureSlot = 72; // ID3D12GraphicsCommandList4
+        nint native = commands.NativePointer;
+        var buildAccelerationStructure = (delegate* unmanaged[Stdcall]<nint, TriangleBuild*, uint, void*, void>)
+            (*(nint**)native)[BuildRaytracingAccelerationStructureSlot];
+        buildAccelerationStructure(native, &build, 0, null);
+        commands.ResourceBarrierUnorderedAccessView(water.Blas);
+    }
+
     private void ReleaseUpload(ID3D12Resource resource)
     {
         _sceneOwned.Remove(resource);
@@ -365,6 +451,7 @@ internal sealed unsafe partial class MachiDxrBackend
         for (int i = _sceneOwned.Count - 1; i >= 0; i--) _sceneOwned[i].Dispose();
         _sceneOwned.Clear();
         _instances = [];
+        _oceanVertexCount = 0;
         _staticLights = [];
         _dynamicLights = [];
         _initialUploadSlot = -1;
@@ -374,11 +461,11 @@ internal sealed unsafe partial class MachiDxrBackend
         _analyticFraction = 0;
     }
 
-    private static void WriteInstance(Span<byte> destination, int index, Matrix4x4 transform, ulong acceleration, bool visible)
+    private static void WriteInstance(Span<byte> destination, int index, Matrix4x4 transform, ulong acceleration, uint mask)
     {
         Matrix4x4 transposed = Matrix4x4.Transpose(transform);
         MemoryMarshal.CreateReadOnlySpan(ref transposed.M11, 12).CopyTo(MemoryMarshal.Cast<byte, float>(destination[..48]));
-        MemoryMarshal.Write(destination[48..], (uint)index | (visible ? 0xff000000u : 0u));
+        MemoryMarshal.Write(destination[48..], (uint)index | (mask << 24));
         MemoryMarshal.Write(destination[52..], 0u);
         MemoryMarshal.Write(destination[56..], acceleration);
     }

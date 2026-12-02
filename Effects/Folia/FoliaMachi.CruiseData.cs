@@ -8,7 +8,7 @@ internal sealed partial class FoliaMachi
         18f, 0f, -1.48f, 0.16f,
         [
             new(-9.1f, -2.19f, -3.5f, 2.19f, 4.68f),
-            new(-0.3f, -2.19f, 7.2f, 2.19f, 4.68f),
+            new(-0.3f, -2.19f, 6.35f, 2.19f, 4.68f),
             new(7.1f, -1.95f, 9.32f, 1.95f, 4.64f),
             new(-8.87f, -1.1f, -8.0f, 1.1f, 5.56f)
         ],

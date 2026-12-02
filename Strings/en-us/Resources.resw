@@ -450,6 +450,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaMachiMaxBounces.Header" xml:space="preserve"><value>Maximum bounces</value></data>
   <data name="FoliaMachiMaxBounces.Description" xml:space="preserve"><value>Reflections or refractions allowed per light path. Higher values capture more indirect light.</value></data>
   <data name="FoliaMachiDenoiser.Header" xml:space="preserve"><value>Path tracing denoiser</value></data>
+  <data name="FoliaMachiDenoiserAuto.Content" xml:space="preserve"><value>Auto (prefer DLSS RR)</value></data>
   <data name="FoliaMachiDenoiserNone.Content" xml:space="preserve"><value>No denoising</value></data>
   <data name="FoliaMachiChromaticAberration.Header" xml:space="preserve"><value>Chromatic aberration</value></data>
   <data name="FoliaMachiDepthOfField.Header" xml:space="preserve"><value>Depth of field blur</value></data>

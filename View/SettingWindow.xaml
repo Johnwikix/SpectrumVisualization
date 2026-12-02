@@ -2129,6 +2129,7 @@
                                 Width="220"
                                 AutomationProperties.LabeledBy="{x:Bind FoliaMachiDenoiserCard}"
                                 SelectedIndex="{x:Bind ViewModel.FoliaMachiDenoiserIndex, Mode=TwoWay}">
+                                <ComboBoxItem x:Uid="FoliaMachiDenoiserAuto" />
                                 <ComboBoxItem Content="NRD" />
                                 <ComboBoxItem Content="DLSS Ray Reconstruction" />
                                 <ComboBoxItem x:Uid="FoliaMachiDenoiserNone" />

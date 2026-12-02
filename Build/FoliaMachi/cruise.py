@@ -6,7 +6,7 @@ and actor pivots below use MCH4 metres (+X bow, +Y up, +Z starboard).
 """
 from collections import defaultdict
 from contextlib import contextmanager
-from math import atan2, cos, exp, hypot, pi, sin, sqrt, tau
+from math import atan2, cos, hypot, pi, sin, sqrt, tau
 from pathlib import Path
 import json
 import sys
@@ -112,8 +112,7 @@ def palette():
 
 
 def water_shader(mat, bs, ocean):
-    # The DXR shader supplies small waves at runtime. Recreate that scale in
-    # Cycles using object-space coordinates so the binary ocean stays radial.
+    # Object-space ripples for the static Cycles preview.
     tree = mat.node_tree
     node, link = tree.nodes.new, tree.links.new
     tex = node("ShaderNodeTexCoord")
@@ -137,19 +136,6 @@ def water_shader(mat, bs, ocean):
     if ocean:
         # Preserve visibility of the screws through the single ocean interface.
         # The world shader supplies deep-water radiance to rays that miss the hull.
-        geom = node("ShaderNodeNewGeometry")
-        sep = node("ShaderNodeSeparateXYZ")
-        link(geom.outputs["Position"],sep.inputs[0])
-        def op(code,a,b=None):
-            f = node("ShaderNodeMath")
-            f.operation = code
-            for i,value in enumerate((a,b)):
-                if isinstance(value,(int,float)):
-                    f.inputs[i].default_value = value
-                elif value is not None:
-                    link(value,f.inputs[i])
-            return f.outputs[0]
-        lateral = op("ABSOLUTE",sep.outputs["Y"])
         clear = node("ShaderNodeBsdfRefraction")
         clear.inputs["Color"].default_value = (.75,.90,.94,1)
         clear.inputs["IOR"].default_value = 1.333
@@ -159,19 +145,6 @@ def water_shader(mat, bs, ocean):
         surface.inputs[0].default_value = .34
         link(bs.outputs[0],surface.inputs[1])
         link(clear.outputs[0],surface.inputs[2])
-        # Broken Kelvin crests. The shader follows the sculpted field in ocean().
-        aft = op("SUBTRACT",-12.6,sep.outputs["X"])
-        arm = op("SUBTRACT",lateral,op("ADD",.85,op("MULTIPLY",.335,aft)))
-        edge = op("MAXIMUM",0.,op("SUBTRACT",1.,op("ABSOLUTE",op("MULTIPLY",1.48,arm))))
-        gate = op("MULTIPLY",op("MINIMUM",1.,op("MAXIMUM",0.,aft)),
-                  op("MAXIMUM",0.,op("SUBTRACT",1.,op("MULTIPLY",.065,aft))))
-        fleck = op("MAXIMUM",0.,op("MULTIPLY",4.,op("SUBTRACT",ripple.outputs["Fac"],.45)))
-        foam = node("ShaderNodeBsdfDiffuse")
-        foam.inputs[0].default_value = (.52,.74,.74,1)
-        layer = node("ShaderNodeMixShader")
-        link(op("MULTIPLY",op("MULTIPLY",edge,gate),fleck),layer.inputs[0])
-        link(surface.outputs[0],layer.inputs[1])
-        link(foam.outputs[0],layer.inputs[2])
         # Approximate skylight transmission on shadow rays. Viewing rays always
         # refract, so the bulb and propellers each have a single optical image.
         shadow = node("ShaderNodeMixShader")
@@ -179,7 +152,7 @@ def water_shader(mat, bs, ocean):
         through = node("ShaderNodeBsdfTransparent")
         through.inputs[0].default_value = (.66,.84,.88,1)
         link(light_path.outputs["Is Shadow Ray"],shadow.inputs[0])
-        link(layer.outputs[0],shadow.inputs[1])
+        link(surface.outputs[0],shadow.inputs[1])
         link(through.outputs[0],shadow.inputs[2])
         link(shadow.outputs[0],next(n for n in tree.nodes if n.type=="OUTPUT_MATERIAL").inputs[0])
 
@@ -212,12 +185,14 @@ class Geometry:
         self.slots = {}
 
     @contextmanager
-    def frame(self, origin, yaw):
+    def frame(self, origin, yaw, heel=0):
         prev = self.transform
+        cy,sy,ch,sh = cos(yaw),sin(yaw),cos(heel),sin(heel)
         def place(p):
             x, y, z = p
-            q = (origin[0]+cos(yaw)*x+sin(yaw)*z, origin[1]+y,
-                 origin[2]-sin(yaw)*x+cos(yaw)*z)
+            y,z = ch*y-sh*z,sh*y+ch*z
+            q = (origin[0]+cy*x+sy*z, origin[1]+y,
+                 origin[2]-sy*x+cy*z)
             return prev(q) if prev else q
         self.transform = place
         try:
@@ -371,40 +346,31 @@ def hull_point(x,y,side):
 
 
 def ocean(g):
-    slices = 176
-    radii = [36*(i/84)**1.15 for i in range(1,85)]
-    radii += [36*(188/36)**(i/12) for i in range(1,13)]
-    rings = []
-    for j,r in enumerate(radii):
-        ring = []
-        for c,s in circle(slices):
-            x,z = r*c,r*s
-            clearance = max(-13-x,x-13.2,abs(z)-beam(max(-13,min(13.2,x))))
-            fade = smooth((clearance-.30)/.72)*smooth((36-r)/5)
-            aft = max(0,-12.6-x)
-            kelvin = abs(z)-(.85+.335*aft)
-            wake = .059*sin(4.7*kelvin)*exp(-.27*kelvin**2-.041*aft)*smooth(aft/1.7)
-            bow = .09*exp(-((x-14.32+.30*abs(z))/.78)**2-(z/2.0)**2)
-            ring.append((x,fade*(wake+bow) if r<36 else 0.,z))
-        rings.append(ring)
-    grid = np.asarray(rings)
-    # Level whole cells touching the protected waterline envelope. Testing
-    # vertices alone still allows a sloped triangle to cross the clearance.
-    for j in range(1,len(grid)):
-        inner,outer = grid[j-1],grid[j]
-        cell = np.stack((inner,np.roll(inner,-1,axis=0),outer,np.roll(outer,-1,axis=0)))
-        low,high = cell.min(axis=0),cell.max(axis=0)
-        touched = ((low[:,0]<=13.50)&(high[:,0]>=-13.30)&
-                   (low[:,2]<=3.15)&(high[:,2]>=-3.15))
-        grid[j-1:j+1,touched|np.roll(touched,1),1] = 0.
-    g.points([(0,0,0)])
-    for j,ring in enumerate(grid):
-        k = g.points(ring)
-        for i in range(slices):
-            b = (i+1)%slices
-            g.face((0,k+b,k+i) if j==0 else (k-slices+i,k-slices+b,k+b,k+i),
-                   "OceanWater",True)
-    g.finish("Sea • Kelvin fan and bow swell")
+    # The follow camera sees most detail abeam and astern. Keep equal spacing
+    # across the ship, then stretch both axes continuously towards the horizon.
+    i = np.arange(129, dtype=float)
+    positive = .22*i + .006*np.maximum(0, i-64)**2
+    horizon = np.maximum(0, (i-112)/16)
+    positive += (188-positive[-1])*horizon**3
+    axis = np.concatenate((-positive[:0:-1],positive))
+    line = len(axis)
+    g.points((x,0,z) for z in axis for x in axis)
+    for row in range(line-1):
+        for col in range(line-1):
+            a = row*line+col
+            b,c,d = a+1,a+line,a+line+1
+            pair = ((a,c,b),(b,c,d)) if (row+col)%2 else ((a,c,d),(a,d,b))
+            for tri in pair:
+                g.face(tri,"OceanWater",True)
+    mesh = g.finish("Sea • open water and ship wake").data
+    # Store the local cell width so the GPU filters waves above this grid's
+    # spatial sampling limit, including on the outermost stretched cells.
+    widths = np.maximum(np.diff(axis,prepend=axis[0]),np.diff(axis,append=axis[-1]))
+    pitch = np.maximum.outer(widths,widths).ravel()
+    corners = read_attribute(mesh.loops,"vertex_index",1,np.int32).ravel()
+    uv = np.zeros((len(corners),2),dtype=np.float32)
+    uv[:,0] = pitch[corners]/64
+    mesh.uv_layers.new(name="Ocean sampling").data.foreach_set("uv",uv.ravel())
 
 
 def inset_port(g, x0,x1,y0,y1,side, mat, tunnel=False):
@@ -549,8 +515,11 @@ def ground_tackle(g):
         # Cant the hawse plate and anchor to match the pronounced bow flare.
         x = 10.4
         p = hull_point(x,1.22,side)
-        yaw = atan2((beam(x-.02)-beam(x+.02))/.04,1)
-        with g.frame((p[0],p[1],p[2]),yaw if side>0 else pi-yaw):
+        along = side*(Vector(hull_point(x+.02,1.22,side))-Vector(hull_point(x-.02,1.22,side)))
+        up = Vector(hull_point(x,1.24,side))-Vector(hull_point(x,1.20,side))
+        yaw = atan2(-along.z,along.x)
+        heel = atan2(up.x*sin(yaw)+up.z*cos(yaw),up.y)
+        with g.frame(p,yaw,heel):
             g.loft([(-.16,rounded(-.31,.31,-.032,.038,.05)),
                     (.16,rounded(-.29,.29,-.032,.038,.05))],DARK)
             g.rod((-.10,.15,.065),(.08,-.17,.089),.033,STEEL)
@@ -714,7 +683,9 @@ def suite(g,w,lit,chair):
 
 
 def tier_profile(level):
-    return -11.34+level*.48,8.90-level*.40,2.70-level*.108
+    # The top two passenger galleries end against the aft wheelhouse bulkhead.
+    forward = (8.90,8.50,8.10,6.64,6.46)[level]
+    return -11.34+level*.48,forward,2.70-level*.108
 
 
 def deck_with_well(g,shape,y0,y1,mat):
@@ -807,14 +778,25 @@ def bridge(g):
     for side in (-1,1):
         contour = rounded(7.52,8.90,min(side*1.91,side*3.45),
                           max(side*1.91,side*3.45),.21,.24)
-        g.slab(contour,3.92,4.015,IVORY)
+        g.slab(contour,3.835,3.925,IVORY)
         for xx in (7.75,8.56):
-            g.rod((xx-.32,3.02,side*2.20),(xx,3.93,side*3.27),.063,WHITE,14)
-        outer = [(x,4.015,z-side*.012) for x,z in contour if abs(z)>2.45]
-        for a,b in zip(outer,outer[1:]):
-            if hypot(a[0]-b[0],a[2]-b[2])<1.5:
-                glass_span(g,a,b,.24,.017,GLASS)
-        with g.frame((8.37,4.08,side*3.34),0 if side>0 else pi):
+            g.rod((xx-.16,3.79,side*1.87),(xx,3.85,side*3.28),.052,WHITE,14)
+        # Clip each edge at the wheelhouse side. Joining a filtered list can
+        # draw a diagonal glass panel across the walking surface at the seam.
+        for (ax,az),(bx,bz) in zip(contour,contour[1:]+contour[:1]):
+            limit = 2.23
+            da,db = side*az-limit,side*bz-limit
+            if max(da,db)<=0:
+                continue
+            if min(da,db)<0:
+                t = da/(da-db)
+                cut = (ax+(bx-ax)*t,side*limit)
+                if da<0:
+                    ax,az = cut
+                else:
+                    bx,bz = cut
+            glass_span(g,(ax,3.925,az),(bx,3.925,bz),.24,.017,GLASS)
+        with g.frame((8.37,3.86,side*3.49),0 if side>0 else pi):
             g.box((0,.016,0),(.18,.145,.09),DARK)
             g.oval((0,.026,.049),(.070,.046,.028),
                    "Sidelight green" if side>0 else "Sidelight red",20,10)
@@ -922,7 +904,7 @@ def parasol(g,x,z):
 
 def pool_deck(g):
     y = 4.68
-    x0,x1,b = -9.37,7.44,2.25
+    x0,x1,b = -9.37,6.54,2.25
     a,d = -3.5,-.3
     deck_with_well(g,rounded(x0,x1,-b,b,.80,.45,12),y-.105,y,HONEY)
     # Long caulk seams stop at both the pool cutout and the curved deck ends.
@@ -982,7 +964,7 @@ def pool_deck(g):
     gap = min(range(len(cut)),key=lambda i: (cut[i][0]+cut[(i+1)%len(cut)][0]))
     seq = cut[gap+1:]+cut[:gap+1]
     railing(g,[(x,y,z) for x,z in seq],.245,.40)
-    for x in np.linspace(-8.7,6.87,20):
+    for x in np.linspace(-8.7,x1-.57,20):
         for s in (-1,1):
             z = s*2.16
             g.disc(x,y+.07,z,.034,.14,DARK,12)
@@ -1201,10 +1183,13 @@ def nameplates(g):
         g.screen((x,2.65,z),w,h,m)
     for side in (-1,1):
         for x in (-9.0,8.48):
-            p = hull_point(x,.45,side)
-            yaw = atan2((beam(x-.03)-beam(x+.03))/.06,1)
-            with g.frame((p[0],p[1],p[2]+side*.015),yaw if side>0 else pi-yaw):
-                g.screen((0,0,0),.21,.35,"Draft")
+            uv = [(0,0),(1,0),(1,1),(0,1)]
+            corners = []
+            for u,v in uv:
+                xx,yy,zz = hull_point(x+side*(u-.5)*.21,.45+(v-.5)*.35,side)
+                corners.append((xx,yy,zz+side*.012))
+            a = g.points(corners)
+            g.face(range(a,a+4),"Draft",uv=uv)
     g.finish("Hull signage • registry, draft and load lines")
 
 
@@ -1475,7 +1460,7 @@ def painted_registry(g):
 def weather_layout():
     return dict(half=18.,groundY=0.,windYaw=-1.48,windSlant=.16,
                 roofs=[dict(x0=x0,z0=z0,x1=x1,z1=z1,y=y) for x0,z0,x1,z1,y in [
-                    (-9.1,-2.19,-3.5,2.19,4.68),(-.3,-2.19,7.2,2.19,4.68),
+                    (-9.1,-2.19,-3.5,2.19,4.68),(-.3,-2.19,6.35,2.19,4.68),
                     (-3.5,-2.19,-.3,-.95,4.68),(-3.5,.95,-.3,2.19,4.68),
                     (7.1,-1.95,9.32,1.95,4.64),(-8.87,-1.1,-8.0,1.1,5.56)]],
                 drips=[dict(x=x,z=z,**{"from":h,"to":dest},period=.96+.08*i,phase=i*.17)
@@ -1587,9 +1572,9 @@ def export_raw(groups,mats,directory):
                                          [5.96,8.26,0],[-7.3,7.05,-1.51],[8.2,4.25,3.45],
                                          [8.2,4.25,-3.45],[-11,-1.70,1.05]]),
                     steam=[dict(name=name,position=p) for name,p in
-                           zip(("FunnelPort","FunnelStarboard"),STEAM)],
+                       zip(("FunnelPort","FunnelStarboard"),STEAM)],
                     neonBounds=bounds,weather=weather_layout(),lights=[])
-    if not 420000<=ni//3<=575000:
+    if not 420000<=ni//3<=600000:
         raise ValueError(f"Scene budget: {ni//3:,} triangles")
     np.concatenate(vertices).astype("<f4",copy=False).tofile(out/"vertices.bin")
     np.concatenate(indices).astype("<u4",copy=False).tofile(out/"indices.bin")

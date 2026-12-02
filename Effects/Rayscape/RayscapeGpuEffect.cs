@@ -77,7 +77,6 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     private FoliaMachi? _machi;
     private string? _installedMachiScene;
     private FoliaMachi.Plan? _machiPlan;
-    private Task? _machiAccelerationWarmup;
     private Task<MachiDxrBackend.TracePipeline>? _machiPipelinePreparation;
     private MachiDxrBackend.TracePipeline? _machiTracePipeline;
     private MachiDxrBackend? _machiBackend;
@@ -87,7 +86,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     private FoliaMachi.EnvironmentState _previewEnvironment;
     private FoliaMachi.EnvironmentFrame _previewFrame;
     private string? _machiRequestedScene;
-    private long _machiRequestStarted;
+    private long _machiRequestStarted, _machiPipelineStarted;
     private bool _machiPreviewPresented, _machiDxrPresented;
     private MachiDxrFrame _machiFrame;
     private (FoliaMachi? Asset, float Aspect, int FocalLengthMm) _machiStaticCameraKey;
@@ -133,7 +132,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
                 return superResolution ? MachiRenderStatus.RawSuperResolution : MachiRenderStatus.Raw;
             if (_machiBackend.RayReconstructionActive) return MachiRenderStatus.RayReconstruction;
             if (!_machiBackend.DenoiserAvailable) return MachiRenderStatus.Unavailable;
-            if (MachiRayReconstructionRequested) return MachiRenderStatus.NrdFallback;
+            if (MachiRayReconstructionRequested && _settings.FoliaMachiDenoiser == "dlss-rr") return MachiRenderStatus.NrdFallback;
             return superResolution ? MachiRenderStatus.NrdSuperResolution : MachiRenderStatus.Nrd;
         }
     }
@@ -169,6 +168,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         _device = services.Device;
         _hardwareRaytracing = services.HardwareRaytracing;
         _vendorInitializationReady = !services.VendorInitializationDeferred;
+        if (_hardwareRaytracing) BeginMachiPipelinePreparation();
         _analyzer = services.Analyzer;
         _glyphAtlas = new(_device, _glyphStore, _forceCpuGlyphs);
         _srvStride = (int)_device.GetDescriptorHandleIncrementSize(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView);
@@ -420,7 +420,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             if (_machiRequestedScene != scene)
             {
                 _machiRequestedScene = scene;
-                _machiRequestStarted = Stopwatch.GetTimestamp();
+                _machiRequestStarted = !_hasRequest && _machiPipelineStarted != 0 ? _machiPipelineStarted : Stopwatch.GetTimestamp();
                 _machiPreviewPresented = _machiDxrPresented = false;
             }
             if (request.Mode == "machi") BeginMachiPipelinePreparation();
@@ -515,12 +515,23 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             _activeScene = upload;
             _upload = null;
         }
-        _lyricsVisible = ShowsSong(request.Song);
+        else if (pipelineReady && !_hasScene && request.Mode == "machi" &&
+            _preparation.MachiPreviewAsset is { } asset && asset.SceneId == _machiRequestedScene)
+        {
+            // Geometry and the trace pipeline can be ready well before a song's
+            // glyphs. Trace the set now and install its text through the normal upload.
+            _machi = asset;
+            _machiPlan = FoliaMachi.Prepare(_atlas!, FoliaSong.Empty, asset.SceneId);
+            _activeRequest = request;
+            _hasScene = true;
+        }
+        _lyricsVisible = _activeScene != null && ShowsSong(request.Song);
     }
 
     private void BeginMachiPipelinePreparation()
     {
         if (_machiTracePipeline != null || _machiPipelinePreparation != null) return;
+        _machiPipelineStarted = Stopwatch.GetTimestamp();
         var device = _device.QueryInterfaceOrNull<ID3D12Device5>();
         if (device == null)
         {
@@ -528,8 +539,8 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
                 new InvalidOperationException("The D3D12 device does not support Machi ray tracing."));
             return;
         }
-        _machiAccelerationWarmup ??= MachiAccelerationWarmup.Begin(_device);
-        // The driver can spend seconds building the DXR state object on a cold cache.
+        _ = MachiAccelerationWarmup.Begin(_device);
+        // Build the trace pipeline concurrently with startup and scene decoding.
         // A separate device reference keeps the work independent of effect teardown.
         _machiPipelinePreparation = Task.Run(() =>
         {
@@ -541,7 +552,6 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     {
         if (_machiTracePipeline != null) return true;
         if (_machiPipelinePreparation is not { IsCompleted: true } pending) return false;
-        if (pending.IsCompletedSuccessfully && _machiAccelerationWarmup is { IsCompleted: false }) return false;
         _machiPipelinePreparation = null;
         try
         {
@@ -618,7 +628,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     private MachiDenoisingMode ResolveMachiDenoising(string requested) => requested switch
     {
         "none" => MachiDenoisingMode.None,
-        "dlss-rr" when _vendorInitializationReady => MachiDenoisingMode.RayReconstruction,
+        "auto" or "dlss-rr" when _vendorInitializationReady => MachiDenoisingMode.RayReconstruction,
         _ => MachiDenoisingMode.Nrd
     };
 
@@ -765,7 +775,10 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             ? _machiFrame.Camera
             : asset.CreateCamera(cameraKey.Aspect, _backgroundTime, _machiMotionWeight, cameraKey.FocalLengthMm);
         bool focalLengthChanged = camera.VerticalFieldOfView != _machiFrame.Camera.VerticalFieldOfView;
-        asset.WriteActorTransforms(_actorTransforms, _machiPlan!, position, _backgroundTime, delta, ref _machiDoor);
+        bool isCruise = _machiPlan!.SceneId == "cruise";
+        var sea = isCruise ? FoliaMachi.CruiseSea.At(_backgroundTime, environment.Haze, environment.Rain, environment.SnowCover) : default;
+        var swell = isCruise ? sea.HullTransform() : Matrix4x4.Identity;
+        asset.WriteActorTransforms(_actorTransforms, _machiPlan, position, _backgroundTime, delta, ref _machiDoor, swell);
         *(Matrix4x4*)_lightData = camera.ViewProjection;
         *(Matrix4x4*)(_lightData + 4) = camera.RayBasis;
         _lightData[8] = new(environment.SkyBottom, environment.Mist);
@@ -782,7 +795,6 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             }
         }
         float weatherTime = (float)(_backgroundTime % 3600);
-        bool isCruise = _machiPlan!.SceneId == "cruise";
         _lightData[MachiSteamLighting] = new((environment.HemiSky + environment.HemiGround) * .5f
             + environment.CityGlow + new Vector3(.014f, .02f, .028f), 0);
         _lightData[MachiSteamLighting + 1] = new(environment.SunDirection, 0);
@@ -795,7 +807,6 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         bool neonPeakEnabled = MachiHdrOutput;
         if (isCruise && _machiSteamCount > 0)
         {
-            var swell = FoliaMachi.CruiseSwellTransform(_backgroundTime);
             for (int i = 0; i < _machiSteamCount; ++i)
             {
                 int slot = MachiSteamStart + i * MachiSteamStride;
@@ -818,7 +829,8 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             SnowCover = environment.SnowCover, Mist = environment.Mist, Haze = environment.Haze,
             NeonEnabled = neonStrength > 0, NeonPeakEnabled = neonPeakEnabled, NeonColorShift = neonColorShift,
             Headlights = environment.Headlights,
-            OceanParams = isCruise ? new Vector4(environment.Haze, environment.Mist, 3.0f, environment.Daylight) : Vector4.Zero
+            OceanParams = isCruise ? new Vector4(environment.Haze, environment.Mist, FoliaMachi.CruiseSea.ShipSpeed, (float)_backgroundTime) : Vector4.Zero,
+            Sea = sea
         };
         _machiStaticCameraKey = _machiMotionWeight == 0 ? cameraKey : default;
     }

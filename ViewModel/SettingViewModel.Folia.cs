@@ -163,11 +163,11 @@ public partial class SettingViewModel
 
     public int FoliaMachiDenoiserIndex
     {
-        get => _settings.FoliaMachiDenoiser switch { "dlss-rr" => 1, "none" => 2, _ => 0 };
+        get => _settings.FoliaMachiDenoiser switch { "nrd" => 1, "dlss-rr" => 2, "none" => 3, _ => 0 };
         set
         {
-            if (_isInitialized && value is >= 0 and <= 2)
-                _settings.FoliaMachiDenoiser = value switch { 1 => "dlss-rr", 2 => "none", _ => "nrd" };
+            if (_isInitialized && value is >= 0 and <= 3)
+                _settings.FoliaMachiDenoiser = value switch { 1 => "nrd", 2 => "dlss-rr", 3 => "none", _ => "auto" };
         }
     }
 

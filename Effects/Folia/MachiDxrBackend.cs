@@ -33,6 +33,7 @@ internal readonly record struct MachiDxrFrame(MachiCamera Camera, Vector3 Sky, V
     internal int MaxBounces { get; init; } = 8;
     internal float? Headlights { get; init; }
     internal Vector4 OceanParams { get; init; }
+    internal FoliaMachi.CruiseSea Sea { get; init; }
 }
 
 /// <summary>Records Machi path tracing and reconstruction on the caller's ordered direct queue.</summary>
@@ -95,6 +96,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
     private readonly ID3D12RootSignature _resolveRoot;
     private readonly ID3D12PipelineState _resolve, _resolveRaw, _resolveScale;
     private ID3D12Resource? _resolveInput;
+    private ID3D12Resource? _primaryHits;
     private readonly ID3D12Resource _constantBuffer;
     private DispatchRaysDescription _dispatch;
     private byte* _mapped;
@@ -187,6 +189,8 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         Array.Clear(_lyrics);
         try
         {
+            if (_tracePipeline.UsesInlineTraversal)
+                _primaryHits = CreateBuffer(checked((ulong)width * (uint)height * 16), HeapType.Default, Write, ResourceFlags.AllowUnorderedAccess);
             for (int i = 0; i < _signals.Length; i++)
                 if (AllocateTraceSignal((MachiDxrSignal)i, mode))
                     _signals[i] = Texture(SignalFormat(i));
@@ -252,6 +256,8 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         DisposeRayReconstruction();
         DisposeSuperResolution();
         DestroyDenoisers();
+        _primaryHits?.Dispose();
+        _primaryHits = null;
         _resolveInput?.Dispose();
         _resolveInput = null;
         foreach (var signal in _signals) signal?.Dispose();
@@ -340,7 +346,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             _commandPointers[frameSlot] = commands.NativePointer;
         }
         var list = _commandLists[frameSlot]!;
-        RecordGeometry(list, frameSlot, actorTransforms);
+        RecordGeometry(list, frameSlot, actorTransforms, frame);
         float headlights = frame.Artificial <= 0 ? 0f : Math.Max(0f, frame.Headlights ?? frame.Artificial);
         UpdateAnalyticLights(frameSlot, actorTransforms, headlights);
         bool wasRayReconstruction = RayReconstructionActive;
@@ -462,8 +468,25 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         list.SetComputeRootShaderResourceView(7, _emitters.GPUVirtualAddress);
         list.SetComputeRootShaderResourceView(8, _emitterPdf.GPUVirtualAddress);
         list.SetComputeRootShaderResourceView(9, _analyticLights.GPUVirtualAddress + (ulong)(frameSlot * _analyticSlotBytes));
-        list.SetPipelineState1(_tracePipeline.Trace);
-        list.DispatchRays(_dispatch);
+        if (_tracePipeline.InlineTrace is { } inline)
+        {
+            uint x = (uint)(_width + 7) / 8, y = (uint)(_height + 7) / 8;
+            list.SetComputeRootUnorderedAccessView(10, _primaryHits!.GPUVirtualAddress);
+            list.ResourceBarrierUnorderedAccessView(_primaryHits);
+            list.SetPipelineState(inline[0]);
+            list.Dispatch(x, y, 1);
+            list.ResourceBarrierUnorderedAccessView(_primaryHits);
+            for (int i = 1; i < inline.Length; i++)
+            {
+                list.SetPipelineState(inline[i]);
+                list.Dispatch(x, y, 1);
+            }
+        }
+        else
+        {
+            list.SetPipelineState1(_tracePipeline.Trace!);
+            list.DispatchRays(_dispatch);
+        }
         TransitionTraceSignals(list, Write, Read, rayReconstruction);
     }
 

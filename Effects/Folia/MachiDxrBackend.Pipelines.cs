@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using SharpGen.Runtime;
 using Vortice.Direct3D12;
 using WinExSpectrumTest.Rendering;
@@ -15,9 +17,10 @@ internal sealed unsafe partial class MachiDxrBackend
     {
         private readonly List<IDisposable> _owned = [];
         internal readonly ID3D12RootSignature TraceRoot;
-        internal readonly ID3D12StateObject Trace;
+        internal readonly ID3D12StateObject? Trace;
+        internal readonly ID3D12PipelineState[]? InlineTrace;
         internal readonly DispatchRaysDescription Dispatch;
-        internal readonly bool UsesInlineTraversal;
+        internal bool UsesInlineTraversal => InlineTrace != null;
 
         internal TracePipeline(ID3D12Device5 device)
         {
@@ -34,14 +37,20 @@ internal sealed unsafe partial class MachiDxrBackend
                         Root(RootParameterType.ShaderResourceView, 5),
                         Root(RootParameterType.ShaderResourceView, 6),
                         Root(RootParameterType.ShaderResourceView, 7),
-                        Root(RootParameterType.ShaderResourceView, 8)
+                        Root(RootParameterType.ShaderResourceView, 8),
+                        Root(RootParameterType.UnorderedAccessView, TraceOutputs)
                     ],
                     [new StaticSamplerDescription(0, Filter.MinMagMipLinear, TextureAddressMode.Clamp, TextureAddressMode.Clamp,
                         TextureAddressMode.Clamp, 0, 1, ComparisonFunction.Never, StaticBorderColor.TransparentBlack,
                         0, float.MaxValue, ShaderVisibility.All, 0)])));
-                var (trace, usesInlineTraversal) = CreateTrace(device);
-                Trace = Keep(trace);
-                UsesInlineTraversal = usesInlineTraversal;
+                var options = device.CheckFeatureSupport<FeatureDataD3D12Options5>(Feature.Options5);
+                if (options.RaytracingTier >= RaytracingTier.Tier1_1 &&
+                    device.CheckHighestShaderModel(ShaderModel.Model6_5) >= ShaderModel.Model6_5)
+                {
+                    InlineTrace = TryCreateInlinePasses(device);
+                    if (InlineTrace != null) return;
+                }
+                Trace = Keep(CreateStateObject(device, ShaderCompiler.Compile(MachiDxrShaders.Trace, "", "lib_6_3")));
                 var shaderTable = Keep(device.CreateCommittedResource(new HeapProperties(HeapType.Upload), HeapFlags.None,
                         ResourceDescription.Buffer(192), ResourceStates.GenericRead));
                 using (var properties = Trace.QueryInterface<ID3D12StateObjectProperties>())
@@ -72,22 +81,38 @@ internal sealed unsafe partial class MachiDxrBackend
             }
         }
 
-        private (ID3D12StateObject Trace, bool UsesInlineTraversal) CreateTrace(ID3D12Device5 device)
+        private ID3D12PipelineState[]? TryCreateInlinePasses(ID3D12Device5 device)
         {
-            var options = device.CheckFeatureSupport<FeatureDataD3D12Options5>(Feature.Options5);
-            if (options.RaytracingTier >= RaytracingTier.Tier1_1 &&
-                device.CheckHighestShaderModel(ShaderModel.Model6_5) >= ShaderModel.Model6_5)
+            var passes = new ID3D12PipelineState[MachiDxrShaders.InlinePasses.Length];
+            bool complete = false;
+            try
             {
-                byte[] library = ShaderCompiler.Compile(MachiDxrShaders.InlineTrace, "", "lib_6_5");
-                try { return (CreateStateObject(device, library), true); }
-                // Some drivers reject the inline library even when they advertise DXR 1.1.
-                catch (SharpGenException exception) when (exception.HResult is
-                    unchecked((int)0x80070057) or unchecked((int)0x80004001) or unchecked((int)0x887A0004))
+                Parallel.For(0, passes.Length, i =>
                 {
-                    AppLog.Caught(exception);
-                }
+                    string pass = MachiDxrShaders.InlinePasses[i];
+                    var description = new ComputePipelineStateDescription
+                    {
+                        RootSignature = TraceRoot,
+                        ComputeShader = ShaderCompiler.Compile(MachiDxrShaders.InlineTrace, pass, "cs_6_5")
+                    };
+                    passes[i] = GpuPipelineCache.CreateBackgroundCompute(device, description, "Machi/Trace/root-v2/" + pass);
+                });
+                _owned.AddRange(passes);
+                complete = true;
+                return passes;
             }
-            return (CreateStateObject(device, ShaderCompiler.Compile(MachiDxrShaders.Trace, "", "lib_6_3")), false);
+            catch (AggregateException error) when (error.Flatten().InnerExceptions.All(static e =>
+                e is SharpGenException && e.HResult is unchecked((int)0x80070057) or unchecked((int)0x80004001) or unchecked((int)0x887A0004)))
+            {
+                AppLog.Caught(error);
+                return null;
+            }
+            finally
+            {
+                // Parallel.For joins every worker even when only some PSOs succeeded.
+                if (!complete)
+                    foreach (var pass in passes) pass?.Dispose();
+            }
         }
 
         private ID3D12StateObject CreateStateObject(ID3D12Device5 device, byte[] library) =>

@@ -26,10 +26,12 @@ internal static class ShaderCatalog
         Pair(FoliaShaderLibrary.Background("Machi"), "WeatherVS", "WeatherPS");
         Pair(FoliaShaderLibrary.Background("Machi"), "SteamVS", "SteamPS");
         Pair(FoliaShaderLibrary.Load("MachiStartup"), "PreviewVS", "PreviewPS");
+        compile(FoliaShaderLibrary.Load("MachiOcean"), "Displace", "cs_6_0");
         Pair(FoliaShaderLibrary.Background("Stage"), "ClockworkVS", "ClockworkPS");
         Pair(FoliaShaderLibrary.Background("LyricMaterials"), "Fullscreen", "HanabiSkyPS", "InkDevelopPS", "NebbiaFogPS", "NebbiaPS");
         compile(MachiDxrShaders.Trace, "", "lib_6_3");
-        compile(MachiDxrShaders.InlineTrace, "", "lib_6_5");
+        foreach (string pass in MachiDxrShaders.InlinePasses)
+            compile(MachiDxrShaders.InlineTrace, pass, "cs_6_5");
         string resolve = MachiDxrShaders.Resolve;
         compile(resolve, "Resolve", "cs_6_0");
         compile(resolve, "ResolveRaw", "cs_6_0");

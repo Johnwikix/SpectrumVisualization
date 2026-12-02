@@ -63,7 +63,17 @@ float4 AtmospherePS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
         float3 mist=HorizonMist.rgb*(1.35-.4*Weather.w);
         bool isCruise=SteamSunRadiance.w>.5;
         float weatherFog=isCruise?saturate((Weather.z-.28)*2.5):1;
-        float groundFog=saturate(((isCruise?.55*weatherFog:.65*Weather.z)+.025*Weather.x)*exp(-h/.55)*(.35+.9*drift));
+        float groundFog=saturate((.65*Weather.z+.025*Weather.x)*exp(-h/.55)*(.35+.9*drift));
+        if (isCruise) {
+            // Integrate a layer of sea mist along the view ray. Sampling density
+            // only at the final triangle imprints wave slopes into the fog.
+            float eye=max(RayBasis[3].y,0), scaleHeight=2.8;
+            float altitude=(eye-h)/scaleHeight;
+            float meanDensity=abs(altitude)<.01 ? exp(-.5*(eye+h)/scaleHeight)
+                : (exp(-h/scaleHeight)-exp(-eye/scaleHeight))/altitude;
+            float extinction=(.18*weatherFog+.008*Weather.x)*(.65+.55*drift);
+            groundFog=1-exp(-extinction*meanDensity*length(world-RayBasis[3].xyz));
+        }
         float farRange=isCruise
             ? lerp(smoothstep(18,155,ViewDistance(depth)-FocusDistance),smoothstep(-10,10,ViewDistance(depth)-FocusDistance),weatherFog)
             : (.3+.7*smoothstep(-10,10,ViewDistance(depth)-FocusDistance));

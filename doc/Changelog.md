@@ -2,6 +2,18 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-02 邮轮迎浪航行、海雾与驾驶台穿模修正
+
+- `cruise.py` 与邮轮模型将海面细分到 131,072 个三角形，消除驾驶台侧翼与客舱、甲板的相交，船锚和吃水标志贴合船壳曲面。
+- `FoliaMachi.CruiseSea` 与 `MachiOcean.hlsl` 用同一组迎面涌浪驱动船体升沉、横摇和纵摇，叠加短风浪、船首分流波和向后传播的双桨尾流。
+- `MachiTrace.hlsl` 与 `Machi.hlsl` 使用连续的水面法线处理反射与透射，沿视线积分海雾，消除逐三角面的亮暗切线。
+
+## 2026-12-02 缩短光追首帧等待并重做邮轮海浪
+
+- `AppSettings`、`SaveSetting` 和降噪设置页新增默认的“自动”，支持时使用 DLSS Ray Reconstruction，其余设备使用 NRD。已保存的手动选择继续生效。
+- `RayscapeGpuEffect`、`MachiDxrBackend` 与 `GpuPipelineCache` 在 DXR 1.1 上并行建立和缓存主光线、实体、光学和海面管线；几何就绪即可按所选采样与反弹次数追踪首帧，歌词随后接入。DXR 1.0 继续使用光追着色器表。
+- `MachiOcean.hlsl` 与 `MachiTrace.hlsl` 以动态水面网格生成涌浪、船首波和尾流，逐帧更新光追交点、深度和运动矢量，移除海面及船身周围的白色泡沫遮罩。
+
 ## 2026-12-02 缩短「光迹万象」布景的首次显示等待
 
 - `FoliaScenePreparation`、`MachiStartupPreview` 与 `RayscapeGpuEffect` 在歌词和 DXR 准备期间绘制所选布景的真实几何预览，完整光追就绪后沿用当前画质设置接续显示。
