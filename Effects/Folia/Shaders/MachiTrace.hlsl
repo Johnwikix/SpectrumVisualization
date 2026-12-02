@@ -451,72 +451,63 @@ float3 TintNeon(float3 color, float amount)
     return color + lerp(float3(0, -blueToGreen * blue, blue), float3(red, -redToGreen * red, 0), cool);
 }
 
-struct OceanWavePatch
+float3 OceanWaveKernel(int2 site, float2 delta, uint seed)
 {
-    float4 amplitude; // Two independent pairs of sine and cosine weights.
-    float4 dx, dz;
-};
-
-float4 OceanWaveCell(int2 cell, uint seed)
-{
-    uint hash = Hash32(asuint(cell.x) * 0x9e3779b9u + asuint(cell.y) * 0x85ebca6bu + seed);
-    return float4(hash & 255u, (hash >> 8) & 255u, (hash >> 16) & 255u, hash >> 24) * (2.0 / 255.0) - 1.0;
+    uint hash = Hash32(asuint(site.x) * 0x9e3779b9u + asuint(site.y) * 0x85ebca6bu + seed);
+    float4 parameters = float4(hash & 255u, (hash >> 8) & 255u, (hash >> 16) & 255u, hash >> 24)
+        * (2.0 / 255.0) - 1.0;
+    // Jitter each support center by less than 0.097. A radius of 0.60 then stays short of the
+    // 0.707 triangle altitude, so sites outside the current triangle cannot contribute.
+    delta -= 0.068 * parameters.zw;
+    float weight = max(0.0, 0.36 - dot(delta, delta));
+    float cubic = weight * weight * weight;
+    float quartic = cubic * weight;
+    float projection = dot(parameters.xy, delta);
+    return float3(quartic * projection, quartic * parameters.xy - (8.0 * cubic * projection) * delta);
 }
 
-OceanWavePatch OceanWavePacket(float2 position, float frequency, uint seed)
+float3 OceanWaveHeightAndSlope(float2 position, uint seed)
 {
-    float2 gridPosition = position * frequency;
-    int2 cell = int2(floor(gridPosition));
-    float2 f = frac(gridPosition);
-    // Blend sine and cosine weights across wave groups. The crest's phase can change through a full
-    // cycle while the height and its gradient stay continuous when a wave group dies away.
-    float2 blend = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    float2 edge = f * (1.0 - f);
-    float2 derivative = (30.0 * frequency) * edge * edge;
-    float4 a = OceanWaveCell(cell, seed);
-    float4 b = OceanWaveCell(cell + int2(1, 0), seed);
-    float4 c = OceanWaveCell(cell + int2(0, 1), seed);
-    float4 d = OceanWaveCell(cell + int2(1, 1), seed);
-    float4 lower = lerp(a, b, blend.x);
-    float4 upper = lerp(c, d, blend.x);
-    // Compensate for the average amplitude lost when neighboring groups interfere.
-    const float WaveEnergy = 1.45;
-    OceanWavePatch wave;
-    wave.amplitude = lerp(lower, upper, blend.y) * WaveEnergy;
-    wave.dx = lerp(b - a, d - c, blend.y) * (derivative.x * WaveEnergy);
-    wave.dz = (upper - lower) * (derivative.y * WaveEnergy);
-    return wave;
+    // A triangular lattice locates compact radial kernels. Shared sites and zero derivatives at
+    // the support edges keep both height and slope continuous as the wind advects the surface.
+    const float Skew = 0.3660254;
+    const float Unskew = 0.2113249;
+    float2 cell = floor(position + (position.x + position.y) * Skew);
+    float2 origin = cell - (cell.x + cell.y) * Unskew;
+    float2 delta = position - origin;
+    int2 middle = delta.x > delta.y ? int2(1, 0) : int2(0, 1);
+    int2 site = int2(cell);
+    float3 wave = OceanWaveKernel(site, delta, seed);
+    wave += OceanWaveKernel(site + middle, delta - middle + Unskew, seed);
+    wave += OceanWaveKernel(site + int2(1, 1), delta - 1.0 + 2.0 * Unskew, seed);
+    return wave * 1000.0;
 }
 
-void OceanWaveOctave(float2 position, float time, float2 dir, float wavelength, float steepness, float amplitude,
-    float2 weights, float2 weightDx, float2 weightDz, float pixelWidthSquared, float2 grazingStretch,
+void OceanWaveBand(float2 position, float time, float2 wind, float scale, float stretch, float amplitude,
+    float2 rotation, uint seed, float pixelWidthSquared, float2 grazingStretch,
     inout float2 slope, inout float crest, inout float rawVariance, inout float filteredVariance)
 {
-    float k = 6.2831853 / wavelength;
-    float omega = sqrt(9.81 * k);
-    float2 phaseGradient = dir * k;
-    float s, c;
-    sincos(dot(dir, position) * k - omega * time, s, c);
-    float2 sineGradient = float2(weightDx.x, weightDz.x) - weights.y * phaseGradient;
-    float2 cosineGradient = float2(weightDx.y, weightDz.y) + weights.x * phaseGradient;
-    // The phase follows atan2(weights.y, weights.x). Use its derivative directly; near cancellation
-    // the crest is weak and the denominator floor keeps the footprint estimate finite.
-    float2 phaseChange = float2(weights.x * weightDx.y - weights.y * weightDx.x,
-                                weights.x * weightDz.y - weights.y * weightDz.x);
-    float2 localGradient = phaseGradient + phaseChange / max(dot(weights, weights), 0.16);
-    // The projected pixel stretches only along the surface projection of the ray.
-    float stretch = dot(localGradient, grazingStretch);
-    const float FilterScale = 1.0 / (6.2831853 * 0.36);
-    float widthSquared = pixelWidthSquared * (dot(localGradient, localGradient) + stretch * stretch);
-    float filter = rcp(1.0 + widthSquared * (FilterScale * FilterScale));
-    float variance = 0.5 * amplitude * amplitude * (dot(sineGradient, sineGradient) + dot(cosineGradient, cosineGradient));
+    float inverseStretch = rcp(stretch);
+    float2 acrossWind = float2(-wind.y, wind.x) * inverseStretch;
+    float2 axisX = wind * rotation.x + acrossWind * rotation.y;
+    float2 axisZ = acrossWind * rotation.x - wind * rotation.y;
+    float frequency = rcp(scale);
+    position -= wind * (sqrt(9.81 * scale / (2.0 * Pi)) * time);
+    float2 local = float2(dot(axisX, position), dot(axisZ, position)) * frequency;
+    float3 wave = OceanWaveHeightAndSlope(local, seed);
+    // Filter this band's characteristic width in its own coordinates. Unresolved slope energy
+    // broadens the microfacet lobe so distance removes aliasing while keeping the water lit.
+    float2 projection = float2(dot(axisX, grazingStretch), dot(axisZ, grazingStretch));
+    float bandPower = 1.0 + inverseStretch * inverseStretch;
+    float footprint = pixelWidthSquared * frequency * frequency * (bandPower + dot(projection, projection));
+    float filter = rcp(1.0 + 6.0 * footprint);
+    float slopeScale = amplitude * frequency;
+    const float NoiseSlopeVariance = 23.5; // Per axis in the normalized local wave field.
+    float variance = NoiseSlopeVariance * bandPower * slopeScale * slopeScale;
     rawVariance += variance;
     filteredVariance += variance * filter * filter;
-    // Skew slope slightly toward crests via steepness compression.
-    float sharpness = clamp(weights.x * c - weights.y * s, -1.0, 1.0);
-    float sharp = rcp(1.0 - steepness * 0.45 * sharpness);
-    slope += (sineGradient * s + cosineGradient * c) * (amplitude * filter * sharp);
-    crest += max(0.0, dot(weights, float2(s, c))) * amplitude * filter;
+    slope += (axisX * wave.y + axisZ * wave.z) * (slopeScale * filter);
+    crest += max(0.0, wave.x) * (amplitude * filter);
 }
 
 float CruiseHullSdf(float2 xz)
@@ -602,25 +593,19 @@ void EvaluateOceanWater(inout Surface s, float3 incident)
     float filteredVar = 0;
 
     float ampScale = seaState * horizonFade * hullDamp;
-    OceanWavePatch swell = OceanWavePacket(advected + time * float2(-0.48, 0.22), 0.092, 0x6b8b4567u);
-    OceanWaveOctave(advected, time, float2(0.880, 0.475), 13.5, 0.55, 0.165 * ampScale,
-        swell.amplitude.xy, swell.dx.xy, swell.dz.xy, pixelWidthSquared, grazingStretch, slope, crest, rawVar, filteredVar);
-    OceanWaveOctave(advected, time, float2(0.625, -0.781), 7.4, 0.52, 0.105 * ampScale,
-        swell.amplitude.zw, swell.dx.zw, swell.dz.zw, pixelWidthSquared, grazingStretch, slope, crest, rawVar, filteredVar);
-    OceanWavePatch wind = OceanWavePacket(advected + time * float2(0.34, -0.32), 0.285, 0x327b23c6u);
-    OceanWaveOctave(advected, time, float2(0.951, -0.309), 4.1, 0.50, 0.062 * ampScale,
-        wind.amplitude.xy, wind.dx.xy, wind.dz.xy, pixelWidthSquared, grazingStretch, slope, crest, rawVar, filteredVar);
-    OceanWaveOctave(advected, time, float2(0.342, 0.940), 2.15, 0.46, 0.035 * ampScale,
-        wind.amplitude.zw, wind.dx.zw, wind.dz.zw, pixelWidthSquared, grazingStretch, slope, crest, rawVar, filteredVar);
-    OceanWaveOctave(advected, time, float2(-0.415, 0.910), 1.08, 0.40, 0.018 * ampScale,
-        wind.amplitude.xy, wind.dx.xy, wind.dz.xy, pixelWidthSquared, grazingStretch, slope, crest, rawVar, filteredVar);
-    OceanWaveOctave(advected, time, float2(0.760, 0.650), 0.50, 0.34, 0.0085 * ampScale,
-        wind.amplitude.zw, wind.dx.zw, wind.dz.zw, pixelWidthSquared, grazingStretch, slope, crest, rawVar, filteredVar);
-    // Fine wind-driven capillary ripples.
-    OceanWaveOctave(advected, time * 1.15, float2(-0.680, 0.733), 0.24, 0.25, 0.0040 * ampScale,
-        wind.amplitude.xy, wind.dx.xy, wind.dz.xy, pixelWidthSquared, grazingStretch, slope, crest, rawVar, filteredVar);
-    OceanWaveOctave(advected, time * 1.25, float2(0.510, -0.860), 0.11, 0.18, 0.0018 * ampScale,
-        wind.amplitude.zw, wind.dx.zw, wind.dz.zw, pixelWidthSquared, grazingStretch, slope, crest, rawVar, filteredVar);
+    // Independent local wave fields share a prevailing wind but have different crest lengths and drift speeds.
+    OceanWaveBand(advected, time, float2(0.820, 0.572), 13.2, 2.0, 0.135 * ampScale,
+        float2(0.949, 0.316), 0x6b8b4567u, pixelWidthSquared, grazingStretch, slope, crest, rawVar, filteredVar);
+    OceanWaveBand(advected, time, float2(0.610, 0.792), 5.5, 2.05, 0.078 * ampScale,
+        float2(0.848, -0.530), 0x327b23c6u, pixelWidthSquared, grazingStretch, slope, crest, rawVar, filteredVar);
+    OceanWaveBand(advected, time, float2(0.600, 0.800), 2.35, 1.9, 0.035 * ampScale,
+        float2(0.500, 0.866), 0x643c9869u, pixelWidthSquared, grazingStretch, slope, crest, rawVar, filteredVar);
+    OceanWaveBand(advected, time, float2(0.510, 0.860), 0.95, 1.65, 0.0145 * ampScale,
+        float2(0.752, -0.659), 0x66334873u, pixelWidthSquared, grazingStretch, slope, crest, rawVar, filteredVar);
+    OceanWaveBand(advected, time, float2(0.660, 0.751), 0.39, 1.4, 0.0058 * ampScale,
+        float2(0.875, 0.484), 0x74b0dc51u, pixelWidthSquared, grazingStretch, slope, crest, rawVar, filteredVar);
+    OceanWaveBand(advected, time, float2(0.620, 0.785), 0.16, 1.2, 0.0024 * ampScale,
+        float2(0.423, -0.906), 0x19495cffu, pixelWidthSquared, grazingStretch, slope, crest, rawVar, filteredVar);
 
     if (HemiSkyRain.w > 0 && radialDist < 55.0)
     {
