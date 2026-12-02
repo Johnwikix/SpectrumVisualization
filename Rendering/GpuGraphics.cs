@@ -510,6 +510,7 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         ulong rendered = SignalGpu();
         CommitAntialiasTiming(rendered);
         bool presented = PresentFrame();
+        if (presented && _effect is IMachiRenderEffect machi) machi.MachiFramePresented();
         long started = CaptureTimings ? Stopwatch.GetTimestamp() : 0;
         WaitForGpu(rendered);
         if (CaptureTimings) LastGpuWaitMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;

@@ -115,12 +115,14 @@ internal sealed class FoliaScenePreparation : IDisposable
     private bool _hasItalicRequest;
     private FoliaModePlan? _plan;
     private (string? Id, WeakReference<FoliaMachi>? Asset) _machiCache;
+    private FoliaMachi? _machiPreviewAsset;
     private (byte[]? Pixels, int Width, int Height) _cover;
     private Vector3[] _colors = [];
     private readonly FoliaThemeResolver _themes = new();
 
     internal bool HasReady => Volatile.Read(ref _ready) != null;
     internal FoliaPreparedScene? TakeReady() => Interlocked.Exchange(ref _ready, null);
+    internal FoliaMachi? MachiPreviewAsset => Volatile.Read(ref _machiPreviewAsset);
 
     internal void Request(in FoliaSceneRequest request)
     {
@@ -128,6 +130,7 @@ internal sealed class FoliaScenePreparation : IDisposable
         {
             if (_stopped) return;
             _pending = request;
+            if (request.Mode != "machi") Volatile.Write(ref _machiPreviewAsset, null);
             // Late album art must not cancel/restart expensive glyph preparation for the same text.
             if (_working is not { } working || !FoliaSceneRequest.SameText(working.Song, request.Song)
                 || working.Family != request.Family || working.Weight != request.Weight || working.SubtitleFamily != request.SubtitleFamily || working.Mode != request.Mode
@@ -209,6 +212,24 @@ internal sealed class FoliaScenePreparation : IDisposable
                 // Requests already coalesce into _pending, and obsolete work is cancellable.
                 // An isolated mode/background change must not pay a debounce interval.
                 token.ThrowIfCancellationRequested();
+                string? sceneId = request.Mode == "machi" ? request.ResolveMachiScene() : null;
+                FoliaMachi? machi = null;
+                if (sceneId != null)
+                {
+                    if (_machiCache.Id == sceneId) _machiCache.Asset?.TryGetTarget(out machi);
+                    if (machi == null)
+                    {
+                        machi = FoliaMachi.Load(sceneId, token);
+                        _machiCache = (sceneId, new(machi));
+                    }
+                    // The preview can draw geometry as soon as it is decoded. Glyph preparation and
+                    // the final render plan still complete on this worker before the DXR scene installs.
+                    lock (_gate)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        Volatile.Write(ref _machiPreviewAsset, machi);
+                    }
+                }
                 var theme = request.Theme ?? FoliaThemeSettings.Default;
                 request = request with { Song = _themes.Resolve(request.Song, theme, token) };
                 // Shared stages have no track text to rasterize before lyrics arrive,
@@ -240,16 +261,8 @@ internal sealed class FoliaScenePreparation : IDisposable
                     || request.Mode == "tempera" && _planRequest.TemperaDecor != request.TemperaDecor
                     || request.Mode == "monet" && (_planRequest.Song.CoverWidth > 0) != (request.Song.CoverWidth > 0))
                 {
-                    string? sceneId = request.Mode == "machi" ? request.ResolveMachiScene() : null;
-                    FoliaMachi? machi = null;
-                    if (sceneId != null && _machiCache.Id == sceneId)
-                        _machiCache.Asset?.TryGetTarget(out machi);
                     var plan = new FoliaModePlan(_atlas, request, token, machi);
                     token.ThrowIfCancellationRequested();
-                    // A quick return can reuse the decoded district. Let the GC reclaim
-                    // its mesh and atlas whenever there is no scene using them.
-                    if (machi == null && plan.Machi is { } asset)
-                        _machiCache = (sceneId, new(asset));
                     _plan = plan;
                 }
                 // These keys describe the retained atlas/plan, but need not retain a
@@ -365,6 +378,7 @@ internal sealed class FoliaScenePreparation : IDisposable
         // The owning render worker calls this after its frame barrier. CPU preparation never
         // dispatches to UI or waits for rendering, so joining here has no circular dependency.
         work?.GetAwaiter().GetResult();
+        _machiPreviewAsset = null;
         Interlocked.Exchange(ref _ready, null)?.Dispose();
         _atlas?.Dispose();
         _atlas = null;

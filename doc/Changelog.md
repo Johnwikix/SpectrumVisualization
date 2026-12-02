@@ -2,6 +2,11 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-02 缩短「光迹万象」布景的首次显示等待
+
+- `FoliaScenePreparation`、`MachiStartupPreview` 与 `RayscapeGpuEffect` 在歌词和 DXR 准备期间绘制所选布景的真实几何预览，完整光追就绪后沿用当前画质设置接续显示。
+- `MachiAccelerationWarmup` 并行准备驱动的光追加速结构构建管线，避免在追踪管线准备结束后串行触发首次编译。日志分别记录预览帧和 DXR 帧的首次提交耗时。
+
 ## 2026-12-02 修复「海上邮轮」海面交叉网格
 
 - `Effects/Folia/Shaders/MachiTrace.hlsl` 用多尺度局部波峰替换固定方向的正弦波和方格包络，按波形宽度过滤海面细节，消除船前与远海的交织纹路。

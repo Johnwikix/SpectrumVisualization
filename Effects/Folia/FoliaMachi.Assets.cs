@@ -47,6 +47,7 @@ internal sealed partial class FoliaMachi
     internal byte[] SignPixels { get; } = [];
     internal int SignWidth { get; }
     internal int SignHeight { get; }
+    internal string SceneId { get; }
     internal float SceneHalf { get; }
     internal WeatherLayout Weather { get; }
     internal SteamEmitter[] Steam { get; }
@@ -54,6 +55,7 @@ internal sealed partial class FoliaMachi
     private FoliaMachi(BinaryReader reader, CancellationToken cancellationToken, WeatherLayout weather, SteamEmitter[] steam,
         string sceneId)
     {
+        SceneId = sceneId;
         Weather = weather;
         Steam = steam;
         if (reader.ReadUInt32() != SceneMagic)

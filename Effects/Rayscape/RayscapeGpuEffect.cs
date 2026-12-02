@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -76,9 +77,18 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     private FoliaMachi? _machi;
     private string? _installedMachiScene;
     private FoliaMachi.Plan? _machiPlan;
+    private Task? _machiAccelerationWarmup;
     private Task<MachiDxrBackend.TracePipeline>? _machiPipelinePreparation;
     private MachiDxrBackend.TracePipeline? _machiTracePipeline;
     private MachiDxrBackend? _machiBackend;
+    private MachiStartupPreview? _machiPreview;
+    private FoliaMachi? _failedPreviewAsset;
+    private MachiCamera _previewCamera;
+    private FoliaMachi.EnvironmentState _previewEnvironment;
+    private FoliaMachi.EnvironmentFrame _previewFrame;
+    private string? _machiRequestedScene;
+    private long _machiRequestStarted;
+    private bool _machiPreviewPresented, _machiDxrPresented;
     private MachiDxrFrame _machiFrame;
     private (FoliaMachi? Asset, float Aspect, int FocalLengthMm) _machiStaticCameraKey;
     private Matrix4x4[] _actorTransforms = [];
@@ -138,6 +148,20 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
 
     public void ResetMachiHistory() => _machiBackend?.ResetHistory();
     public void EnableVendorInitialization() => _vendorInitializationReady = true;
+    public void MachiFramePresented()
+    {
+        if (_machiRequestedScene is not { } scene) return;
+        if (_machiActive && !_machiDxrPresented && _failedMachiSelection == null && _installedMachiScene == scene)
+        {
+            _machiDxrPresented = true;
+            AppLog.Info(FormattableString.Invariant($"Rayscape {scene}: first DXR frame submitted {Stopwatch.GetElapsedTime(_machiRequestStarted).TotalMilliseconds:F0} ms after render request."));
+        }
+        else if (!_machiPreviewPresented && _machiPreview?.Scene.SceneId == scene)
+        {
+            _machiPreviewPresented = true;
+            AppLog.Info(FormattableString.Invariant($"Rayscape {scene}: first preview frame submitted {Stopwatch.GetElapsedTime(_machiRequestStarted).TotalMilliseconds:F0} ms after render request."));
+        }
+    }
     public void SetBottomInsetPixels(int bottomInsetPixels) => _size = _size with { BottomInsetPixels = Math.Max(0, bottomInsetPixels) };
 
     public void Initialize(in GpuEffectServices services)
@@ -253,6 +277,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         _backgroundTime += delta;
         if (ambientPlaying)
             _animation += delta;
+        PrepareMachiPreview(request, delta);
 
         bool needsBloom = _machiActive && _settings.FoliaMachiBloom;
         if (!needsBloom && _bloom != null)
@@ -350,7 +375,12 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         else
         {
             commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
-            commands.ClearRenderTargetView(Rtv(0), new Color4(0.055f, 0.067f, 0.094f, 1f));
+            if (_machiPreview is { } preview)
+            {
+                preview.Record(commands, Rtv(0), in _previewCamera, in _previewFrame);
+                SetStageState(commands);
+            }
+            else commands.ClearRenderTargetView(Rtv(0), new Color4(0.055f, 0.067f, 0.094f, 1f));
             if (_count > 0)
                 DrawRange(commands, Rtv(0), 0, _count);
             commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
@@ -386,6 +416,13 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         _glyphAtlas.FinishFrame();
         if (!_hasRequest || !_requested.Matches(request))
         {
+            string? scene = request.Mode == "machi" ? request.ResolveMachiScene() : null;
+            if (_machiRequestedScene != scene)
+            {
+                _machiRequestedScene = scene;
+                _machiRequestStarted = Stopwatch.GetTimestamp();
+                _machiPreviewPresented = _machiDxrPresented = false;
+            }
             if (request.Mode == "machi") BeginMachiPipelinePreparation();
             _requested = request;
             _hasRequest = true;
@@ -491,6 +528,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
                 new InvalidOperationException("The D3D12 device does not support Machi ray tracing."));
             return;
         }
+        _machiAccelerationWarmup ??= MachiAccelerationWarmup.Begin(_device);
         // The driver can spend seconds building the DXR state object on a cold cache.
         // A separate device reference keeps the work independent of effect teardown.
         _machiPipelinePreparation = Task.Run(() =>
@@ -503,6 +541,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     {
         if (_machiTracePipeline != null) return true;
         if (_machiPipelinePreparation is not { IsCompleted: true } pending) return false;
+        if (pending.IsCompletedSuccessfully && _machiAccelerationWarmup is { IsCompleted: false }) return false;
         _machiPipelinePreparation = null;
         try
         {
@@ -515,6 +554,44 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             _failedMachiSelection = (request.Song, request.MachiScene, _settings.FoliaMachiDenoiser);
             return false;
         }
+    }
+
+    private void PrepareMachiPreview(in FoliaSceneRequest request, double delta)
+    {
+        var asset = _preparation.MachiPreviewAsset;
+        if (_machiActive || _failedMachiSelection != null || asset == null || asset.SceneId != _machiRequestedScene)
+        {
+            ReleaseMachiPreview();
+            return;
+        }
+        if (ReferenceEquals(asset, _failedPreviewAsset)) return;
+
+        try
+        {
+            if (!ReferenceEquals(_machiPreview?.Scene, asset))
+            {
+                ReleaseMachiPreview();
+                _machiPreview = new(_device, asset);
+            }
+            _machiPreview!.Resize(_size.Width, _size.Height);
+            _previewCamera = asset.CreateCamera((float)_size.Width / _size.Height, focalLengthMm: _settings.FoliaMachiFocalLengthMm);
+            _previewFrame = FoliaMachi.UpdateEnvironment(ref _previewEnvironment, _settings.FoliaMachiTimeOfDay,
+                _settings.FoliaMachiWeather, request.Song, DateTime.Now, (float)delta, _previewEnvironment.TimeOfDay == null,
+                asset.SceneId, cycleSeconds: 0);
+        }
+        catch (Exception error)
+        {
+            _failedPreviewAsset = asset;
+            ReleaseMachiPreview();
+            AppLog.Caught(error, "Rayscape startup preview unavailable");
+        }
+    }
+
+    private void ReleaseMachiPreview()
+    {
+        GpuGraphics.DisposeResource(_machiPreview);
+        _machiPreview = null;
+        _previewEnvironment = default;
     }
 
     private void DisposeMachiPipeline()
@@ -1031,6 +1108,8 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         _requested = _activeRequest = default;
         _prepared = [];
 
+        ReleaseMachiPreview();
+        _failedPreviewAsset = null;
         ReleaseMachiTargets();
         DisposeMachiPipeline();
         GpuGraphics.DisposeResource(_machiPanel);

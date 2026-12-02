@@ -35,6 +35,7 @@ internal interface IMachiRenderEffect
     bool HasMachiNeonPeak { get; }
     MachiRenderStatus MachiStatus { get; }
     void EnableVendorInitialization();
+    void MachiFramePresented();
 }
 
 /// <summary>Records an opaque linear Rec.709 scene on the owning render thread.</summary>
