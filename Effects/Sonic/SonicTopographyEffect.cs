@@ -344,13 +344,15 @@ internal sealed class SonicTopographyEffect : IDisposable
     /// <summary>Gets the linear background used by both rendering paths.</summary>
     internal Vector3 BackgroundColor => _base1;
 
+    internal static bool IsHeightFieldPipelineReady(GraphicsDevice device) => ReadyHeightFieldPipelines.TryGetValue(device, out _);
+
     /// <summary>Per-device cold start. ComputeSharp can otherwise race its first pipeline lookup across render workers.</summary>
-    internal void PrepareHeightFieldPipeline()
+    internal void PrepareHeightFieldPipeline(int detail)
     {
         lock (HeightFieldPipelineGate)
         {
             if (ReadyHeightFieldPipelines.TryGetValue(_device, out _)) return;
-            PrepareHeightField(_settings.SonicGridSize);
+            PrepareHeightField(detail);
             ReadyHeightFieldPipelines.Add(_device, ReadyMarker);
         }
     }

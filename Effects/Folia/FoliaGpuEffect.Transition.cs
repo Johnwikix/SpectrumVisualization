@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using Vortice.Direct3D12;
 using Vortice.DXGI;
 using WinExSpectrumTest.Model;
@@ -10,7 +11,7 @@ internal sealed unsafe partial class FoliaGpuEffect
 {
     private const float BackgroundTransitionSeconds = .45f;
     private ID3D12Resource? _backgroundHistory;
-    private ID3D12PipelineState _backgroundSnapshot = null!, _backgroundBlend = null!;
+    private ID3D12PipelineState? _backgroundSnapshot, _backgroundBlend;
     private int _historyWidth, _historyHeight;
     private bool _captureBackground, _holdBackground, _transitionPending;
     private float _backgroundAlpha, _transitionElapsed;
@@ -41,6 +42,12 @@ internal sealed unsafe partial class FoliaGpuEffect
             return !_activeScene!.Scene.Colors.AsSpan().SequenceEqual(incoming.Colors);
         bool usesCover = background is "monet" or "nomand" || background == "common" && _settings.FoliaCoverBackground;
         return usesCover && !FoliaSong.SameCoverImage(previous, next);
+    }
+
+    private void PrepareBackgroundTransitionPipelines(CancellationToken token)
+    {
+        _backgroundSnapshot ??= Pipeline("Stage", "Fullscreen", "BackgroundSnapshotPS", preparation: token);
+        _backgroundBlend ??= Pipeline("Stage", "Fullscreen", "BackgroundBlendPS", sprites: true, preparation: token);
     }
 
     private void CaptureBackgroundTransition()
@@ -87,7 +94,7 @@ internal sealed unsafe partial class FoliaGpuEffect
             commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
             commands.OMSetRenderTargets(Rtv(0));
             Bind(commands, 0);
-            commands.SetPipelineState(_backgroundBlend);
+            commands.SetPipelineState(_backgroundBlend!);
             commands.DrawInstanced(3, 1, 0, 0);
             commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
         }
@@ -96,7 +103,7 @@ internal sealed unsafe partial class FoliaGpuEffect
         commands.OMSetRenderTargets(Rtv(5));
         // Table 2 binds the stage, and deliberately does not bind history as an SRV.
         Bind(commands, 2);
-        commands.SetPipelineState(_backgroundSnapshot);
+        commands.SetPipelineState(_backgroundSnapshot!);
         commands.RSSetViewport(0, 0, _historyWidth, _historyHeight, 0, 1);
         commands.RSSetScissorRect(_historyWidth, _historyHeight);
         commands.DrawInstanced(3, 1, 0, 0);

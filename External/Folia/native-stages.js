@@ -8625,6 +8625,7 @@ const overlapArea = (a     , b     ) => Math.max(0, Math.min(a.x1, b.x1) - Math.
 /** 排整首歌：每句一个数组，和 chars 一一对应（空格也有位置，但不画）。 */
 const layoutNebbiaSong = (lines                    , opts                     )                    => {
     const { W, H, jitter, layouts, fontScale, visibleUntil, fogAt, lingerUntil } = opts;
+    const nativePlacement = typeof nativeNebbiaPlacement === 'function' ? nativeNebbiaPlacement : null;
     const mx = W * 0.05, my = H * 0.07;
     const Smin = Math.max(26, H * 0.065) * fontScale, Smax = H * 0.14 * fontScale;
     const placed                                                               = [];
@@ -8651,7 +8652,8 @@ const layoutNebbiaSong = (lines                    , opts                     ) 
     };
     return lines.map((line, li) => {
         const { chars } = line;
-        const rnd = createVisualizerRng((hashVisualizerSeed(chars.map(c => c.ch).join('')) + li * 7919) >>> 0);
+        const seed = (hashVisualizerSeed(chars.map(c => c.ch).join('')) + li * 7919) >>> 0;
+        let rnd = createVisualizerRng(seed), samples = 0;
         const visible = chars.filter(c => c.ch.trim());
         // 快歌：每个字平均唱不到 0.22 秒
         const fast = visible.length > 0 && (line.end - line.t) / visible.length < 0.22;
@@ -8681,6 +8683,20 @@ const layoutNebbiaSong = (lines                    , opts                     ) 
                 const maxH = H * (name === 'ribbon' ? 0.28 : 0.5), maxW = (W - mx * 2) * (SIMPLE_COMPOSITIONS.has(name) ? 0.94 : 0.68);
                 const Sfit = Math.min(maxW / bb.w, maxH / bb.h, Smax);
                 if (Sfit < Smin * 0.75) continue;
+                if (nativePlacement) {
+                    const rep = recent.lastIndexOf(name);
+                    const [score, S, cx, cy, sampled] = nativePlacement(busy, Sfit, Smin, W, H, mx, my, bb.w, bb.h,
+                        COMPOSITION_BIAS[name], res.vRot * (fast ? 10 : 4), fast && !SIMPLE_COMPOSITIONS.has(name) ? 6 : 0,
+                        maxBlocks === 7 && blocks.length <= 5 ? 100 : 0, rep >= 0 ? [18, 9, 4][recent.length - 1 - rep] : 0,
+                        prev?.cx ?? NaN, prev?.cy ?? NaN, seed, samples);
+                    samples = sampled;
+                    if (!best || score < best.score) {
+                        const bw = bb.w * S, bh = bb.h * S;
+                        best = { score, name, items: res.items, bb, S, cx, cy,
+                            box: { x0: cx - bw / 2, x1: cx + bw / 2, y0: cy - bh / 2, y1: cy + bh / 2 } };
+                    }
+                    continue;
+                }
                 // 字号也是候选：屏上挤的时候缩小一点换位置，不低于最小字号的 3/4
                 for (const S of [Sfit, Sfit * 0.8, Sfit * 0.64, Sfit * 0.5].filter((v, i) => i === 0 || v >= Smin * 0.75)) {
                     const bw = bb.w * S, bh = bb.h * S;
@@ -8735,6 +8751,7 @@ const layoutNebbiaSong = (lines                    , opts                     ) 
         prev = chosen;
 
         // 落到屏幕坐标，再加一点手写歪斜（幅度小，不至于撞到别的字）
+        if (samples) rnd = createVisualizerRng((seed + Math.imul(samples, 0x6d2b79f5)) >>> 0);
         const { bb, S, cx, cy } = chosen;
         const tilt = (rnd() - 0.5) * 0.04 * jitter;
         const byK = new Map(chosen.items.map(it => [it.k, it]));

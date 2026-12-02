@@ -17,7 +17,7 @@ internal sealed unsafe partial class FoliaGpuEffect
         SetInstanceOffset(commands, (uint)_backgroundCount);
         commands.DrawInstanced(6, (uint)_stageGraphicsCount, 0, 0);
         int chromatic = _sonnet.ChromaticCount;
-        commands.SetPipelineState(_screenSprites);
+        commands.SetPipelineState(_screenSprites!);
         SetInstanceOffset(commands, (uint)(_backgroundCount + _stageGraphicsCount));
         commands.DrawInstanced(6, (uint)chromatic, 0, 0);
         commands.SetPipelineState(_sprites);
@@ -28,7 +28,7 @@ internal sealed unsafe partial class FoliaGpuEffect
         commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
         commands.OMSetRenderTargets(Rtv(0));
         Bind(commands, 1);
-        commands.SetPipelineState(_sonnetComposite);
+        commands.SetPipelineState(_sonnetComposite!);
         commands.DrawInstanced(3, 1, 0, 0);
         // Screen-space marks remain sharp and stationary while paragraph filters run underneath.
         Bind(commands, 0);

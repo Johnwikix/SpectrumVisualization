@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -29,13 +30,15 @@ internal static class FoliaNebbiaStrokes
             lastWanted = Math.Max(lastWanted, codepoint);
         using var asset = typeof(FoliaNebbiaStrokes).Assembly.GetManifestResourceStream("Spectrum.Folia.Nebbia.strokes.bin.gz")
             ?? throw new InvalidOperationException("Missing Nebbia stroke resource.");
-        using var stream = new GZipStream(asset, CompressionMode.Decompress);
+        using var stream = new BufferedStream(new GZipStream(asset, CompressionMode.Decompress), 32 * 1024);
         using var reader = new BinaryReader(stream);
         if (reader.ReadUInt32() != 0x3153424E)
             throw new InvalidDataException("Invalid Nebbia stroke resource.");
         int count = reader.ReadInt32();
         var segments = new List<Segment>();
         var anchors = new List<Vector2>();
+        Span<byte> pointBytes = stackalloc byte[1024];
+        const int bytesPerPoint = 2 * sizeof(short);
         for (int i = 0; i < count && paths.Count < wanted.Count; i++)
         {
             token.ThrowIfCancellationRequested();
@@ -48,12 +51,21 @@ internal static class FoliaNebbiaStrokes
             segments.Clear();
             for (int stroke = 0; stroke < strokeCount; stroke++)
             {
-                int points = reader.ReadUInt16();
+                int remaining = reader.ReadUInt16();
                 anchors.Clear();
-                for (int j = 0; j < points; j++)
+                while (remaining > 0)
                 {
-                    var point = new Vector2(reader.ReadInt16(), reader.ReadInt16());
-                    if (keep) anchors.Add(point / 1024);
+                    int countInChunk = Math.Min(remaining, pointBytes.Length / bytesPerPoint);
+                    var chunk = pointBytes[..(countInChunk * bytesPerPoint)];
+                    stream.ReadExactly(chunk);
+                    if (keep)
+                        for (int offset = 0; offset < chunk.Length; offset += bytesPerPoint)
+                        {
+                            short x = BinaryPrimitives.ReadInt16LittleEndian(chunk[offset..]);
+                            short y = BinaryPrimitives.ReadInt16LittleEndian(chunk[(offset + sizeof(short))..]);
+                            anchors.Add(new Vector2(x, y) / 1024);
+                        }
+                    remaining -= countInChunk;
                 }
                 if (keep) SmoothStroke(anchors, segments);
             }

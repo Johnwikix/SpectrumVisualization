@@ -19,18 +19,7 @@ internal static class FoliaFumeFontSearch
         engine.SetValue("nativeFumeFont", new ClrFunction(engine, "nativeFumeFont", (_, args) =>
         {
             token.ThrowIfCancellationRequested();
-            string text = args[0].AsString();
-            if (!lines.TryGetValue(text, out var advances))
-            {
-                var values = new List<Advance>();
-                var widths = args[6].AsObject();
-                foreach (var rune in text.EnumerateRunes())
-                {
-                    var value = widths.Get(rune.ToString());
-                    values.Add(new(value.IsUndefined() || value.IsNull() ? .6 : value.AsNumber(), rune.Value == '\n'));
-                }
-                lines.Add(text, advances = values.ToArray());
-            }
+            Advance[] advances = GetAdvances(args[0].AsString(), args[6]);
             double width = args[1].AsNumber();
             bool hero = args[2].AsBoolean();
             double scale = args[3].AsNumber(), density = args[4].AsNumber(), heroScale = args[5].AsNumber();
@@ -38,7 +27,7 @@ internal static class FoliaFumeFontSearch
             for (int iteration = 0; iteration < 8; iteration++)
             {
                 double size = (low + high) / 2 * scale * density * (hero ? heroScale : 1);
-                if (FitsSingleLine(advances, size, width))
+                if (CountLines(advances, size, width, 2) <= 1)
                 {
                     best = size;
                     low = (low + high) / 2;
@@ -47,9 +36,30 @@ internal static class FoliaFumeFontSearch
             }
             return best > 0 ? best : (hero ? 18 : 10) * scale * density * (hero ? heroScale : 1);
         }));
+        engine.SetValue("nativeFumeLineCount", new ClrFunction(engine, "nativeFumeLineCount", (_, args) =>
+        {
+            token.ThrowIfCancellationRequested();
+            return CountLines(GetAdvances(args[0].AsString(), args[3]), args[1].AsNumber(), args[2].AsNumber());
+        }));
+
+        Advance[] GetAdvances(string text, JsValue sourceWidths)
+        {
+            if (!lines.TryGetValue(text, out var advances))
+            {
+                var values = new List<Advance>();
+                var widths = sourceWidths.AsObject();
+                foreach (var rune in text.EnumerateRunes())
+                {
+                    var value = widths.Get(rune.ToString());
+                    values.Add(new(value.IsUndefined() || value.IsNull() ? .6 : value.AsNumber(), rune.Value == '\n'));
+                }
+                lines.Add(text, advances = values.ToArray());
+            }
+            return advances;
+        }
     }
 
-    private static bool FitsSingleLine(Advance[] advances, double size, double width)
+    private static int CountLines(Advance[] advances, double size, double width, int limit = int.MaxValue)
     {
         int start = 0, completed = 0;
         double advance = 0;
@@ -57,7 +67,7 @@ internal static class FoliaFumeFontSearch
         {
             if (advances[i].NewLine)
             {
-                if (++completed > 1) return false;
+                if (++completed >= limit) return completed;
                 start = i + 1;
                 advance = 0;
                 continue;
@@ -65,13 +75,13 @@ internal static class FoliaFumeFontSearch
             double next = advances[i].Width * size;
             if (i > start && advance + next > width)
             {
-                if (++completed > 1) return false;
+                if (++completed >= limit) return completed;
                 start = i;
                 advance = 0;
             }
             advance += next;
         }
         if (start < advances.Length || completed == 0) completed++;
-        return completed <= 1;
+        return completed;
     }
 }

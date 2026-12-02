@@ -2,6 +2,17 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-03 缩短可视化加载、首帧与重建等待
+
+- `App` 在读取窗口设置的同时准备音频缓冲并获取媒体快照，`MainWindow` 直接恢复目标尺寸并合并标题栏布局更新，`NotifyIconControl` 首次打开托盘菜单时再生成各窗口的场景菜单。
+- `CanvasPanel` 按当前效果创建 Win2D 或 D3D12 宿主及所需的媒体叠层，切换时异步等待旧帧结束。
+- `AuroraRingEffect` 和 `AnimatedTrackText` 按文字范围复用软阴影纹理及文字布局，首帧和调整尺寸时显示时间文本，后台解码封面并在设备重建后恢复最新封面。
+- `GpuRenderer` 和 `GpuGraphics` 提前初始化所选效果，首次提交有效画面后绑定交换链并启动厂商重建，缩短窗口尺寸与渲染比例的合并等待，按需建立抗锯齿管线。
+- `SonicGpuEffect` 在音域回响冷启动时并行准备高度场、地形和粒子管线，复用尺寸未变的频谱深度资源。
+- `GpuDeviceLease`、`TemporalReconstruction` 和 `Reconstruction.cpp` 在同一设备上保留 NGX 初始化，复用符合新尺寸要求的 XeSS 与 FSR 上下文。
+- `RayscapeGpuEffect`、`FoliaMachi.Assets` 和 `MachiDxrBackend` 提前解包光迹万象布景，在预览期间并行准备光追资源，复用仍有效的布景与纹理，成功切到光线重建后释放闲置的 NRD 纹理和上下文，故障时按需恢复 NRD。
+- `FoliaGpuEffect`、`FoliaScenePreparation` 和 `FoliaSourcePlanner` 在后台预建所选辞曲新境模式的舞台管线，准备期间保留上一场景，加快首批字形上传，复用与视口无关的歌词布局和钟摆网格，减少烟岚与雾笺的重排耗时。
+
 ## 2026-12-02 改善 DXR 场景的 NRD 降噪与超分画质
 
 - `MachiTrace.hlsl` 按各光源和反弹方向累积光照，修正低采样时的漫反射、镜面采样分布和多样本反射命中距离。

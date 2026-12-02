@@ -79,9 +79,14 @@ internal sealed unsafe class FoliaGpuGlyphAtlas : IDisposable
         _growthRecorded = false;
     }
 
-    internal FoliaGlyphBatch? Prepare(FoliaCachedGlyph[] entries)
+    internal FoliaGlyphBatch? Prepare(FoliaCachedGlyph[] entries, bool firstScene)
     {
-        var missing = new List<FoliaCachedGlyph>(12);
+        // Fill an empty stage sooner. Once lyrics are live, keep incremental updates
+        // under the smaller per-frame limit to leave room for the running animation.
+        int maxGlyphs = firstScene ? 36 : 12;
+        int maxPixels = firstScene ? 360_000 : 120_000;
+        long maxEdgeSamples = firstScene ? 12_000_000 : 6_000_000;
+        var missing = new List<FoliaCachedGlyph>(maxGlyphs);
         int pixels = 0, requiredPages = Pages;
         long edgeSamples = 0;
         foreach (var entry in entries)
@@ -91,7 +96,8 @@ internal sealed unsafe class FoliaGpuGlyphAtlas : IDisposable
             // GenerateMtsdf traverses the outline for every texel. Dense ideographs cost
             // much more than equally sized Latin glyphs on the scene's graphics queue.
             long work = entry.CpuTile == null ? (long)area * entry.Source.Outline.Edges.Length : 0;
-            if (missing.Count > 0 && (missing.Count == 12 || pixels + area > 120000 || edgeSamples + work > 6_000_000)) break;
+            if (missing.Count > 0 && (missing.Count == maxGlyphs || pixels + area > maxPixels || edgeSamples + work > maxEdgeSamples))
+                break;
             if (!_store.GpuEnabled && entry.CpuTile == null) throw new FoliaCpuGlyphsRequiredException();
             missing.Add(entry);
             pixels += area;

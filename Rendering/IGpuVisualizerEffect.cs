@@ -17,7 +17,12 @@ internal readonly record struct GpuRenderSize(int OutputWidth, int OutputHeight,
 
 /// <summary>Provides borrowed devices and the application's existing analyzer.</summary>
 internal readonly record struct GpuEffectServices(GraphicsDevice Compute, ID3D12Device Device, SpectrumAnalyzer Analyzer,
-    bool HardwareRaytracing = false, bool VendorInitializationDeferred = false);
+    bool HardwareRaytracing = false, bool VendorInitializationDeferred = false)
+{
+    // Provides the output viewport and DPI for CPU scene preparation before the first Resize.
+    internal GpuRenderSize InitialSize { get; init; }
+    internal int InitialDetail { get; init; }
+}
 
 internal enum MachiRenderStatus { Idle, Nrd, RayReconstruction, NrdFallback, Unavailable, NrdSuperResolution, Raw, RawSuperResolution }
 internal enum MachiDenoisingMode { Nrd, RayReconstruction, None }
@@ -42,6 +47,8 @@ internal interface IMachiRenderEffect
 /// <remarks>The host drains both queues before resize, replacement or disposal. Effects never present or release borrowed devices.</remarks>
 internal interface IGpuVisualizerEffect : IDisposable
 {
+    /// <summary>Reports whether the recorded frame contains displayable content. Pending uploads still reach the GPU.</summary>
+    bool CanPresentFrame => true;
     /// <summary>Allocates effect resources on the render thread.</summary>
     void Initialize(in GpuEffectServices services);
     /// <summary>Rebuilds size-dependent resources after the host drains all in-flight frames.</summary>

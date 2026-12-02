@@ -94,12 +94,44 @@ struct NgxLock
 struct NgxSession
 {
     unsigned owners = 0;
+    bool retained = false;
+    bool initialized = false;
     std::wstring directory;
     std::wstring cache;
     const wchar_t* paths[1]{};
     NVSDK_NGX_FeatureCommonInfo info{};
 };
 static std::unordered_map<ID3D12Device*, NgxSession> ngxSessions;
+
+// A graphics-device lease retains the SDK instance across feature changes. The
+// feature references also support callers that supply their own D3D12 device.
+API int ReconstructionRetainDevice(ID3D12Device* device) noexcept
+{
+    if (!device) return 0;
+    try
+    {
+        NgxLock lock;
+        ngxSessions.try_emplace(device).first->second.retained = true;
+        return 1;
+    }
+    catch (...) { return 0; }
+}
+
+static void ReleaseNgxSessionIfUnused(decltype(ngxSessions)::iterator entry)
+{
+    if (entry->second.owners != 0 || entry->second.retained) return;
+    if (entry->second.initialized) NVSDK_NGX_D3D12_Shutdown1(entry->first);
+    ngxSessions.erase(entry);
+}
+
+API void ReconstructionReleaseDevice(ID3D12Device* device) noexcept
+{
+    NgxLock lock;
+    auto entry = ngxSessions.find(device);
+    if (entry == ngxSessions.end()) return;
+    entry->second.retained = false;
+    ReleaseNgxSessionIfUnused(entry);
+}
 
 struct Context
 {
@@ -109,6 +141,7 @@ struct Context
     xess_context_handle_t xess = nullptr;
     decltype(&xessDestroyContext) xessDestroy = nullptr;
     decltype(&xessD3D12Execute) xessExecute = nullptr;
+    xess_d3d12_init_params_t xessConfiguration{};
     ffxFunctions ffx{};
     ffxContext fsr = nullptr;
     ffxCreateBackendDX12Desc backend{};
@@ -128,12 +161,9 @@ struct Context
             NgxLock lock;
             if (dlss) NVSDK_NGX_D3D12_ReleaseFeature(dlss);
             if (parameters) NVSDK_NGX_D3D12_DestroyParameters(parameters);
-            auto session = ngxSessions.find(device);
-            if (--session->second.owners == 0)
-            {
-                NVSDK_NGX_D3D12_Shutdown1(device);
-                ngxSessions.erase(session);
-            }
+            auto entry = ngxSessions.find(device);
+            --entry->second.owners;
+            ReleaseNgxSessionIfUnused(entry);
         }
         if (library) FreeLibrary(library);
     }
@@ -170,9 +200,9 @@ static bool PrepareNgxInfo(NgxSession& session)
 static bool InitNgx(Context& context, bool rayReconstruction = false)
 {
     // The caller holds ngxGate and releases it before disposing a failed context.
-    auto [entry, created] = ngxSessions.try_emplace(context.device);
+    auto entry = ngxSessions.try_emplace(context.device).first;
     auto& session = entry->second;
-    if (created)
+    if (!session.initialized)
     {
         try
         {
@@ -180,13 +210,14 @@ static bool InitNgx(Context& context, bool rayReconstruction = false)
                 !NgxResult(NVSDK_NGX_D3D12_Init_with_ProjectID(NgxProject.ProjectId, NgxProject.EngineType,
                     NgxProject.EngineVersion, session.cache.c_str(), context.device, &session.info), "NGX initialization"))
             {
-                ngxSessions.erase(entry);
+                ReleaseNgxSessionIfUnused(entry);
                 return false;
             }
+            session.initialized = true;
         }
         catch (...)
         {
-            ngxSessions.erase(entry);
+            ReleaseNgxSessionIfUnused(entry);
             throw;
         }
     }
@@ -273,13 +304,68 @@ API uint32_t ReconstructionCapabilities(ID3D12Device* device) noexcept
     return bits;
 }
 
+static bool SelectXessQuality(const Context& ctx, uint32_t inputWidth, uint32_t inputHeight,
+    xess_d3d12_init_params_t& desc, bool& inputInRange)
+{
+    auto resolution = Symbol<decltype(&xessGetOptimalInputResolution)>(ctx.library, "xessGetOptimalInputResolution");
+    const xess_quality_settings_t qualities[] = { XESS_QUALITY_SETTING_AA, XESS_QUALITY_SETTING_ULTRA_QUALITY_PLUS,
+        XESS_QUALITY_SETTING_ULTRA_QUALITY, XESS_QUALITY_SETTING_QUALITY, XESS_QUALITY_SETTING_BALANCED,
+        XESS_QUALITY_SETTING_PERFORMANCE, XESS_QUALITY_SETTING_ULTRA_PERFORMANCE };
+    double best = std::numeric_limits<double>::max();
+    for (auto quality : qualities)
+    {
+        xess_2d_t optimal{}, minimum{}, maximum{};
+        if (resolution(ctx.xess, &desc.outputResolution, quality, &optimal, &minimum, &maximum) < 0) continue;
+        // Preserve the quality model selected for this exact input. Execute is
+        // authoritative for custom fixed sizes outside a model's dynamic range.
+        double distance = std::abs(double(optimal.x) - inputWidth) + std::abs(double(optimal.y) - inputHeight);
+        if (distance >= best) continue;
+        best = distance;
+        desc.qualitySetting = quality;
+        inputInRange = inputWidth >= minimum.x && inputWidth <= maximum.x &&
+            inputHeight >= minimum.y && inputHeight <= maximum.y;
+    }
+    return best != std::numeric_limits<double>::max();
+}
+
+// The caller has drained every queue using the context. A failed XeSS reinitialization
+// leaves the context for destruction; the caller can still try a fresh context.
+API int ReconstructionTryResize(Context* ctx, uint32_t width, uint32_t height,
+    uint32_t inputWidth, uint32_t inputHeight) noexcept
+{
+    if (!ctx || !inputWidth || !inputHeight || inputWidth > width || inputHeight > height) return 0;
+    try
+    {
+        if (ctx->mode == 4)
+            return width == ctx->outputWidth && height == ctx->outputHeight &&
+                inputWidth <= ctx->fsrDesc.maxRenderSize.width && inputHeight <= ctx->fsrDesc.maxRenderSize.height;
+        if (ctx->mode != 3) return 0;
+
+        auto desc = ctx->xessConfiguration;
+        desc.outputResolution = { width, height };
+        bool inputInRange = false;
+        if (!SelectXessQuality(*ctx, inputWidth, inputHeight, desc, inputInRange)) return 0;
+        if (width == ctx->outputWidth && height == ctx->outputHeight &&
+            desc.qualitySetting == ctx->xessConfiguration.qualitySetting && inputInRange) return 1;
+
+        auto init = Symbol<decltype(&xessD3D12Init)>(ctx->library, "xessD3D12Init");
+        if (init(ctx->xess, &desc) < 0) return 0;
+        ctx->xessConfiguration = desc;
+        ctx->outputWidth = width;
+        ctx->outputHeight = height;
+        return 1;
+    }
+    catch (...) { return 0; }
+}
+
 // The host owns the exact input size; quality enums are internal SDK initialization hints.
 // -30 means this input/output pair is unsupported, not that the device lacks the provider.
 API int ReconstructionCreateV3(ID3D12Device* device, ID3D12GraphicsCommandList* commands,
     int mode, int preset, uint32_t width, uint32_t height, uint32_t inputWidth, uint32_t inputHeight,
     uint32_t reactiveMask, Context** output) noexcept
 {
-    if (!device || !commands || !output || !inputWidth || !inputHeight || !width || !height || inputWidth > width || inputHeight > height) return -1;
+    if (!device || (!commands && (mode == 5 || mode == 6)) || !output ||
+        !inputWidth || !inputHeight || !width || !height || inputWidth > width || inputHeight > height) return -1;
     *output = nullptr;
     try
     {
@@ -292,25 +378,12 @@ API int ReconstructionCreateV3(ID3D12Device* device, ID3D12GraphicsCommandList* 
             ctx->xessDestroy = Symbol<decltype(ctx->xessDestroy)>(ctx->library, "xessDestroyContext");
             auto create = Symbol<decltype(&xessD3D12CreateContext)>(ctx->library, "xessD3D12CreateContext");
             auto init = Symbol<decltype(&xessD3D12Init)>(ctx->library, "xessD3D12Init");
-            auto resolution = Symbol<decltype(&xessGetOptimalInputResolution)>(ctx->library, "xessGetOptimalInputResolution");
             ctx->xessExecute = Symbol<decltype(ctx->xessExecute)>(ctx->library, "xessD3D12Execute");
             if (create(device, &ctx->xess) < 0) return -3;
-            const xess_quality_settings_t qualities[] = { XESS_QUALITY_SETTING_AA, XESS_QUALITY_SETTING_ULTRA_QUALITY_PLUS,
-                XESS_QUALITY_SETTING_ULTRA_QUALITY, XESS_QUALITY_SETTING_QUALITY, XESS_QUALITY_SETTING_BALANCED,
-                XESS_QUALITY_SETTING_PERFORMANCE, XESS_QUALITY_SETTING_ULTRA_PERFORMANCE };
-            xess_d3d12_init_params_t desc{};
+            auto& desc = ctx->xessConfiguration;
             desc.outputResolution = { width, height };
-            double best = std::numeric_limits<double>::max();
-            for (auto quality : qualities)
-            {
-                xess_2d_t optimal{}, minimum{}, maximum{};
-                if (resolution(ctx->xess, &desc.outputResolution, quality, &optimal, &minimum, &maximum) < 0) continue;
-                // Use the recommendation to select a model, not to reject a fixed input size.
-                // Execute receives the actual dimensions; its return value is authoritative.
-                double distance = std::abs(double(optimal.x) - inputWidth) + std::abs(double(optimal.y) - inputHeight);
-                if (distance < best) { best = distance; desc.qualitySetting = quality; }
-            }
-            if (best == std::numeric_limits<double>::max()) return -30;
+            bool inputInRange = false;
+            if (!SelectXessQuality(*ctx, inputWidth, inputHeight, desc, inputInRange)) return -30;
             desc.initFlags = reactiveMask ? XESS_INIT_FLAG_RESPONSIVE_PIXEL_MASK : 0;
             desc.creationNodeMask = desc.visibleNodeMask = 1;
             if (init(ctx->xess, &desc) < 0) return -5;
@@ -323,7 +396,7 @@ API int ReconstructionCreateV3(ID3D12Device* device, ID3D12GraphicsCommandList* 
             ctx->backend.header.pNext = &ctx->version.header;
             ctx->fsrDesc.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
             ctx->fsrDesc.header.pNext = &ctx->backend.header;
-            ctx->fsrDesc.flags = FFX_UPSCALE_ENABLE_HIGH_DYNAMIC_RANGE;
+            ctx->fsrDesc.flags = FFX_UPSCALE_ENABLE_HIGH_DYNAMIC_RANGE | FFX_UPSCALE_ENABLE_DYNAMIC_RESOLUTION;
             ctx->fsrDesc.maxRenderSize = { inputWidth, inputHeight };
             ctx->fsrDesc.maxUpscaleSize = { width, height };
             if (ctx->ffx.CreateContext(&ctx->fsr, &ctx->fsrDesc.header, nullptr) != FFX_API_RETURN_OK) return -8;

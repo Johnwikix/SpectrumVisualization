@@ -24,6 +24,7 @@ public sealed partial class NotifyIconControl : UserControl
     private readonly List<WindowMenu> _windowMenus = [];
     private readonly ResourceLoader _resources = new();
     private TrayMenuHost? _menuHost;
+    private bool _windowListInitialized;
     private bool _disposed;
 
     internal NotifyIconControl(VisualizerWindowManager windows)
@@ -33,14 +34,22 @@ public sealed partial class NotifyIconControl : UserControl
         NotifyIcon.LeftClickCommand = ShowMainWindowCommand;
         CreateWindowItem.Command = CreateWindowCommand;
         ExitItem.Command = ExitApplicationCommand;
-        _windows.WindowsChanged += OnWindowsChanged;
-        UpdateWindowList();
+        // Materialize the per-window scene menus when the flyout is first opened.
+        TrayMenu.Opening += OnMenuOpening;
     }
 
     internal void InitializeTray(Window host)
     {
         _menuHost = new TrayMenuHost(host, this, TrayMenu, NotifyIcon.TrayIcon.MessageWindow);
         NotifyIcon.ForceCreate(false);
+    }
+
+    private void OnMenuOpening(object? sender, object args)
+    {
+        if (_disposed || App.IsExiting || _windowListInitialized) return;
+        UpdateWindowList();
+        _windowListInitialized = true;
+        _windows.WindowsChanged += OnWindowsChanged;
     }
 
     private void OnWindowsChanged(object? sender, EventArgs args) => UpdateWindowList();
@@ -127,6 +136,7 @@ public sealed partial class NotifyIconControl : UserControl
     {
         if (_disposed) return;
         _disposed = true;
+        TrayMenu.Opening -= OnMenuOpening;
         _windows.WindowsChanged -= OnWindowsChanged;
         try
         {

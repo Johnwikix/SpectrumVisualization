@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.IO;
 using System.IO.Compression;
 using System.Numerics;
@@ -21,6 +22,7 @@ internal sealed partial class FoliaMachi
     private const float SubtitleReserve = .05f;
     private const float FramingLimit = .96f;
     private const float MovingFramingBlend = .15f;
+    private static readonly ConcurrentDictionary<string, WeakReference<FoliaMachi>> DecodedScenes = new(StringComparer.Ordinal);
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     private readonly record struct PackedVertex(
@@ -142,6 +144,8 @@ internal sealed partial class FoliaMachi
     {
         sceneId = sceneId is "station" or "kowloon" or "cruise" ? sceneId : "konbini";
         cancellationToken.ThrowIfCancellationRequested();
+        if (DecodedScenes.TryGetValue(sceneId, out var cached) && cached.TryGetTarget(out var decoded))
+            return decoded;
         using Stream stream = typeof(FoliaMachi).Assembly.GetManifestResourceStream($"Spectrum.Folia.Machi.{sceneId}.machi.br")
             ?? throw new InvalidDataException($"The Machi scene '{sceneId}' is missing.");
         using var brotli = new BrotliStream(stream, CompressionMode.Decompress);
@@ -153,7 +157,12 @@ internal sealed partial class FoliaMachi
             "cruise" => (CruiseWeather, CruiseSteam),
             _ => (KonbiniWeather, KonbiniSteam)
         };
-        return new FoliaMachi(reader, cancellationToken, weather, steam, sceneId);
+        var scene = new FoliaMachi(reader, cancellationToken, weather, steam, sceneId);
+        cancellationToken.ThrowIfCancellationRequested();
+        // Decoded geometry is read-only after construction. Keep only a weak reference
+        // so a scene can serve other windows without extending its memory lifetime.
+        DecodedScenes[sceneId] = new(scene);
+        return scene;
     }
 
     internal static string ResolveSceneId(string requested, FoliaSong song)

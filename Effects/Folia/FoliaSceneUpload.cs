@@ -152,7 +152,7 @@ internal sealed class FoliaSceneUpload : IDisposable
         }
     }
 
-    internal void Advance(ID3D12Device device, ReadOnlySpan<byte> emptyCover)
+    internal void Advance(ID3D12Device device, ReadOnlySpan<byte> emptyCover, bool firstScene = false)
     {
         if (_complete) return;
         bool glyphsReady;
@@ -167,7 +167,7 @@ internal sealed class FoliaSceneUpload : IDisposable
             glyphsReady = true;
             foreach (var glyph in Scene.Atlas.SharedGlyphs)
                 if (!glyph.Resident) { glyphsReady = false; break; }
-            if (!glyphsReady && _glyphBatch == null) _glyphBatch = _resident!.Prepare(Scene.Atlas.SharedGlyphs);
+            if (!glyphsReady && _glyphBatch == null) _glyphBatch = _resident!.Prepare(Scene.Atlas.SharedGlyphs, firstScene);
         }
         else glyphsReady = Glyphs == null || Glyphs.Advance(device, Scene.Atlas.Pixels);
 

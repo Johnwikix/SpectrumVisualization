@@ -11,6 +11,12 @@ internal sealed class FoliaChatMotion(int count)
     private double _lastTime = double.NaN;
     internal float Delta;
 
+    internal void ResetLayout()
+    {
+        _rows.AsSpan().Clear();
+        _lastTime = double.NaN;
+    }
+
     internal void Begin(double time)
     {
         if (!double.IsNaN(_lastTime) && Math.Abs(time - _lastTime) > .5)

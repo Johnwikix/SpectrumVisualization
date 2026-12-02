@@ -75,25 +75,33 @@ namespace WinExSpectrumTest
         /// <param name="args">Details about the launch request and process.</param>
         protected async override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
+            var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _startupTask = completed.Task;
             try
             {
-                _startupTask = StartAsync();
-                await _startupTask;
+                await StartAsync();
             }
             catch (Exception error)
             {
                 AppLog.Fatal("Application startup failed", error);
                 Current_Exit(1);
             }
+            finally { completed.SetResult(); }
         }
 
         private static Task? _startupTask;
         private static async Task StartAsync()
         {
             AppLog.Info("Loading visualizer window settings.");
-            var settings = await DataJsonService.LoadWindowSettingsAsync();
+            var loadingSettings = DataJsonService.LoadWindowSettingsAsync();
+            bool preview = FoliaPlaybackService.PreviewEnabled;
+            // Media initialization runs on the worker pool. Starting it alongside
+            // settings I/O lets the first effect replay the snapshot on activation.
+            if (!preview) _ = MediaInfoService.InitializeAsync();
+            _analyzer = new SpectrumAnalyzer(captureAudio: false);
+            var settings = await loadingSettings;
             if (IsExiting) return;
-            if (FoliaPlaybackService.PreviewEnabled)
+            if (preview)
             {
                 foreach (var profile in settings)
                 {
@@ -105,7 +113,6 @@ namespace WinExSpectrumTest
                 _ = ShaderWarmup.Start(Effects.EffectRegistry.Resolve(settings[0].VisualEffect).Host);
 
             var dispatcher = DispatcherQueue.GetForCurrentThread();
-            _analyzer = new SpectrumAnalyzer(captureAudio: false);
             var windows = new VisualizerWindowManager(dispatcher, _analyzer);
             _windows = windows;
             await windows.RestoreAsync(settings);
@@ -118,9 +125,6 @@ namespace WinExSpectrumTest
                     AppLog.Info("Activation was rejected because the UI dispatcher is stopping.");
             });
             AppLog.Info($"Restored {windows.OpenWindows.Count} visualizer window(s).");
-            // SMTC session enumeration can take hundreds of milliseconds; don't let it
-            // delay the first frame. Effects receive late media updates through events.
-            if (!FoliaPlaybackService.PreviewEnabled) _ = MediaInfoService.InitializeAsync();
         }
 
         private static Task? _exitTask;
@@ -138,11 +142,7 @@ namespace WinExSpectrumTest
         {
             AppLog.Info($"Application shutdown requested; exitCode={exitCode}.");
             // Startup may still be restoring settings or windows.
-            if (_startupTask != null)
-            {
-                try { await _startupTask; }
-                catch (Exception error) { AppLog.Caught(error, "Startup ended with a failure during shutdown."); }
-            }
+            if (_startupTask != null) await _startupTask;
             Task warmupShutdown = CleanupAsync("Shader warmup shutdown", ShaderWarmup.StopAsync);
             Task shaderMaintenance = CleanupAsync("Shader cache shutdown", Rendering.ShaderCacheMaintenance.StopAsync);
             if (_windows is { } windows) await CleanupAsync("Window shutdown", windows.StopAsync);

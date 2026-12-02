@@ -77,6 +77,33 @@ function add(id) {
     const advance = activeNebbiaWidths?.[ch];
     if (!CJK.test(ch) && Number.isFinite(advance) && advance > 0) return Math.max(.3, .9 * advance + .075);`);
         } else if (id === 'nebbia/nebbiaLayout') {
+            const options = 'const { W, H, jitter, layouts, fontScale, visibleUntil, fogAt, lingerUntil } = opts;';
+            const random = "const rnd = createVisualizerRng((hashVisualizerSeed(chars.map(c => c.ch).join('')) + li * 7919) >>> 0);";
+            const fit = 'if (Sfit < Smin * 0.75) continue;';
+            const chosen = 'const { bb, S, cx, cy } = chosen;';
+            if (![options, random, fit, chosen].every(anchor => code.includes(anchor)))
+                throw new Error('Missing Nebbia placement hook.');
+            code = code.replace(options, options + `
+    const nativePlacement = typeof nativeNebbiaPlacement === 'function' ? nativeNebbiaPlacement : null;`)
+                .replace(random, `const seed = (hashVisualizerSeed(chars.map(c => c.ch).join('')) + li * 7919) >>> 0;
+        let rnd = createVisualizerRng(seed), samples = 0;`)
+                .replace(fit, fit + `
+                if (nativePlacement) {
+                    const rep = recent.lastIndexOf(name);
+                    const [score, S, cx, cy, sampled] = nativePlacement(busy, Sfit, Smin, W, H, mx, my, bb.w, bb.h,
+                        COMPOSITION_BIAS[name], res.vRot * (fast ? 10 : 4), fast && !SIMPLE_COMPOSITIONS.has(name) ? 6 : 0,
+                        maxBlocks === 7 && blocks.length <= 5 ? 100 : 0, rep >= 0 ? [18, 9, 4][recent.length - 1 - rep] : 0,
+                        prev?.cx ?? NaN, prev?.cy ?? NaN, seed, samples);
+                    samples = sampled;
+                    if (!best || score < best.score) {
+                        const bw = bb.w * S, bh = bb.h * S;
+                        best = { score, name, items: res.items, bb, S, cx, cy,
+                            box: { x0: cx - bw / 2, x1: cx + bw / 2, y0: cy - bh / 2, y1: cy + bh / 2 } };
+                    }
+                    continue;
+                }`)
+                .replace(chosen, `if (samples) rnd = createVisualizerRng((seed + Math.imul(samples, 0x6d2b79f5)) >>> 0);
+        ` + chosen);
             const fallback = `const res = COMPOSITIONS.lines3(ctx) ?? COMPOSITIONS.lines2(ctx) ?? COMPOSITIONS.ribbon(ctx) ;
             const bb = bboxOf(res.items);
             const S = Math.min(Smax, (W - mx * 2) / bb.w, (H - my * 2) / bb.h);`;

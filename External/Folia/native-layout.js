@@ -11429,9 +11429,11 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		return indices;
 	};
 	const countRenderableGraphemes = (text) => splitGraphemes(text).filter((value) => value.trim().length > 0).length;
-	const buildPreparedSingleLine = (text, fontFamily, width, variant, lyricsFontScale, densityScale, heroScale, theme) => {
+	const buildPreparedSingleLine = (text, fontFamily, width, variant, lyricsFontScale, densityScale, heroScale, theme, measureOnly) => {
 		if (typeof nativeFumeFont === "function") {
 			const fontPx = nativeFumeFont(text, width, variant === "hero", lyricsFontScale, densityScale, heroScale, globalThis.nativeWidths);
+			if (measureOnly && typeof nativeFumeLineCount === "function")
+				return { fontPx, layout: { lineCount: nativeFumeLineCount(text, fontPx, width, globalThis.nativeWidths) } };
 			const prepared = prepareWithSegments(text, buildFontSpec(fontPx, variant, fontFamily, theme), FUME_PRETEXT_OPTIONS);
 			return { fontPx, prepared, layout: layoutWithLines(prepared, width, Math.round(fontPx * (variant === "hero" ? 1.02 : 1.06))) };
 		}
@@ -11541,13 +11543,13 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			const paddingY = 0;
 			const innerWidth = Math.max(blockWidth - 0, 120);
 			const prepareLayoutStart = timing ? nowMs() : 0;
-			const preparedSingleLine = buildPreparedSingleLine(line.fullText, fontFamily, innerWidth, variant, lyricsFontScale, densityScale, fumeTuning.heroScale, layoutTheme);
+			const preparedSingleLine = buildPreparedSingleLine(line.fullText, fontFamily, innerWidth, variant, lyricsFontScale, densityScale, fumeTuning.heroScale, layoutTheme, !shouldBuildRenderDetails);
 			if (timing) timing.prepareLayoutMs += nowMs() - prepareLayoutStart;
 			const fontPx = preparedSingleLine.fontPx;
 			const lineHeight = Math.round(fontPx * (variant === "hero" ? 1.02 : 1.06));
 			const layout = preparedSingleLine.layout;
 			const blockGap = variant === "hero" ? Math.max(Math.round(lineHeight * .2), 6) : Math.max(Math.round(lineHeight * .08), 2);
-			const blockHeight = 0 + layout.lines.length * lineHeight;
+			const blockHeight = layout.lineCount * lineHeight;
 			let x = 0;
 			let y = 0;
 			const placementStart = timing ? nowMs() : 0;
@@ -21740,19 +21742,25 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			camera: []
 		});
 		// Prefix widths do not change across the original 20 Hz camera samples.
-		for (const block of article.blocks) block.nativeFocusWidths = block.renderLines.map(() => []);
-		const end = Math.max(...input.lines.map((l) => l.endTime)) + 4, camera = [];
-		let lineIndex = -1;
-		for (let i = 0; i <= Math.ceil(end * 20); i++) {
-			const time = i / 20;
-			while (lineIndex + 1 < input.lines.length && input.lines[lineIndex + 1].startTime <= time) lineIndex++;
-			const block = resolveFocusBlock(article, lineIndex, time);
-			const point = resolveSmoothBlockFocusPoint(block, resolvePrintedGraphemeProgress(block.line, block.wordRanges, block.graphemes.length, time));
-			camera.push([
-				point.x,
-				point.y,
-				resolveCameraScaleForBlock(block, viewport)
-			]);
+		const end = Math.max(...input.lines.map((l) => l.endTime)) + 4;
+		let camera;
+		if (typeof nativeFumeCamera === "function") {
+			for (const block of article.blocks) for (const row of block.renderLines) {
+				row.nativeFocusWidths = Array.from({ length: row.end - row.start + 1 }, (_, i) => row.glyphOffsets[i]
+					?? widthBetweenOffsets(block.prepared, block.segmentMetas, row.start, row.start + i));
+			}
+			camera = nativeFumeCamera(article.chronologicalBlocks, input.lines, end, viewport.width, viewport.height, article.lastChronologicalRenderEndTime);
+		} else {
+			for (const block of article.blocks) block.nativeFocusWidths = block.renderLines.map(() => []);
+			camera = [];
+			let lineIndex = -1;
+			for (let i = 0; i <= Math.ceil(end * 20); i++) {
+				const time = i / 20;
+				while (lineIndex + 1 < input.lines.length && input.lines[lineIndex + 1].startTime <= time) lineIndex++;
+				const block = resolveFocusBlock(article, lineIndex, time);
+				const point = resolveSmoothBlockFocusPoint(block, resolvePrintedGraphemeProgress(block.line, block.wordRanges, block.graphemes.length, time));
+				camera.push([point.x, point.y, resolveCameraScaleForBlock(block, viewport)]);
+			}
 		}
 		return JSON.stringify({
 			width: article.width,

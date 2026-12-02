@@ -12,6 +12,8 @@ internal sealed class FoliaLineHandoff(int capacity = 8192)
     private double _position = double.NaN, _enterTime, _exitTime;
     private FoliaLineTiming _timing, _exitTiming;
 
+    internal void ResetLayout() => _position = double.NaN;
+
     internal void Compose(ref FoliaPainter painter, Span<FoliaInstance> output, int line, double time, double elapsed, FoliaLineTiming timing)
     {
         if (double.IsNaN(_position) || Math.Abs(time - _position) > .5)

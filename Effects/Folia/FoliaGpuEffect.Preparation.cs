@@ -9,7 +9,7 @@ internal sealed unsafe partial class FoliaGpuEffect
     private readonly FoliaScenePreparation _preparation;
     private FoliaSceneUpload? _upload, _activeScene;
     private FoliaSceneRequest _requested, _activeRequest;
-    private bool _hasRequest, _hasScene, _lyricsVisible;
+    private bool _hasRequest, _hasScene, _scenePreparationFailed, _lyricsVisible;
     private static readonly byte[] EmptyCover = [14, 17, 24, 255];
 
     private FoliaSceneRequest DesiredScene(FoliaSong song)
@@ -18,31 +18,46 @@ internal sealed unsafe partial class FoliaGpuEffect
         string mode = _settings.FoliaLyricMode;
         return new(song, _settings.FoliaFontFamily, _settings.FoliaFontWeight,
             mode, _settings.FoliaBackground, _size.OutputWidth / dpi,
-            _size.OutputHeight / dpi, _settings.FoliaFontScale, _settings.FoliaTemperaDecor, _settings.FoliaResolvedTheme, "auto", null,
-            _settings.SubtitleFontFamily);
+            _size.OutputHeight / dpi, _settings.FoliaFontScale, _settings.FoliaTemperaDecor, _settings.FoliaResolvedTheme,
+            SubtitleFamily: _settings.SubtitleFontFamily, ImageEffectIndex: FoliaSettings.IndexOf(FoliaSettings.ImageEffects, _settings.FoliaImageEffect));
     }
 
     private bool ShowsSong(FoliaSong current) => _hasScene && current.Title.Length != 0
         && FoliaSong.SameTrack(_activeRequest.Song, current);
 
     private bool ChangesSceneTopology(in FoliaSceneRequest request) =>
-        !_hasScene || _activeRequest.Mode != request.Mode || _activeRequest.Background != request.Background;
+        !_hasScene || _activeRequest.Mode != request.Mode || _activeRequest.Background != request.Background
+        || !request.MatchesImageEffect(_activeRequest);
+
+    private void RequestScene(in FoliaSceneRequest request)
+    {
+        if (_hasRequest && _requested.Matches(request))
+            return;
+        _scenePreparationFailed = false;
+        if (_hasScene && _hasRequest && _requested.Matches(_activeRequest) && request.MatchesPlanViewport(_activeRequest)
+            && request.Matches(_activeRequest with { Width = request.Width, Height = request.Height, Scale = request.Scale }))
+        {
+            // The painter computes the complete layout for this viewport. Keep the
+            // prepared text and discard only poses expressed in old viewport coordinates.
+            _requested = _activeRequest = request;
+            _glowWords.ResetLayout();
+            return;
+        }
+        _requested = request;
+        _hasRequest = true;
+        if (_upload != null && !_upload.CanRetainFor(request))
+        {
+            _upload.Dispose();
+            _upload = null;
+        }
+        RequestBackgroundTransition(request);
+        _preparation.Request(request with { PrepareBackgroundTransition = _transitionPending });
+    }
 
     private bool UpdatePreparedScene(in FoliaSceneRequest request)
     {
         _glyphAtlas.FinishFrame();
-        if (!_hasRequest || !_requested.Matches(request))
-        {
-            _requested = request;
-            _hasRequest = true;
-            if (_upload != null && !_upload.CanRetainFor(request))
-            {
-                _upload.Dispose();
-                _upload = null;
-            }
-            RequestBackgroundTransition(request);
-            _preparation.Request(request);
-        }
+        RequestScene(request);
         bool textChanged = false;
         var ready = _preparation.TakeReady();
         if (ready != null)
@@ -53,6 +68,7 @@ internal sealed unsafe partial class FoliaGpuEffect
                 if (isCurrent && ready.Error != null)
                 {
                     App.WriteCrashLog("Folia scene preparation", ready.Error.Message, ready.Error);
+                    _scenePreparationFailed = true;
                     _upload?.Dispose();
                     _upload = null;
                 }
@@ -76,7 +92,7 @@ internal sealed unsafe partial class FoliaGpuEffect
         }
         var candidate = _upload != null && _upload.Scene.Request.Matches(request) ? _upload : null;
         if (candidate is { Complete: false })
-            try { candidate.Advance(_device, EmptyCover); }
+            try { candidate.Advance(_device, EmptyCover, firstScene: !_hasScene || _atlas!.Lines.Length == 0); }
             catch (Exception error) when (_glyphStore.GpuEnabled || error is FoliaCpuGlyphsRequiredException)
             {
                 // Allocation / generator setup failure is recoverable. The observed CPU

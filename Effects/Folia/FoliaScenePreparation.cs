@@ -11,18 +11,40 @@ namespace WinExSpectrumTest.Effects.Folia;
 
 internal readonly record struct FoliaSceneRequest(FoliaSong Song, string Family, int Weight,
     string Mode, string Background, float Width, float Height, float Scale, bool TemperaDecor = true, FoliaThemeSettings? Theme = null,
-    string MachiScene = "auto", string? MachiIdleScene = null, string SubtitleFamily = LyricSubtitleLayout.DefaultFontFamily)
+    string MachiScene = "auto", string? MachiIdleScene = null, string SubtitleFamily = LyricSubtitleLayout.DefaultFontFamily,
+    int ImageEffectIndex = 0, bool PrepareBackgroundTransition = false)
 {
     internal bool Matches(in FoliaSceneRequest other) => ReferenceEquals(Song, other.Song)
         && Family == other.Family && Weight == other.Weight && SubtitleFamily == other.SubtitleFamily
         && Mode == other.Mode && Background == other.Background
         && Width == other.Width && Height == other.Height && Scale == other.Scale
+        && MatchesImageEffect(other)
         && (Mode != "machi" || MachiScene == other.MachiScene && MachiIdleScene == other.MachiIdleScene)
         && (Mode != "tempera" || TemperaDecor == other.TemperaDecor)
         && (Theme ?? FoliaThemeSettings.Default) == (other.Theme ?? FoliaThemeSettings.Default);
 
+    internal bool MatchesImageEffect(in FoliaSceneRequest other) => Background != "nomand" || ImageEffectIndex == other.ImageEffectIndex;
+
     internal static bool SameText(FoliaSong a, FoliaSong b) => a.Title == b.Title && a.Artist == b.Artist
         && ReferenceEquals(a.Lines, b.Lines);
+
+    internal bool MatchesPlanViewport(in FoliaSceneRequest other) => Mode switch
+    {
+        "classic" or "cappella" or "claddagh" or "diorama" => true,
+        "partita" => Height == other.Height || HasSamePartitaRows(Height, other.Height),
+        "tilt" => Width == other.Width && Scale == other.Scale,
+        "metaphor" => Width == other.Width && Height == other.Height,
+        _ => Width == other.Width && Height == other.Height && Scale == other.Scale
+    };
+
+    private static bool HasSamePartitaRows(float first, float second)
+    {
+        // Partita's planner only uses the height to decide how many rows it may split.
+        // Include the JSON float round-trip interval near the JavaScript threshold.
+        float lower = float.BitDecrement(Math.Min(first, second));
+        float upper = float.BitIncrement(Math.Max(first, second));
+        return Math.Max(1d, Math.Floor(lower * .65 / 100)) == Math.Max(1d, Math.Floor(upper * .65 / 100));
+    }
 
     internal string ResolveMachiScene() => MachiIdleScene ?? FoliaMachi.ResolveSceneId(MachiScene, Song);
 }
@@ -94,13 +116,19 @@ internal sealed class FoliaPreparedScene(FoliaSceneRequest request, FoliaTextAtl
     public void Dispose() => Interlocked.Exchange(ref _owner, null)?.ReleaseLease();
 }
 
-/// <summary>One cancellable CPU worker with a single latest request. Active render state is never mutated here.</summary>
+/// <summary>One cancellable preparation worker with a single latest request. Active render state is never mutated here.</summary>
 internal sealed class FoliaScenePreparation : IDisposable
 {
     private readonly FoliaCpuCacheLease _cacheLease = new();
     internal FoliaGlyphStore Store { get; }
     private readonly bool _ownsStore;
-    internal FoliaScenePreparation(FoliaGlyphStore? store = null) { Store = store ?? new(); _ownsStore = store == null; }
+    private readonly Action<FoliaSceneRequest, CancellationToken>? _preparePipelines;
+    internal FoliaScenePreparation(FoliaGlyphStore? store = null, Action<FoliaSceneRequest, CancellationToken>? preparePipelines = null)
+    {
+        Store = store ?? new();
+        _ownsStore = store == null;
+        _preparePipelines = preparePipelines;
+    }
     private readonly object _gate = new();
     private FoliaSceneRequest? _pending;
     private FoliaSceneRequest? _working;
@@ -114,7 +142,6 @@ internal sealed class FoliaScenePreparation : IDisposable
     private FoliaSceneRequest _atlasRequest, _planRequest, _italicRequest;
     private bool _hasItalicRequest;
     private FoliaModePlan? _plan;
-    private (string? Id, WeakReference<FoliaMachi>? Asset) _machiCache;
     private FoliaMachi? _machiPreviewAsset;
     private (byte[]? Pixels, int Width, int Height) _cover;
     private Vector3[] _colors = [];
@@ -134,7 +161,8 @@ internal sealed class FoliaScenePreparation : IDisposable
             // Late album art must not cancel/restart expensive glyph preparation for the same text.
             if (_working is not { } working || !FoliaSceneRequest.SameText(working.Song, request.Song)
                 || working.Family != request.Family || working.Weight != request.Weight || working.SubtitleFamily != request.SubtitleFamily || working.Mode != request.Mode
-                || working.Width != request.Width || working.Height != request.Height || working.Scale != request.Scale
+                || !request.MatchesPlanViewport(working)
+                || !request.MatchesImageEffect(working)
                 || request.Mode == "machi" && (working.MachiScene != request.MachiScene || working.MachiIdleScene != request.MachiIdleScene)
                 || working.Background != request.Background || working.Theme != request.Theme
                 || request.Mode == "tempera" && working.TemperaDecor != request.TemperaDecor)
@@ -212,16 +240,12 @@ internal sealed class FoliaScenePreparation : IDisposable
                 // Requests already coalesce into _pending, and obsolete work is cancellable.
                 // An isolated mode/background change must not pay a debounce interval.
                 token.ThrowIfCancellationRequested();
+                _preparePipelines?.Invoke(request, token);
                 string? sceneId = request.Mode == "machi" ? request.ResolveMachiScene() : null;
                 FoliaMachi? machi = null;
                 if (sceneId != null)
                 {
-                    if (_machiCache.Id == sceneId) _machiCache.Asset?.TryGetTarget(out machi);
-                    if (machi == null)
-                    {
-                        machi = FoliaMachi.Load(sceneId, token);
-                        _machiCache = (sceneId, new(machi));
-                    }
+                    machi = FoliaMachi.Load(sceneId, token);
                     // The preview can draw geometry as soon as it is decoded. Glyph preparation and
                     // the final render plan still complete on this worker before the DXR scene installs.
                     lock (_gate)
@@ -248,8 +272,7 @@ internal sealed class FoliaScenePreparation : IDisposable
                 _atlasRequest = atlasRequest;
                 if (_hasItalicRequest) _italicRequest = _italicRequest with { Song = request.Song };
                 if (_atlas.IsShared) Store.PrepareCpuTiles(_atlas.SharedGlyphs, token);
-                if (_plan == null || _planRequest.Mode != request.Mode || _planRequest.Width != request.Width
-                    || _planRequest.Height != request.Height || _planRequest.Scale != request.Scale
+                if (_plan == null || _planRequest.Mode != request.Mode || !request.MatchesPlanViewport(_planRequest)
                     || (request.Mode is "hanabi" or "metaphor" or "machi") && _planRequest.Song.Duration != request.Song.Duration
                     || (request.Mode is "tempera" or "pendolo" or "hanabi" or "metaphor" || request.Mode == "diorama" && request.Song.KeywordRanges.Length > 0)
                         && !ReferenceEquals(_planRequest.Song.Palette, request.Song.Palette)
@@ -352,7 +375,7 @@ internal sealed class FoliaScenePreparation : IDisposable
     {
         if (_hasItalicRequest && FoliaSceneRequest.SameText(_italicRequest.Song, request.Song)
             && _italicRequest.Family == request.Family && _italicRequest.Weight == request.Weight
-            && _italicRequest.Width == request.Width && _italicRequest.Height == request.Height && _italicRequest.Scale == request.Scale)
+            && request.MatchesPlanViewport(_italicRequest))
             return;
         // Tilt's segmentation uses normal metrics. Plan it before requesting italic
         // outlines, so titles, translations and upright segments never delay the switch.
@@ -383,7 +406,6 @@ internal sealed class FoliaScenePreparation : IDisposable
         _atlas?.Dispose();
         _atlas = null;
         _plan = null;
-        _machiCache = default;
         _cover = default;
         _themes.Clear();
         _colors = [];

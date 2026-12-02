@@ -41,7 +41,8 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
     private ID3D12Resource? _antialias;
     private ID3D12Resource? _reconstructed;
     private TemporalReconstruction? _temporal;
-    private SmaaPass? _smaa;
+    private SmaaPass? _smaaPass;
+    private SmaaPass? _smaa => _activeMode == ReconstructionMode.Smaa ? _smaaPass : null;
     private ReconstructionMode _activeMode;
     private uint _capabilities;
     private bool _unsupportedScale;
@@ -70,15 +71,18 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
     private GpuSceneOptions _options;
     private GpuRenderSize _size;
     private bool _attached;
+    private bool _hasPresentedEffectFrame;
     private bool _hdr;
     private bool _disposed;
     private bool _resized;
+    private readonly bool _deferReconstructionByEffect;
     private bool _reconstructionDeferred;
     private bool _reconstructionDirty;
+    private bool _capabilitiesKnown;
     public int Width { get; private set; }
     public int Height { get; private set; }
-    internal int RenderScalePercent => _options.RenderScalePercent;
-    internal int MachiRenderScalePercent => _options.MachiQuality.RenderScalePercent;
+    internal GpuSceneOptions SceneOptions => _options;
+    internal bool ReconstructionDeferred => _reconstructionDeferred;
     internal GpuRenderSize RenderSize => _stageOwnsReconstruction &&
         _effect is IMachiRenderEffect { MachiStatus: not MachiRenderStatus.Idle and not MachiRenderStatus.Unavailable }
         ? _machiRenderSize : _size;
@@ -100,18 +104,24 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
     internal double LastGpuWaitMilliseconds { get; private set; }
 
     public GpuGraphics(SpectrumAnalyzer analyzer, Action<nint, int, int> bind, int width, int height,
-        Func<IGpuVisualizerEffect> factory, GpuSceneOptions options, bool requestTearing = true, bool deferReconstruction = false)
+        Func<IGpuVisualizerEffect> factory, GpuSceneOptions options, bool requestTearing = true,
+        bool deferReconstruction = false)
     {
         _bind = bind;
         _analyzer = analyzer;
         _options = options;
         _effectFactory = factory;
-        _reconstructionDeferred = deferReconstruction;
+        _deferReconstructionByEffect = _reconstructionDeferred = deferReconstruction;
         try
         {
             _deviceLease = GpuDeviceLease.Acquire();
             _compute = _deviceLease.Device;
             _device = _deviceLease.OpenNativeDevice();
+            _factory = DXGI.CreateDXGIFactory2<IDXGIFactory6>(false);
+            _effect = factory();
+            _hardwareRaytracing = SupportsHardwareRaytracing(_device, _factory);
+            // Effects can start independent work while the host creates its presentation resources.
+            InitializeEffect(_effect, width, height, options);
             _queue = _device.CreateCommandQueue(new CommandQueueDescription(CommandListType.Direct));
             _allocator = _device.CreateCommandAllocator(CommandListType.Direct);
             _commands = _device.CreateCommandList<ID3D12GraphicsCommandList>(0, CommandListType.Direct, _allocator, null);
@@ -119,22 +129,15 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
             _commands.Close();
             _submission[0] = _commands;
             _fence = _device.CreateFence(0, FenceFlags.None);
-            _factory = DXGI.CreateDXGIFactory2<IDXGIFactory6>(false);
             _rtvs = _device.CreateDescriptorHeap(new DescriptorHeapDescription(DescriptorHeapType.RenderTargetView, 6));
             _srvs = _device.CreateDescriptorHeap(new DescriptorHeapDescription(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView, 3, DescriptorHeapFlags.ShaderVisible));
             _rtvStride = (int)_device.GetDescriptorHandleIncrementSize(DescriptorHeapType.RenderTargetView);
             _srvStride = (int)_device.GetDescriptorHandleIncrementSize(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView);
             _pipelines = new ColorOutputPipelines(_device);
-            _effect = factory();
-            _hardwareRaytracing = SupportsHardwareRaytracing(_device, _factory);
-            _effect.Initialize(new GpuEffectServices(_compute, _device, analyzer, _hardwareRaytracing, deferReconstruction));
-            if (!deferReconstruction) _capabilities = TemporalReconstruction.Capabilities(_device);
+            if (!_reconstructionDeferred) _capabilities = _deviceLease.GetReconstructionCapabilities(_device);
             CreatePresentationSwapChain(width, height, requestTearing);
-            CreateSizeResources(width, height);
-            // Establish a live SDR chain with black content before setting a color space.
-            ClearAndPresent();
-            _bind(_swapChain.NativePointer, Width, Height);
-            _attached = true;
+            CreateBackBufferViews(width, height);
+            CreateSceneResources(_options);
         }
         catch (global::System.Exception caughtException)
         {
@@ -166,21 +169,28 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
             return;
         }
         WaitForGpu();
-        ReleaseSizeResources();
+        ResizeBackBuffers(width, height);
+        CreateSceneResources(options);
+        _options = options;
+    }
+
+    private void ResizeBackBuffers(int width, int height)
+    {
+        ReleaseBackBuffers();
         // Release every application reference before ResizeBuffers; each resize is followed by a present.
         _swapChain.ResizeBuffers(2, (uint)width, (uint)height, OutputFormat, _swapChainFlags).CheckError();
         var actual = _swapChain.Description1;
         if (actual.Width != width || actual.Height != height)
             throw new InvalidOperationException("The swap chain did not apply its requested size.");
-        _options = options;
-        CreateSizeResources(width, height);
+        CreateBackBufferViews(width, height);
         _swapChain.SetColorSpace1(_hdr ? ColorSpaceType.RgbFullG2084NoneP2020 : ColorSpaceType.RgbFullG22NoneP709);
         // Keep the previous composed image until Render submits a complete replacement.
         // Presenting a black clear here caused a flash on every resize event.
         _resized = true;
+        _hasPresentedEffectFrame = false;
     }
 
-    private void CreateSizeResources(int width, int height)
+    private void CreateBackBufferViews(int width, int height)
     {
         Width = width;
         Height = height;
@@ -189,7 +199,6 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
             _backBuffers[i] = _swapChain.GetBuffer<ID3D12Resource>((uint)i);
             _device.CreateRenderTargetView(_backBuffers[i]!, null, Rtv(i));
         }
-        CreateSceneResources(_options);
     }
 
     public void Configure(GpuSceneOptions options)
@@ -222,48 +231,73 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
     /// <summary>Returns true when vendor initialization becomes available on the live worker.</summary>
     internal bool CompleteWarmup(GpuShaderWarmup warmup)
     {
-        if (!_reconstructionDeferred) return false;
-        _capabilities = warmup.GetPreparedCapabilities(_compute) ?? TemporalReconstruction.Capabilities(_device);
+        if (!_reconstructionDeferred || !_hasPresentedEffectFrame || !warmup.IsReady) return false;
+        if (!_capabilitiesKnown)
+        {
+            _capabilities = _deviceLease!.GetReconstructionCapabilities(_device);
+            _capabilitiesKnown = true;
+        }
         _reconstructionDeferred = false;
         (_effect as IMachiRenderEffect)?.EnableVendorInitialization();
-        _reconstructionDirty = _options.Mode >= ReconstructionMode.XeSS || _stageOwnsReconstruction;
+        _reconstructionDirty = _stageOwnsReconstruction || _options.Mode >= ReconstructionMode.XeSS &&
+            (_capabilities & (1u << (int)_options.Mode)) != 0;
         return true;
     }
 
     public void ChangeEffect(Func<IGpuVisualizerEffect> factory)
+        => ChangeEffect(factory, Width, Height, _options);
+
+    internal void ChangeEffect(Func<IGpuVisualizerEffect> factory, int width, int height, GpuSceneOptions options)
     {
         WaitForGpu();
         var previous = _effect;
+        bool wasDeferred = _reconstructionDeferred;
+        int previousWidth = Width, previousHeight = Height;
         var candidate = factory();
         try
         {
-            candidate.Initialize(new GpuEffectServices(_compute, _device, _analyzer, _hardwareRaytracing, _reconstructionDeferred));
+            _reconstructionDeferred = _deferReconstructionByEffect;
+            InitializeEffect(candidate, width, height, options);
             _effect = candidate;
-            // Resolve this effect's reconstruction mode and allocate its targets once, at their final size.
-            CreateSceneResources(_options);
+            if (width != Width || height != Height) ResizeBackBuffers(width, height);
+            CreateSceneResources(options);
         }
         catch
         {
             DisposeResource(candidate);
+            _reconstructionDeferred = wasDeferred;
             if (_effect == candidate)
             {
                 _effect = previous;
+                if (Width != previousWidth || Height != previousHeight) ResizeBackBuffers(previousWidth, previousHeight);
                 CreateSceneResources(_options);
                 ResetHistory();
             }
             throw;
         }
+        _hasPresentedEffectFrame = false;
+        _options = options;
         _effectFactory = factory;
         DisposeResource(previous);
         ResetHistory();
     }
 
-    private void CreateSceneResources(GpuSceneOptions options)
-        => CreateSceneResources(options, GpuRenderSize.Create(Width, Height, options.RenderScalePercent) with
+    private void InitializeEffect(IGpuVisualizerEffect effect, int width, int height, GpuSceneOptions options)
+        => effect.Initialize(new GpuEffectServices(_compute, _device, _analyzer, _hardwareRaytracing, _reconstructionDeferred)
+        {
+            InitialSize = CreateRenderSize(width, height, options),
+            InitialDetail = options.Detail
+        });
+
+    private static GpuRenderSize CreateRenderSize(int width, int height, GpuSceneOptions options)
+        => GpuRenderSize.Create(width, height, options.RenderScalePercent) with
         {
             PixelsPerDip = options.PixelsPerDip,
             BottomInsetPixels = options.BottomInsetPixels
-        });
+        };
+
+    private void CreateSceneResources(GpuSceneOptions options)
+        => CreateSceneResources(options, CreateRenderSize(Width, Height, options));
 
     private void CreateSceneResources(GpuSceneOptions options, GpuRenderSize size)
     {
@@ -271,8 +305,6 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         _frameIndex = 0;
         _nextFrameIndex = 0;
         _reconstructionDirty = false;
-        DisposeResource(_temporal);
-        _temporal = null;
         _stageOwnsReconstruction = StageOwnsReconstruction;
         _activeMode = options.Mode;
         if (_stageOwnsReconstruction && _effect is IMachiRenderEffect machi)
@@ -299,82 +331,37 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
             inactiveMachi.ConfigureMachi(default, ReconstructionMode.Off, options.DlssPreset, inactiveMachi.RequestedMachiDenoising);
         }
         _unsupportedScale = false;
-        if (_activeMode >= ReconstructionMode.XeSS)
+        ConfigureTemporal(options.DlssPreset, in size);
+        if (_activeMode >= ReconstructionMode.XeSS && _temporal == null) _activeMode = ReconstructionMode.Fxaa;
+
+        _pipelines.Prepare(_activeMode);
+        SetColorTexture(ref _primaryScene, true, size.Width, size.Height);
+        SetColorTexture(ref _secondScene, PipelineEnabled, size.Width, size.Height);
+        SetColorTexture(ref _antialias, _activeMode is ReconstructionMode.Fxaa or ReconstructionMode.Smaa, Width, Height);
+        SetColorTexture(ref _reconstructed, _temporal != null, Width, Height,
+            ResourceFlags.AllowUnorderedAccess | ResourceFlags.AllowRenderTarget);
+        if (_activeMode == ReconstructionMode.Smaa)
         {
-            if (_effect is ITemporalGpuEffect && (_capabilities & (1u << (int)options.Mode)) != 0)
+            if (_smaaPass == null)
             {
                 BeginCommands();
-                try
+                try { _smaaPass = new SmaaPass(_device, _commands); }
+                catch
                 {
-                    _temporal = TemporalReconstruction.Create(_device, _commands, options.Mode, options.DlssPreset, size);
-                }
-                catch (Exception ex)
-                {
-                    // Do not execute a partially recorded SDK initialization on failure.
                     _commands.Close();
-                    DisposeResource(_temporal);
-                    _temporal = null;
-                    _unsupportedScale = ex is ReconstructionSizeException;
-                    if (!_unsupportedScale)
-                    {
-                        _capabilities &= ~(1u << (int)options.Mode);
-                        App.WriteCrashLog("Reconstruction initialization", ex.Message, ex);
-                    }
+                    throw;
                 }
-                if (_temporal != null)
-                {
-                    Submit();
-                    WaitForGpu();
-                    size = _temporal.Size;
-                }
-            }
-            if (_temporal == null) _activeMode = ReconstructionMode.Fxaa;
-        }
-        ID3D12Resource? scene = null;
-        ID3D12Resource? secondScene = null;
-        ID3D12Resource? antialias = null;
-        ID3D12Resource? reconstructed = null;
-        SmaaPass? smaa = null;
-        try
-        {
-            scene = CreateColorTexture(size.Width, size.Height);
-            if (PipelineEnabled) secondScene = CreateColorTexture(size.Width, size.Height);
-            if (_activeMode is ReconstructionMode.Fxaa or ReconstructionMode.Smaa) antialias = CreateColorTexture(Width, Height);
-            if (_temporal != null) reconstructed = _device.CreateCommittedResource(new HeapProperties(HeapType.Default), HeapFlags.None,
-                ResourceDescription.Texture2D(Format.R16G16B16A16_Float, (uint)Width, (uint)Height, 1, 1, 1, 0,
-                    ResourceFlags.AllowUnorderedAccess | ResourceFlags.AllowRenderTarget), ResourceStates.PixelShaderResource);
-            if (_activeMode == ReconstructionMode.Smaa)
-            {
-                BeginCommands();
-                smaa = new SmaaPass(_device, _commands, antialias!, Width, Height);
                 Submit();
                 WaitForGpu();
-                smaa.ReleaseUploads();
+                _smaaPass.ReleaseUploads();
             }
-            if (_effect is ITemporalGpuEffect temporal) temporal.ConfigureTemporal(_temporal != null);
-            ConfigurePipeline(options.Detail);
-            _effect.Resize(size);
+            _smaaPass.Resize(_antialias!, Width, Height);
         }
-        catch (global::System.Exception caughtException3)
-        {
-            AppLog.Caught(caughtException3);
-            DisposeResource(scene);
-            DisposeResource(secondScene);
-            DisposeResource(antialias);
-            DisposeResource(reconstructed);
-            DisposeResource(smaa);
-            throw;
-        }
-        DisposeResource(_primaryScene);
-        DisposeResource(_secondScene);
-        DisposeResource(_antialias);
-        DisposeResource(_smaa);
-        DisposeResource(_reconstructed);
-        _primaryScene = scene;
-        _secondScene = secondScene;
-        _antialias = antialias;
-        _reconstructed = reconstructed;
-        _smaa = smaa;
+        else _smaaPass?.ReleaseSizeResources();
+
+        if (_effect is ITemporalGpuEffect temporal) temporal.ConfigureTemporal(_temporal != null);
+        ConfigurePipeline(options.Detail);
+        _effect.Resize(size);
         _size = size;
         _device.CreateRenderTargetView(_scene, null, Rtv(2));
         if (_secondScene != null) _device.CreateRenderTargetView(_secondScene, null, Rtv(5));
@@ -391,10 +378,57 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         }
     }
 
-    private ID3D12Resource CreateColorTexture(int width, int height) => _device.CreateCommittedResource(
-        new HeapProperties(HeapType.Default), HeapFlags.None,
-        ResourceDescription.Texture2D(Format.R16G16B16A16_Float, (uint)width, (uint)height, 1, 1, 1, 0, ResourceFlags.AllowRenderTarget),
-        ResourceStates.PixelShaderResource);
+    private void ConfigureTemporal(string preset, in GpuRenderSize size)
+    {
+        bool supported = !_reconstructionDeferred && _activeMode >= ReconstructionMode.XeSS && _effect is ITemporalGpuEffect &&
+            (_capabilities & (1u << (int)_activeMode)) != 0;
+        if (supported && _temporal?.TryReconfigure(_activeMode, preset, size) == true) return;
+
+        DisposeResource(_temporal);
+        _temporal = null;
+        if (!supported) return;
+
+        // XeSS and FSR initialize without the render queue. DLSS records its own
+        // feature initialization and must complete it before the first evaluation.
+        bool recordsInitialization = _activeMode == ReconstructionMode.Dlss;
+        if (recordsInitialization) BeginCommands();
+        try
+        {
+            _temporal = TemporalReconstruction.Create(_device, recordsInitialization ? _commands : null, _activeMode, preset, size);
+        }
+        catch (Exception ex)
+        {
+            // Discard a partially recorded SDK initialization.
+            if (recordsInitialization) _commands.Close();
+            _unsupportedScale = ex is ReconstructionSizeException;
+            if (!_unsupportedScale)
+            {
+                _capabilities &= ~(1u << (int)_activeMode);
+                App.WriteCrashLog("Reconstruction initialization", ex.Message, ex);
+            }
+        }
+        if (recordsInitialization && _temporal != null)
+        {
+            Submit();
+            WaitForGpu(SignalGpu());
+        }
+    }
+
+    private void SetColorTexture(ref ID3D12Resource? texture, bool needed, int width, int height,
+        ResourceFlags flags = ResourceFlags.AllowRenderTarget)
+    {
+        if (texture != null)
+        {
+            var current = texture.Description;
+            if (needed && current.Width == (ulong)width && current.Height == (uint)height) return;
+            DisposeResource(texture);
+            texture = null;
+        }
+        if (needed)
+            texture = _device.CreateCommittedResource(new HeapProperties(HeapType.Default), HeapFlags.None,
+                ResourceDescription.Texture2D(Format.R16G16B16A16_Float, (uint)width, (uint)height, 1, 1, 1, 0, flags),
+                ResourceStates.PixelShaderResource);
+    }
 
     public bool SetHdr(bool requested)
     {
@@ -465,6 +499,13 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         Transition(_scene!, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
         _effect.RecordScene(_commands, Rtv(2));
         Transition(_scene!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
+        if (!_effect.CanPresentFrame)
+        {
+            // Glyph and image staging reuse their buffers only after these commands complete.
+            Submit();
+            WaitForGpu(SignalGpu());
+            return false;
+        }
         if (_temporal != null && !RecordReconstruction(in frame, elapsed)) return false;
         return ComposeAndPresent(white, peak);
     }
@@ -486,7 +527,9 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
             _temporal = null;
             DisposeResource(_effect);
             _effect = _effectFactory();
-            _effect.Initialize(new GpuEffectServices(_compute, _device, _analyzer, _hardwareRaytracing, _reconstructionDeferred));
+            _hasPresentedEffectFrame = false;
+            _reconstructionDeferred = _deferReconstructionByEffect;
+            InitializeEffect(_effect, Width, Height, _options);
             CreateSceneResources(_options);
             return false;
         }
@@ -568,26 +611,18 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         long started = CaptureTimings ? Stopwatch.GetTimestamp() : 0;
         var result = _swapChain.Present(0, PresentationFlags(nonblocking: true));
         if (CaptureTimings) LastPresentMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-        if (result.Code != (int)Vortice.DXGI.ResultCode.WasStillDrawing) result.CheckError();
+        bool submitted = result.Code != (int)Vortice.DXGI.ResultCode.WasStillDrawing;
+        if (submitted) result.CheckError();
         LastFrameRendered = true;
-        if (_resized && result.Code != (int)Vortice.DXGI.ResultCode.WasStillDrawing)
+        if (submitted && (!_attached || _resized))
         {
+            // The first bind and each resize publish the dimensions of a complete scene.
             _bind(_swapChain.NativePointer, Width, Height);
+            _attached = true;
             _resized = false;
         }
-        return result.Code != (int)Vortice.DXGI.ResultCode.WasStillDrawing;
-    }
-
-    private void ClearAndPresent()
-    {
-        BeginCommands();
-        int index = (int)_swapChain.CurrentBackBufferIndex;
-        Transition(_backBuffers[index]!, ResourceStates.Common, ResourceStates.RenderTarget);
-        _commands.ClearRenderTargetView(Rtv(index), new Vortice.Mathematics.Color4(0, 0, 0, 1));
-        Transition(_backBuffers[index]!, ResourceStates.RenderTarget, ResourceStates.Common);
-        Submit();
-        _swapChain.Present(0, PresentationFlags(nonblocking: false)).CheckError();
-        WaitForGpu();
+        if (submitted) _hasPresentedEffectFrame = true;
+        return submitted;
     }
 
     private CpuDescriptorHandle Rtv(int index) => _rtvs.GetCPUDescriptorHandleForHeapStart() +
@@ -617,13 +652,14 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
     }
     private void WaitForGpu()
     {
+        ulong post = SignalGpu();
         if (_sceneFence != null)
         {
             ulong scene = ++_sceneFenceValue;
             _sceneQueue!.Signal(_sceneFence, scene).CheckError();
             WaitForFence(_sceneFence, scene);
         }
-        WaitForGpu(SignalGpu());
+        WaitForGpu(post);
     }
     private void WaitForGpu(ulong value)
         => WaitForFence(_fence, value);
@@ -643,21 +679,26 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         _device.DeviceRemovedReason.CheckError();
     }
 
-    private void ReleaseSizeResources()
+    private void ReleaseBackBuffers()
     {
         for (int i = 0; i < 2; i++)
         {
             DisposeResource(_backBuffers[i]);
             _backBuffers[i] = null;
         }
+    }
+
+    private void ReleaseSizeResources()
+    {
+        ReleaseBackBuffers();
         DisposeResource(_antialias);
         _antialias = null;
         DisposeResource(_temporal);
         _temporal = null;
         DisposeResource(_reconstructed);
         _reconstructed = null;
-        DisposeResource(_smaa);
-        _smaa = null;
+        DisposeResource(_smaaPass);
+        _smaaPass = null;
         DisposeResource(_primaryScene);
         _primaryScene = null;
         DisposeResource(_secondScene);

@@ -13,13 +13,12 @@ namespace WinExSpectrumTest.Effects.Folia;
 internal static partial class FoliaSourcePlanner
 {
     internal sealed record PendoloResult(float[] Mesh, string Parts);
-    private static string? _pendoloInput;
-    private static PendoloResult? _pendoloResult;
+    private const long PendoloCacheBytes = 4 * 1024 * 1024;
+    private static (string Input, PendoloResult Result)? _pendoloResult, _previousPendoloResult;
 
     private static void ClearPendoloResult()
     {
-        _pendoloInput = null;
-        _pendoloResult = null;
+        _pendoloResult = _previousPendoloResult = null;
     }
 
     internal static string CreatePendoloInput(float width, float height, Vector3[]? palette)
@@ -30,7 +29,8 @@ internal static partial class FoliaSourcePlanner
         using (var writer = new Utf8JsonWriter(input))
         {
             writer.WriteStartObject();
-            writer.WriteNumber("width", width);
+            // The source uses width only to derive the gear radius together with height.
+            writer.WriteNumber("width", Math.Min(width, height));
             writer.WriteNumber("height", height);
             if (palette != null)
             {
@@ -49,7 +49,14 @@ internal static partial class FoliaSourcePlanner
     {
         token.ThrowIfCancellationRequested();
         lock (CacheGate)
-            if (_pendoloInput == input && _pendoloResult != null) return _pendoloResult;
+        {
+            if (_pendoloResult is { } latest && latest.Input == input) return latest.Result;
+            if (_previousPendoloResult is { } previous && previous.Input == input)
+            {
+                (_pendoloResult, _previousPendoloResult) = (_previousPendoloResult, _pendoloResult);
+                return previous.Result;
+            }
+        }
         float[]? mesh = null;
         var engine = new Engine(options => options.CancellationToken(token));
         engine.SetValue("nativePendoloMesh", new ClrFunction(engine, "nativePendoloMesh", (_, args) =>
@@ -68,11 +75,20 @@ internal static partial class FoliaSourcePlanner
         string parts = engine.Evaluate("FoliaNativeSource.compilePendolo(nativeInput)").AsString();
         token.ThrowIfCancellationRequested();
         var result = new PendoloResult(mesh ?? throw new InvalidOperationException("Missing Pendolo mesh."), parts);
+        long bytes = MeshBytes(input, result);
         lock (CacheGate)
         {
-            _pendoloInput = input;
-            _pendoloResult = result;
+            if (bytes <= PendoloCacheBytes && _pendoloResult?.Input != input)
+            {
+                // A return to the previous viewport can reuse its original numeric mesh.
+                _previousPendoloResult = _pendoloResult is { } latest && bytes + MeshBytes(latest.Input, latest.Result) <= PendoloCacheBytes
+                    ? latest : null;
+                _pendoloResult = (input, result);
+            }
         }
         return result;
     }
+
+    private static long MeshBytes(string input, PendoloResult result) => result.Mesh.LongLength * sizeof(float)
+        + ((long)input.Length + result.Parts.Length) * sizeof(char);
 }

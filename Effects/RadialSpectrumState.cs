@@ -20,13 +20,23 @@ internal sealed class RadialSpectrumState
         if (Levels.Length == count && _sampleRate == sampleRate && _bandCount == bandCount) return;
         _sampleRate = sampleRate;
         _bandCount = bandCount;
-        Levels = new float[count];
-        Peaks = new float[count];
-        _temporal = new float[count];
-        FrequencyPositions = new float[count];
         int half = count / 2;
-        _positions = new float[half + 1];
-        _channelBlend = new float[half];
+        if (Levels.Length != count)
+        {
+            Levels = new float[count];
+            Peaks = new float[count];
+            _temporal = new float[count];
+            FrequencyPositions = new float[count];
+            _positions = new float[half + 1];
+            _channelBlend = new float[half];
+        }
+        else
+        {
+            // Samples from a different frequency mapping must not carry old smoothing state.
+            Array.Clear(Levels);
+            Array.Clear(Peaks);
+            Array.Clear(_temporal);
+        }
         float nyquist = Math.Max(sampleRate, 8000) * 0.5f;
         float maxFrequency = MathF.Min(16000, nyquist * 0.9f);
         for (int i = 0; i <= half; i++)

@@ -22,7 +22,7 @@ internal sealed unsafe partial class MachiDxrBackend
         internal readonly DispatchRaysDescription Dispatch;
         internal bool UsesInlineTraversal => InlineTrace != null;
 
-        internal TracePipeline(ID3D12Device5 device)
+        internal TracePipeline(ID3D12Device5 device, long? cacheGeneration = null)
         {
             try
             {
@@ -47,7 +47,7 @@ internal sealed unsafe partial class MachiDxrBackend
                 if (options.RaytracingTier >= RaytracingTier.Tier1_1 &&
                     device.CheckHighestShaderModel(ShaderModel.Model6_5) >= ShaderModel.Model6_5)
                 {
-                    InlineTrace = TryCreateInlinePasses(device);
+                    InlineTrace = TryCreateInlinePasses(device, cacheGeneration ?? GpuPipelineCache.Generation);
                     if (InlineTrace != null) return;
                 }
                 Trace = Keep(CreateStateObject(device, ShaderCompiler.Compile(MachiDxrShaders.Trace, "", "lib_6_3")));
@@ -81,7 +81,7 @@ internal sealed unsafe partial class MachiDxrBackend
             }
         }
 
-        private ID3D12PipelineState[]? TryCreateInlinePasses(ID3D12Device5 device)
+        private ID3D12PipelineState[]? TryCreateInlinePasses(ID3D12Device5 device, long cacheGeneration)
         {
             var passes = new ID3D12PipelineState[MachiDxrShaders.InlinePasses.Length];
             bool complete = false;
@@ -95,7 +95,7 @@ internal sealed unsafe partial class MachiDxrBackend
                         RootSignature = TraceRoot,
                         ComputeShader = ShaderCompiler.Compile(MachiDxrShaders.InlineTrace, pass, "cs_6_5")
                     };
-                    passes[i] = GpuPipelineCache.CreateBackgroundCompute(device, description, "Machi/Trace/root-v4/" + pass);
+                    passes[i] = GpuPipelineCache.CreateBackgroundCompute(device, description, "Machi/Trace/root-v4/" + pass, cacheGeneration);
                 });
                 _owned.AddRange(passes);
                 complete = true;

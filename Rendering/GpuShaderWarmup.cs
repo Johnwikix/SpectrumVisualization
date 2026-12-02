@@ -16,7 +16,6 @@ internal sealed class GpuShaderWarmup
     private Task? _work;
     private Task? _shutdown;
     private GpuDeviceLease? _device;
-    private uint? _capabilities;
     private bool _sweep;
     internal uint PreparedModes { get; private set; }
     internal uint PreparedDlssPresets { get; private set; }
@@ -43,10 +42,6 @@ internal sealed class GpuShaderWarmup
         if (_sweep) Volatile.Write(ref _stopRequested, 1);
     }
 
-    // Called after IsReady, before releasing the retained lease. A recreated device must be probed again.
-    internal uint? GetPreparedCapabilities(GraphicsDevice device) =>
-        ReferenceEquals(Volatile.Read(ref _device)?.Device, device) ? _capabilities : null;
-
     private void Run()
     {
         try
@@ -58,14 +53,13 @@ internal sealed class GpuShaderWarmup
             if (!_sweep)
             {
                 using var native = _device.OpenNativeDevice();
-                _capabilities = TemporalReconstruction.Capabilities(native);
+                _device.GetReconstructionCapabilities(native);
                 return;
             }
             // 仅用静默合成输入预热；禁止为了预热启动 WASAPI 环回采集。
             using var analyzer = new SpectrumAnalyzer(captureAudio: false);
             using var graphics = new GpuGraphics(analyzer, static (_, _, _) => { }, 256, 144,
                 static () => new SonicGpuEffect(new Model.AppSettings()), new(100, ReconstructionMode.Fxaa, 80));
-            _capabilities = graphics.Reconstruction.Capabilities;
             foreach (var mode in new[] { ReconstructionMode.Off, ReconstructionMode.Fxaa, ReconstructionMode.Smaa,
                 ReconstructionMode.XeSS, ReconstructionMode.Fsr, ReconstructionMode.Dlss })
             {

@@ -16,7 +16,7 @@ using WinExSpectrumTest.ViewModel;
 
 namespace WinExSpectrumTest.Canvas;
 
-/// <summary>UI owner of mutually exclusive Win2D Aurora and native D3D12 Sonic hosts.</summary>
+/// <summary>UI owner of mutually exclusive Win2D and native D3D12 hosts.</summary>
 public sealed partial class CanvasPanel : UserControl
 {
     public RenderDebugViewModel DebugOverlay { get; } = new();
@@ -29,6 +29,7 @@ public sealed partial class CanvasPanel : UserControl
     private ReconstructionAvailability _reconstruction = null!;
     private WallpaperBackdropSurface? _backdropSurface;
     private RenderDiagnostics _diagnostics = null!;
+    private CanvasAnimatedControl? _auroraCanvas;
     private AuroraRingEffect? _aurora;
     private GpuPanel? _gpu;
     private EffectDescriptor? _activeGpuEffect;
@@ -38,6 +39,8 @@ public sealed partial class CanvasPanel : UserControl
     private LyricSubtitleOverlay? _sonicLyricsOverlay;
     private int _wallpaperBottomInsetPixels;
     private XamlRoot? _root;
+    private double _observedDpiScale;
+    private bool _observedVisibility;
     private bool _loaded;
     private volatile bool _disposed;
     private volatile bool _suspended;
@@ -75,10 +78,14 @@ public sealed partial class CanvasPanel : UserControl
         if (_disposed || _loaded) return;
         _loaded = true;
         _root = XamlRoot;
-        if (_root != null) _root.Changed += OnRootChanged;
+        if (_root != null)
+        {
+            _observedVisibility = _root.IsHostVisible;
+            _observedDpiScale = CurrentDpiScale();
+            _root.Changed += OnRootChanged;
+        }
         _settings.Changed += OnSettingsChanged;
         UpdateCaptureActivity();
-        ChangeRefreshRate();
         RequestEffect(_settings.VisualEffect);
     }
 
@@ -97,8 +104,13 @@ public sealed partial class CanvasPanel : UserControl
     private void RequestEffect(string id)
     {
         _requestedId = EffectRegistry.Resolve(id).Id;
-        if (!_loaded) return;
-        if (_switchTask == null || _switchTask.IsCompleted) _switchTask = ApplyRequestedEffectAsync();
+        if (!_loaded || _disposed || _activeId == _requestedId || _switchTask is { IsCompleted: false }) return;
+
+        // The first activation can run synchronously. Publish the task before
+        // XAML or settings callbacks can reenter and request another switch.
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _switchTask = completed.Task;
+        _ = ApplyRequestedEffectAsync(completed);
     }
 
     public void SwitchEffect(int direction)
@@ -117,40 +129,36 @@ public sealed partial class CanvasPanel : UserControl
         }
     }
 
-    private async Task ApplyRequestedEffectAsync()
+    private async Task ApplyRequestedEffectAsync(TaskCompletionSource completed)
     {
+        string attempted = _requestedId;
         try
         {
             while (!_disposed && _activeId != _requestedId)
             {
+                attempted = _requestedId;
                 _switching = true;
                 DebugOverlay.SetActive(false);
-                _drawAurora = false;
-                SpectrumCanvasControl.Paused = true;
-                _aurora?.SetActive(false);
+                PauseAurora();
                 _media?.SetActive(false);
                 _sonicLyrics?.SetActive(false);
                 _foliaPlayback.SetActive(false);
-                // Paused does not mean an in-flight Draw has completed.
-                await SpectrumCanvasControl.RunOnGameLoopThreadAsync(static () => { });
-                if (_gpu != null) await _gpu.PauseAsync();
+                await DrainAuroraAsync();
                 if (_disposed) return;
-                string id = _requestedId;
+                // GPU-to-GPU switches keep the host. Leaving it for Aurora drains
+                // the worker in StopAsync instead of pausing and then stopping it.
+                if (_gpu != null && EffectRegistry.Resolve(_requestedId).Host == EffectHost.Gpu)
+                    await _gpu.PauseAsync();
+                if (_disposed) return;
+                string id = attempted = _requestedId;
                 var descriptor = EffectRegistry.Resolve(id);
-                if (_activeId != null && id != _activeId && !EffectUsesLyrics(id))
-                    _foliaPlayback.ReleaseSong();
                 if (descriptor.Host == EffectHost.Gpu)
                 {
-                    ReleaseAuroraEffect();
+                    ReleaseAuroraHost();
                     EnsureGpuHost();
                     _activeGpuEffect = EffectRegistry.BindGpu(id, _settings, _foliaPlayback.State);
-                    SpectrumCanvasControl.Visibility = Visibility.Collapsed;
-                    _gpu!.Visibility = Visibility.Visible;
-                    _card!.Visibility = descriptor.UsesMedia ? Visibility.Visible : Visibility.Collapsed;
-                    _sonicLyricsOverlay!.Visibility = id == Effects.Sonic.SonicTopographyEffect.EffectId && _settings.SonicLyricsEnabled
-                        ? Visibility.Visible : Visibility.Collapsed;
                     _activeId = id;
-                    _hdrStatus.Set(_gpu.LastOutputMode);
+                    _hdrStatus.Set(_gpu!.LastOutputMode);
                 }
                 else
                 {
@@ -160,28 +168,7 @@ public sealed partial class CanvasPanel : UserControl
                     await ReleaseGpuHostAsync();
                     if (_disposed) return;
                     if (_requestedId != id) continue;
-                    if (_aurora == null)
-                    {
-                        var effect = new AuroraRingEffect();
-                        try
-                        {
-                            effect.Initialize(new VisualizerServices
-                            {
-                                Control = SpectrumCanvasControl,
-                                Analyzer = _analyzer,
-                                Media = App.MediaInfoService,
-                                Settings = _settings,
-                                Playback = _foliaPlayback.State,
-                                BackdropSurface = _backdropSurface,
-                                WindowHandle = _hwnd
-                            });
-                            effect.SetBottomInsetPixels(_wallpaperBottomInsetPixels);
-                            effect.OnResize((float)RenderHost.ActualWidth, (float)RenderHost.ActualHeight);
-                            _aurora = effect;
-                        }
-                        catch (global::System.Exception caughtException) { AppLog.Caught(caughtException); effect.Dispose(); throw; }
-                    }
-                    SpectrumCanvasControl.Visibility = Visibility.Visible;
+                    EnsureAuroraHost();
                     _activeId = id;
                     _hdrStatus.Set(HdrOutputMode.Unsupported);
                 }
@@ -191,51 +178,129 @@ public sealed partial class CanvasPanel : UserControl
         }
         catch (Exception ex)
         {
+            _activeId = null;
             App.WriteCrashLog("Effect switch", ex.Message, ex);
             _hdrStatus.Set(HdrOutputMode.Failed);
         }
         finally
         {
             _switching = false;
+            completed.SetResult();
+            if (!_disposed && attempted != _requestedId) RequestEffect(_requestedId);
+        }
+    }
+
+    private void EnsureAuroraHost()
+    {
+        if (_auroraCanvas != null) return;
+
+        var canvas = new CanvasAnimatedControl { Paused = true };
+        canvas.CreateResources += SpectrumCanvasControl_CreateResources;
+        canvas.Update += SpectrumCanvasControl_Update;
+        canvas.Draw += SpectrumCanvasControl_Draw;
+        var effect = new AuroraRingEffect();
+        _auroraCanvas = canvas;
+        _aurora = effect;
+        try
+        {
+            ApplyAuroraRefreshRate(canvas);
+            effect.Initialize(new VisualizerServices
+            {
+                Control = canvas,
+                Analyzer = _analyzer,
+                Media = App.MediaInfoService,
+                Settings = _settings,
+                Playback = _foliaPlayback.State,
+                BackdropSurface = _backdropSurface,
+                WindowHandle = _hwnd
+            });
+            effect.SetBottomInsetPixels(_wallpaperBottomInsetPixels);
+            effect.OnResize((float)RenderHost.ActualWidth, (float)RenderHost.ActualHeight);
+            RenderHost.Children.Insert(0, canvas);
+        }
+        catch
+        {
+            ReleaseAuroraHost();
+            throw;
         }
     }
 
     private void EnsureGpuHost()
     {
         if (_gpu != null) return;
-        _gpu = new GpuPanel(DebugOverlay.Statistics, _reconstruction, _diagnostics);
-        _gpu.OutputChanged += OnGpuOutputChanged;
-        RenderHost.Children.Add(_gpu);
-        _media = new SonicMediaViewModel(App.MediaInfoService, DispatcherQueue);
-        _card = new SonicMediaCard(_media)
+        var gpu = new GpuPanel(DebugOverlay.Statistics, _reconstruction, _diagnostics);
+        RenderHost.Children.Insert(0, gpu);
+        gpu.OutputChanged += OnGpuOutputChanged;
+        _gpu = gpu;
+    }
+
+    private void EnsureMediaCard()
+    {
+        if (_card != null) return;
+        _media ??= new SonicMediaViewModel(App.MediaInfoService, DispatcherQueue);
+        var card = new SonicMediaCard(_media)
         {
             Margin = new Thickness(16, 24, 30, 0),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top
         };
-        RenderHost.Children.Add(_card);
-        _sonicLyrics = new LyricSubtitleViewModel(_foliaPlayback.State, _settings, DispatcherQueue);
-        _sonicLyricsOverlay = new LyricSubtitleOverlay(_sonicLyrics)
+        RenderHost.Children.Insert(1, card);
+        _card = card;
+    }
+
+    private void EnsureSonicLyricsOverlay()
+    {
+        if (_sonicLyricsOverlay != null) return;
+        _sonicLyrics ??= new LyricSubtitleViewModel(_foliaPlayback.State, _settings, DispatcherQueue);
+        var overlay = new LyricSubtitleOverlay(_sonicLyrics)
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
             Visibility = Visibility.Collapsed
         };
-        RenderHost.Children.Add(_sonicLyricsOverlay);
-        UpdateSonicLyricsLayout();
+        RenderHost.Children.Add(overlay);
+        _sonicLyricsOverlay = overlay;
     }
 
-    // Only called after the Win2D callback barrier. Pausing/minimizing keeps the
-    // active effect; changing hosts releases its native resources and subscriptions.
-    private void ReleaseAuroraEffect()
+    private void PauseAurora()
     {
-        _backdropSurface?.ReleaseGpuResources();
+        _drawAurora = false;
+        if (_auroraCanvas != null) _auroraCanvas.Paused = true;
+        _aurora?.SetActive(false);
+    }
+
+    private async Task DrainAuroraAsync()
+    {
+        if (_auroraCanvas is not { } canvas) return;
+        // Win2D cancels callbacks when the control was never loaded or its game
+        // loop has stopped on unload. A paused, loaded control still needs the barrier.
+        try { await canvas.RunOnGameLoopThreadAsync(static () => { }); }
+        catch (TaskCanceledException) { }
+    }
+
+    // The game-loop callback completes before an attached effect is released.
+    private void ReleaseAuroraHost()
+    {
+        var canvas = _auroraCanvas;
+        if (canvas == null) return;
+        _auroraCanvas = null;
         var effect = _aurora;
         _aurora = null;
-        if (effect == null) return;
         _activeId = null;
-        try { effect.Dispose(); }
+        try { _backdropSurface?.ReleaseGpuResources(); }
+        catch (Exception ex) { App.WriteCrashLog("Aurora backdrop shutdown", ex.Message, ex); }
+        try { effect?.Dispose(); }
         catch (Exception ex) { App.WriteCrashLog("Aurora shutdown", ex.Message, ex); }
+        canvas.CreateResources -= SpectrumCanvasControl_CreateResources;
+        canvas.Update -= SpectrumCanvasControl_Update;
+        canvas.Draw -= SpectrumCanvasControl_Draw;
+        try { canvas.RemoveFromVisualTree(); }
+        catch (Exception ex)
+        {
+            App.WriteCrashLog("Aurora host removal", ex.Message, ex);
+        }
+        // Win2D does not yet know its XAML parent if it never raised Loaded.
+        RemoveHostElement(canvas);
     }
 
     private async Task ReleaseGpuHostAsync()
@@ -306,7 +371,7 @@ public sealed partial class CanvasPanel : UserControl
 
     private void UpdateSonicLyricsLayout()
     {
-        if (_sonicLyrics == null || _disposed) return;
+        if (_sonicLyrics == null || _disposed || _activeId != Effects.Sonic.SonicTopographyEffect.EffectId) return;
         double dpi = CurrentDpiScale();
         _sonicLyrics.UpdateLayout(RenderHost.ActualWidth, RenderHost.ActualHeight, _wallpaperBottomInsetPixels / dpi);
     }
@@ -336,21 +401,29 @@ public sealed partial class CanvasPanel : UserControl
     {
         UpdateCaptureActivity();
         if (!_loaded || _switching || _disposed) return;
-        bool aurora = _activeId == AuroraRingEffect.EffectId && CanRender;
-        _drawAurora = aurora;
-        _aurora?.SetActive(aurora);
-        if (aurora) SpectrumCanvasControl.ResetElapsedTime();
-        SpectrumCanvasControl.Paused = !aurora;
+        bool render = CanRender;
+        bool aurora = _activeId == AuroraRingEffect.EffectId && render;
+        if (_auroraCanvas != null && _drawAurora != aurora)
+        {
+            _drawAurora = aurora;
+            _aurora?.SetActive(aurora);
+            if (aurora) _auroraCanvas.ResetElapsedTime();
+            _auroraCanvas.Paused = !aurora;
+        }
         ConfigureGpu();
-        _media?.SetActive(EffectRegistry.Resolve(_activeId).UsesMedia && CanRender);
+        bool usesMedia = EffectRegistry.Resolve(_activeId).UsesMedia;
+        if (usesMedia && render) EnsureMediaCard();
+        if (_card != null) _card.Visibility = usesMedia ? Visibility.Visible : Visibility.Collapsed;
+        _media?.SetActive(usesMedia && render);
         bool decodeCover = _activeId is Effects.Folia.FoliaGpuEffect.EffectId or Effects.Rayscape.RayscapeGpuEffect.EffectId;
         bool sonicLyrics = _activeId == Effects.Sonic.SonicTopographyEffect.EffectId && _settings.SonicLyricsEnabled;
         bool usesLyrics = EffectUsesLyrics(_activeId);
-        _foliaPlayback.SetActive(usesLyrics && CanRender, decodeCover: decodeCover);
+        _foliaPlayback.SetActive(usesLyrics && render, decodeCover: decodeCover);
         if (!usesLyrics) _foliaPlayback.ReleaseSong();
+        if (sonicLyrics && render) EnsureSonicLyricsOverlay();
         if (_sonicLyricsOverlay != null) _sonicLyricsOverlay.Visibility = sonicLyrics ? Visibility.Visible : Visibility.Collapsed;
-        _sonicLyrics?.SetActive(sonicLyrics && CanRender);
         UpdateSonicLyricsLayout();
+        _sonicLyrics?.SetActive(sonicLyrics && render);
         UpdateDebugOverlay();
     }
 
@@ -378,10 +451,15 @@ public sealed partial class CanvasPanel : UserControl
     public void ChangeRefreshRate()
     {
         if (_disposed) return;
-        float rate = _settings.RefreshRate;
-        SpectrumCanvasControl.IsFixedTimeStep = rate != 0;
-        if (rate != 0) SpectrumCanvasControl.TargetElapsedTime = TimeSpan.FromSeconds(1d / rate);
+        if (_auroraCanvas != null) ApplyAuroraRefreshRate(_auroraCanvas);
         ConfigureGpu();
+    }
+
+    private void ApplyAuroraRefreshRate(CanvasAnimatedControl canvas)
+    {
+        float rate = _settings.RefreshRate;
+        canvas.IsFixedTimeStep = rate != 0;
+        if (rate != 0) canvas.TargetElapsedTime = TimeSpan.FromSeconds(1d / rate);
     }
 
     private void OnSettingsChanged(string name)
@@ -410,11 +488,28 @@ public sealed partial class CanvasPanel : UserControl
         ConfigureGpu();
         UpdateSonicLyricsLayout();
     }
-    private void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => ApplyActivity();
+    private void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+    {
+        bool visible = sender.IsHostVisible;
+        double dpi = CurrentDpiScale();
+        bool visibilityChanged = visible != _observedVisibility;
+        bool dpiChanged = dpi != _observedDpiScale;
+        _observedVisibility = visible;
+        _observedDpiScale = dpi;
+        if (visibilityChanged) ApplyActivity();
+        else if (dpiChanged)
+        {
+            ConfigureGpu();
+            UpdateSonicLyricsLayout();
+        }
+    }
 
     private void SpectrumCanvasControl_CreateResources(CanvasAnimatedControl sender, Microsoft.Graphics.Canvas.UI.CanvasCreateResourcesEventArgs args)
     {
-        if (args.Reason == Microsoft.Graphics.Canvas.UI.CanvasCreateResourcesReason.DpiChanged) return;
+        if (!ReferenceEquals(sender, _auroraCanvas)
+            || args.Reason == Microsoft.Graphics.Canvas.UI.CanvasCreateResourcesReason.DpiChanged) return;
+        if (args.Reason == Microsoft.Graphics.Canvas.UI.CanvasCreateResourcesReason.NewDevice)
+            _aurora?.InvalidateDeviceResources();
         _backdropSurface?.ReleaseGpuResources();
     }
 
@@ -453,9 +548,7 @@ public sealed partial class CanvasPanel : UserControl
         _sonicLyrics?.SetActive(false);
         _foliaPlayback.SetActive(false);
         DebugOverlay.Dispose();
-        _drawAurora = false;
-        SpectrumCanvasControl.Paused = true;
-        _aurora?.SetActive(false);
+        PauseAurora();
         Loaded -= OnLoaded;
         RenderHost.SizeChanged -= OnSizeChanged;
         if (_root != null) _root.Changed -= OnRootChanged;
@@ -463,11 +556,9 @@ public sealed partial class CanvasPanel : UserControl
         Task stopPlayback = _foliaPlayback.StopAsync();
         if (_switchTask != null) await _switchTask;
         await ReleaseGpuHostAsync();
-        try { await SpectrumCanvasControl.RunOnGameLoopThreadAsync(static () => { }); }
-        catch (TaskCanceledException caughtException2) { AppLog.Caught(caughtException2); }
+        try { await DrainAuroraAsync(); }
         catch (Exception ex) { App.WriteCrashLog("Aurora drain", ex.Message, ex); }
-        ReleaseAuroraEffect();
-        SpectrumCanvasControl.RemoveFromVisualTree();
+        ReleaseAuroraHost();
         await stopPlayback;
     }
 }

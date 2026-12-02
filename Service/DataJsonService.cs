@@ -14,7 +14,7 @@ namespace WinExSpectrumTest.Service
 
         public static async Task<IReadOnlyList<AppSettings>> LoadWindowSettingsAsync()
         {
-            var stored = await Store.Value.LoadWindowsAsync();
+            var stored = await Store.Value.LoadWindowsAsync().ConfigureAwait(false);
             var windows = new AppSettings[stored.Count];
             for (int i = 0; i < stored.Count; i++)
             {

@@ -37,6 +37,7 @@ namespace WinExSpectrumTest
         // 缓存后全程只用字段。
         private readonly AppWindow _appWindow;
         private bool _dragRegionRegistered;
+        private bool _windowLayoutQueued;
 
         // 锁定态光标轮询（DesktopLyrics 同款两档）：
         // 慢轮询 200ms 做进窗检测与自愈；悬停窗口期间切 50ms 快轮询保证按钮跟手；
@@ -82,7 +83,6 @@ namespace WinExSpectrumTest
             _canvasInitialized = true;
             Settings.Changed += OnSettingsChanged;
             MyMainwindow.ActualThemeChanged += MyMainwindow_ActualThemeChanged;
-            _appWindow.Resize(new SizeInt32(1024, 1024));
             string iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets/icon.ico");
             if (File.Exists(iconPath))
             {
@@ -97,7 +97,6 @@ namespace WinExSpectrumTest
             }
 
             _appWindow.Closing += AppWindow_Closing;
-            _appWindow.Changed += AppWindow_Changed;
             // music_player MainPage.SetTitleBarArea 同款：Loaded/SizeChanged 主动注册拖动区，
             // 只靠 AppWindow.Changed 被动刷新会在首帧 XamlRoot 未就绪时被跳过，导致拖动区缺失。
             AppTitleBar.Loaded += AppTitleBar_Loaded;
@@ -111,6 +110,7 @@ namespace WinExSpectrumTest
 
         internal void ShowInitial(bool activate)
         {
+            _appWindow.Changed += AppWindow_Changed;
             _foliaSystemTheme.Start();
             if (Settings.IsLocked && !Settings.WallpaperEnabled) ApplyLock();
             if (activate && !Settings.WallpaperEnabled && !Settings.IsLocked) Activate();
@@ -205,21 +205,22 @@ namespace WinExSpectrumTest
                 TrackWidgetPlacement();
                 // AppWindow.Changed 在锁定/解锁的样式切换中途同步触发，
                 // 此刻改动 XAML/标题栏可能抛出 stowed exception，延迟到 UI 队列执行
-                _ = DispatcherQueue.TryEnqueue(() =>
-                {
-                    try
-                    {
-                        if (_closing) return;
-                        UpdateDragRegion();
-                        UpdateMaximizeGlyph();
-                        if (IsFullScreen) UpdateSurfaceBackdrop(immediate: true);
-                    }
-                    catch (Exception caughtException2)
-                    {
-                        AppLog.Caught(caughtException2);
-                    }
-                });
+                if (!_windowLayoutQueued)
+                    _windowLayoutQueued = DispatcherQueue.TryEnqueue(RefreshWindowLayout);
             }
+        }
+
+        private void RefreshWindowLayout()
+        {
+            _windowLayoutQueued = false;
+            if (_closing) return;
+            try
+            {
+                UpdateDragRegion();
+                UpdateMaximizeGlyph();
+                if (IsFullScreen) UpdateSurfaceBackdrop(immediate: true);
+            }
+            catch (Exception error) { AppLog.Caught(error); }
         }
 
         // ==== 自绘标题栏 ====

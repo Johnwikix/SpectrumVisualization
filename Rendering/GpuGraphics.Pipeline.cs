@@ -97,6 +97,11 @@ internal sealed unsafe partial class GpuGraphics
         _effect.RecordScene(_commands, Rtv(2));
         Transition(_scene!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
         _commands.Close();
+        if (!_effect.CanPresentFrame)
+        {
+            WaitForFence(_sceneFence!, SubmitScene(slot.SceneCommands));
+            return false;
+        }
 
         bool submitSceneFirst = _temporal.RequiresPreviousDispatchCompletion;
         ulong sceneReady = 0;

@@ -7,6 +7,7 @@ using Microsoft.Graphics.Canvas.Text;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Windows.Foundation;
 using Windows.UI;
 
 namespace WinExSpectrumTest.Effects;
@@ -19,6 +20,7 @@ internal sealed class AnimatedTrackText : IDisposable
     private string _effectName = "none";
     private CanvasTextLayout? _oldLayout;
     private CanvasTextFormat? _format;
+    private float _width, _height, _fontSize;
     private ITextEffect? _effect;
     private List<TextDiffResult>? _diffs;
     private double _elapsed;
@@ -35,6 +37,18 @@ internal sealed class AnimatedTrackText : IDisposable
         text ??= "";
         effectName = NormalizeEffect(effectName);
         bool changed = text != _text;
+        float fontSize = format.FontSize;
+        if (!changed && effectName == _effectName && ReferenceEquals(format, _format) && fontSize == _fontSize)
+        {
+            if (width == _width && height == _height) return;
+            if (!IsAnimating)
+            {
+                if (Layout != null) Layout.RequestedSize = new Size(width, height);
+                _width = width;
+                _height = height;
+                return;
+            }
+        }
         FinishAnimation();
         if (effectName != _effectName)
         {
@@ -53,16 +67,22 @@ internal sealed class AnimatedTrackText : IDisposable
             };
         }
         _format = format;
+        _width = width;
+        _height = height;
+        _fontSize = fontSize;
         _oldText = _text;
         _oldLayout = Layout;
-        Layout = new CanvasTextLayout(device, text, format, width, height);
+        bool animating = animate && changed && _effect != null;
+        Layout = text.Length != 0 || animating
+            ? new CanvasTextLayout(device, text, format, width, height)
+            : null;
         _text = text;
-        if (animate && changed && _effect != null)
+        if (animating)
         {
             _oldLayout ??= new CanvasTextLayout(device, "", format, width, height);
             _diffs = GraphemeClusterDiff.Diff(
                 TextRenderingHelper.GenerateGraphemeClusters(_oldText, _oldLayout),
-                TextRenderingHelper.GenerateGraphemeClusters(_text, Layout));
+                TextRenderingHelper.GenerateGraphemeClusters(_text, Layout!));
             _elapsed = 0;
             if (_effect is TextWipeEffect wipe) wipe.Reset();
         }
@@ -95,7 +115,15 @@ internal sealed class AnimatedTrackText : IDisposable
                 finished &= progress >= 1;
             }
         }
-        if (finished) FinishAnimation();
+        if (finished)
+        {
+            FinishAnimation();
+            if (_text.Length == 0)
+            {
+                Layout?.Dispose();
+                Layout = null;
+            }
+        }
         return true; // Includes the last frame so the shadow cache reaches its final state.
     }
 
@@ -125,10 +153,13 @@ internal sealed class AnimatedTrackText : IDisposable
         _oldLayout = null;
     }
 
-    public void Dispose()
+    internal void ResetLayout()
     {
         FinishAnimation();
         Layout?.Dispose();
         Layout = null;
+        _format = null;
     }
+
+    public void Dispose() => ResetLayout();
 }

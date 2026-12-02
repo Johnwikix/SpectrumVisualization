@@ -14,6 +14,10 @@ internal readonly record struct GpuRenderSettings(int Width, int Height, bool Ac
 /// <summary>Owns the GPU host and active effect on one explicitly started worker.</summary>
 internal sealed class GpuRenderer
 {
+    private static readonly long ResizeSettleTicks = Stopwatch.Frequency * 36 / 1000;
+    private static readonly long ScaleSettleTicks = Stopwatch.Frequency * 32 / 1000;
+    private const double PendingFramePollRate = 120;
+
     private readonly SpectrumAnalyzer _analyzer;
     private readonly RenderDebugStatistics _debug;
     private readonly nint _hwnd;
@@ -78,11 +82,11 @@ internal sealed class GpuRenderer
         {
             if (_stopping) return;
             if (_settings.Scene.RenderScalePercent != settings.Scene.RenderScalePercent)
-                _scaleChangedAt = Environment.TickCount64;
+                _scaleChangedAt = Stopwatch.GetTimestamp();
             if (_settings.Scene.MachiQuality.RenderScalePercent != settings.Scene.MachiQuality.RenderScalePercent)
-                _machiScaleChangedAt = Environment.TickCount64;
+                _machiScaleChangedAt = Stopwatch.GetTimestamp();
             if (_settings.Width != settings.Width || _settings.Height != settings.Height)
-                _sizeChangedAt = Environment.TickCount64;
+                _sizeChangedAt = Stopwatch.GetTimestamp();
             _settings = settings;
             _wake.Set();
         }
@@ -177,6 +181,8 @@ internal sealed class GpuRenderer
                     displayChecked = 0;
                     continue;
                 }
+                long nextRebuild = long.MaxValue;
+                bool frameRendered;
                 try
                 {
                     long currentGeneration = ShaderCacheMaintenance.Generation;
@@ -193,8 +199,6 @@ internal sealed class GpuRenderer
                     {
                         Publish(HdrOutputMode.Starting);
                         _warmup.RequestRendererHandoff();
-                        // Bind and submit the first scene before creating an SDK feature. Vendor contexts
-                        // must also wait for warmup's device-wide NGX initialization/shutdown.
                         graphics = new GpuGraphics(_analyzer, _bind, settings.Width, settings.Height,
                             settings.Effect.CreateGpu!, settings.Scene, deferReconstruction: true);
                         activeEffect = settings.Effect.Id;
@@ -202,45 +206,50 @@ internal sealed class GpuRenderer
                         previous = Stopwatch.GetTimestamp();
                         displayChecked = 0;
                         previousRequest = null;
-                        // Construction and binding can span UI changes or a pause request.
+                        // Construction can span UI changes or a pause request.
                         continue;
                     }
-                    bool reconstructionReady = graphics.LastFrameRendered && _warmup.IsReady;
-                    if (reconstructionReady && graphics.CompleteWarmup(_warmup))
+                    long now = Stopwatch.GetTimestamp();
+                    var scene = settings.Scene;
+                    bool changeEffect = activeEffect != settings.Effect.Id;
+                    if (changeEffect)
+                    {
+                        graphics.ChangeEffect(settings.Effect.CreateGpu!, settings.Width, settings.Height, scene);
+                        activeEffect = settings.Effect.Id;
+                        _lastReconstruction = null;
+                    }
+                    else
+                    {
+                        var current = graphics.SceneOptions;
+                        long settledAt = 0;
+                        if (settings.Width != graphics.Width || settings.Height != graphics.Height)
+                            settledAt = sizeChangedAt + ResizeSettleTicks;
+                        if (scene.RenderScalePercent != current.RenderScalePercent)
+                            settledAt = Math.Max(settledAt, scaleChangedAt + ScaleSettleTicks);
+                        int machiScale = scene.MachiQuality.RenderScalePercent;
+                        int currentMachiScale = current.MachiQuality.RenderScalePercent;
+                        if (machiScale > 0 && currentMachiScale > 0 && machiScale != currentMachiScale)
+                            settledAt = Math.Max(settledAt, machiScaleChangedAt + ScaleSettleTicks);
+
+                        // Keep the previous scene while a drag is active. Apply the latest
+                        // dimensions and reconstruction options at the same resource boundary.
+                        if (settledAt > now) nextRebuild = settledAt;
+                        else graphics.Resize(settings.Width, settings.Height, scene);
+                    }
+                    if (nextRebuild == long.MaxValue && graphics.CompleteWarmup(_warmup))
                     {
                         _warmup.ReleaseDeviceCache();
-                        // A fresh device may need a synchronous probe. Read current resize, scale
-                        // and pause state again before rebuilding resources for the selected mode.
+                        // A fresh device may need a synchronous probe. Read any changes that
+                        // arrived during it before creating the selected reconstruction feature.
                         continue;
                     }
-                    // Keep rendering while a slider is moving; only the latest scale is applied.
-                    var scene = Environment.TickCount64 - scaleChangedAt < 150
-                        ? settings.Scene with { RenderScalePercent = graphics.RenderScalePercent }
-                        : settings.Scene;
-                    if (activeEffect == settings.Effect.Id && graphics.MachiRenderScalePercent > 0 &&
-                        scene.MachiQuality.RenderScalePercent > 0 && Environment.TickCount64 - machiScaleChangedAt < 150)
-                    {
-                        scene = scene with
-                        {
-                            MachiQuality = scene.MachiQuality with { RenderScalePercent = graphics.MachiRenderScalePercent }
-                        };
-                    }
-                    bool resizing = Environment.TickCount64 - sizeChangedAt < 180;
-                    // XAML scales the existing surface during a drag. Rebuild once dimensions settle,
-                    // applying pending SR options in the same resource transaction.
-                    graphics.Resize(resizing ? graphics.Width : settings.Width,
-                        resizing ? graphics.Height : settings.Height, scene);
-                    if (activeEffect != settings.Effect.Id)
-                    {
-                        graphics.ChangeEffect(settings.Effect.CreateGpu!);
-                        activeEffect = settings.Effect.Id;
-                    }
-                    bool probeDisplay = Environment.TickCount64 - displayChecked >= 500;
+                    bool probeDisplay = settings.Hdr && (displayChecked == 0 || Environment.TickCount64 - displayChecked >= 500);
                     if (probeDisplay)
                     {
                         display = graphics.QueryDisplay(_hwnd);
                         displayChecked = Environment.TickCount64;
                     }
+                    else if (!settings.Hdr) displayChecked = 0;
                     bool requested = settings.Hdr && display.HdrEnabled;
                     if (probeDisplay || previousRequest != requested)
                     {
@@ -248,22 +257,23 @@ internal sealed class GpuRenderer
                         previousRequest = requested;
                     }
                     Publish(!settings.Hdr ? HdrOutputMode.Disabled : hdr ? HdrOutputMode.Active : HdrOutputMode.Unavailable);
-                    long now = Stopwatch.GetTimestamp();
+                    now = Stopwatch.GetTimestamp();
                     double elapsed = Stopwatch.GetElapsedTime(previous, now).TotalSeconds;
                     previous = now;
                     bool debugEnabled = _debug.Enabled;
                     graphics.CaptureTimings = debugEnabled;
                     long renderStarted = debugEnabled ? Stopwatch.GetTimestamp() : 0;
                     bool submitted = graphics.Render(elapsed, settings.WhiteNits, settings.PeakNits);
+                    frameRendered = graphics.LastFrameRendered;
                     if (submitted) _diagnostics.RecordFrame(activeEffect, _analyzer.PublicationCount);
-                    if (debugEnabled && graphics.LastFrameRendered)
+                    if (debugEnabled && frameRendered)
                         _debug.Record(new RenderDebugFrame(true, submitted,
                             Math.Max(0, Stopwatch.GetElapsedTime(renderStarted).TotalMilliseconds
                                 - graphics.LastPresentMilliseconds - graphics.LastGpuWaitMilliseconds),
                             graphics.LastPresentMilliseconds, graphics.LastGpuWaitMilliseconds, graphics.RenderSize,
                             graphics.Reconstruction.Active, settings.Scene.DlssPreset, hdr, graphics.AllowsTearing, settings.FramesPerSecond,
                             graphics.LastAntialiasMilliseconds));
-                    if (reconstructionReady && _lastReconstruction != graphics.Reconstruction)
+                    if (!graphics.ReconstructionDeferred && _lastReconstruction != graphics.Reconstruction)
                     {
                         _lastReconstruction = graphics.Reconstruction;
                         _publishReconstruction(graphics.Reconstruction);
@@ -286,7 +296,9 @@ internal sealed class GpuRenderer
                     continue;
                 }
                 double fps = Model.FrameRateSettings.Normalize(settings.FramesPerSecond);
-                pacer.Wait(fps);
+                // A waiting effect still advances uploads each poll. Bound idle polling when
+                // the configured rate is unlimited and no output was submitted this iteration.
+                pacer.Wait(fps == 0 && !frameRendered ? PendingFramePollRate : fps, nextRebuild);
             }
         }
         catch (Exception ex)

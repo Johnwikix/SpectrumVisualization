@@ -314,10 +314,15 @@ internal static partial class FoliaSourcePlanner
         if (function == "compileCadenza") FoliaCadenzaSearch.Install(engine, token);
         if (function == "compileSonnet") FoliaSonnetCameraSamples.Install(engine, token);
         if (function == "compileDiorama") FoliaDioramaNumericArrays.Install(engine, token);
-        if (function == "compileFume") FoliaFumeFontSearch.Install(engine, token);
+        if (function == "compileFume")
+        {
+            FoliaFumeFontSearch.Install(engine, token);
+            FoliaFumeCameraSamples.Install(engine, token);
+        }
         if (function == "compileTempera") FoliaTemperaPrimitives.Install(engine, token);
         if (function is "hanabi" or "metaphor" or "nebbia")
         {
+            if (function == "nebbia") FoliaNebbiaPlacement.Install(engine, token);
             engine.Execute(NativeStagesSource.Value);
             engine.SetValue("nativeInput", json);
             return engine.Evaluate("FoliaNativeStages." + function + "(nativeInput)").AsString();

@@ -26,7 +26,7 @@ internal sealed unsafe partial class FoliaGpuEffect
         {
             Bind(commands, 1);
             commands.OMSetRenderTargets(graphics);
-            commands.SetPipelineState(_lightField);
+            commands.SetPipelineState(_lightField!);
             commands.DrawInstanced(3, 1, 0, 0);
         }
         DrawRange(commands, graphics, _backgroundCount + _lumiere.DarkCount, _lumiere.GraphicsCount - _lumiere.DarkCount);

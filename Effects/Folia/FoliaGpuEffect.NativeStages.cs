@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Threading;
 using Vortice.Direct3D;
 using Vortice.Direct3D12;
 using Vortice.DXGI;
@@ -48,6 +49,29 @@ internal sealed unsafe partial class FoliaGpuEffect
     private FoliaNativeStage ActiveNativeStage() =>
         _hasScene ? NativeStage(_activeRequest.Mode) : FoliaNativeStage.None;
 
+    private void PrepareNativePipelines(FoliaNativeStage stage, CancellationToken token)
+    {
+        switch (stage)
+        {
+            case FoliaNativeStage.Hanabi:
+                _hanabiSky ??= Pipeline("LyricMaterials", "Fullscreen", "HanabiSkyPS", preparation: token);
+                break;
+            case FoliaNativeStage.Metaphor:
+                _inkField ??= StagePipeline("Stage", "SpriteVS", "InkFieldPS", token, new BlendDescription(Blend.One, Blend.One, Blend.One, Blend.One),
+                    Format.R16G16B16A16_Float, Format.R16G16B16A16_Float, depth: false);
+                _inkDevelop ??= Pipeline("LyricMaterials", "Fullscreen", "InkDevelopPS", preparation: token);
+                break;
+            case FoliaNativeStage.Nebbia:
+                var maximum = new BlendDescription(Blend.One, Blend.One, Blend.One, Blend.One);
+                maximum.RenderTarget[0].BlendOperation = BlendOperation.Max;
+                maximum.RenderTarget[0].BlendOperationAlpha = BlendOperation.Max;
+                _windowMask ??= StagePipeline("Stage", "SpriteVS", "WindowMaskPS", token, maximum, Format.R8G8B8A8_UNorm);
+                _windowScene ??= Pipeline("LyricMaterials", "Fullscreen", "NebbiaPS", preparation: token);
+                _windowFogPipeline ??= Pipeline("LyricMaterials", "Fullscreen", "NebbiaFogPS", preparation: token);
+                break;
+        }
+    }
+
     private void PrepareStageTargets(FoliaNativeStage stage)
     {
         if (stage == _targetStage)
@@ -55,23 +79,11 @@ internal sealed unsafe partial class FoliaGpuEffect
         ReleaseStageTargets();
         switch (stage)
         {
-            case FoliaNativeStage.Hanabi:
-                _hanabiSky ??= Pipeline("LyricMaterials", "Fullscreen", "HanabiSkyPS");
-                break;
             case FoliaNativeStage.Metaphor:
-                _inkField ??= StagePipeline("Stage", "SpriteVS", "InkFieldPS", new BlendDescription(Blend.One, Blend.One, Blend.One, Blend.One),
-                    Format.R16G16B16A16_Float, Format.R16G16B16A16_Float, depth: false);
                 _stageRtv = _device.CreateDescriptorHeap(new(DescriptorHeapType.RenderTargetView, 1));
                 _inkTint = StageTarget(Format.R16G16B16A16_Float, _size.Width, _size.Height, 0);
-                _inkDevelop ??= Pipeline("LyricMaterials", "Fullscreen", "InkDevelopPS");
                 break;
             case FoliaNativeStage.Nebbia:
-                var maximum = new BlendDescription(Blend.One, Blend.One, Blend.One, Blend.One);
-                maximum.RenderTarget[0].BlendOperation = BlendOperation.Max;
-                maximum.RenderTarget[0].BlendOperationAlpha = BlendOperation.Max;
-                _windowMask ??= StagePipeline("Stage", "SpriteVS", "WindowMaskPS", maximum, Format.R8G8B8A8_UNorm);
-                _windowScene ??= Pipeline("LyricMaterials", "Fullscreen", "NebbiaPS");
-                _windowFogPipeline ??= Pipeline("LyricMaterials", "Fullscreen", "NebbiaFogPS");
                 _stageRtv = _device.CreateDescriptorHeap(new(DescriptorHeapType.RenderTargetView, 2));
                 _windowWidth = Math.Max(1, (_size.Width + 1) / 2);
                 _windowHeight = Math.Max(1, (_size.Height + 1) / 2);
@@ -85,12 +97,14 @@ internal sealed unsafe partial class FoliaGpuEffect
         Descriptors();
     }
 
-    private ID3D12PipelineState StagePipeline(string file, string vs, string ps, in BlendDescription blend, Format color, Format geometry = Format.Unknown, bool depth = true)
+    private ID3D12PipelineState StagePipeline(string file, string vs, string ps, CancellationToken token, in BlendDescription blend,
+        Format color, Format geometry = Format.Unknown, bool depth = true)
     {
+        token.ThrowIfCancellationRequested();
         string source = FoliaShaderLibrary.Background(file);
         bool multipleTargets = geometry != Format.Unknown;
         bool mesh = multipleTargets && depth;
-        return GpuPipelineCache.Create(_device, new GraphicsPipelineStateDescription
+        var description = new GraphicsPipelineStateDescription
         {
             RootSignature = _root,
             VertexShader = ShaderCompiler.Compile(source, vs, "vs_5_0"),
@@ -103,7 +117,10 @@ internal sealed unsafe partial class FoliaGpuEffect
             SampleMask = uint.MaxValue,
             RasterizerState = new() { CullMode = CullMode.None, FillMode = FillMode.Solid },
             DepthStencilState = new() { DepthEnable = mesh, DepthWriteMask = DepthWriteMask.All, DepthFunc = ComparisonFunction.LessEqual, StencilEnable = false }
-        }, $"Folia/{_rootLayoutKey}/v10/{file}/{vs}/{ps}/{color}/{geometry}/{mesh}");
+        };
+        token.ThrowIfCancellationRequested();
+        return GpuPipelineCache.CreateBackgroundGraphics(_device, description,
+            $"Folia/{_rootLayoutKey}/v10/{file}/{vs}/{ps}/{color}/{geometry}/{mesh}", _pipelineGeneration);
     }
 
     private CpuDescriptorHandle NativeRtv(int slot) => _stageRtv!.GetCPUDescriptorHandleForHeapStart() + slot * _rtvStride;

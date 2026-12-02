@@ -19,7 +19,8 @@ internal static class RenderCacheFile
         {
             string path = Path.Combine(directory, key + ".bin");
             if (!File.Exists(path)) return null;
-            using var stream = File.OpenRead(path);
+            // Maintenance can unlink or replace this artifact while this handle reads the original bytes.
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             Span<byte> header = stackalloc byte[HeaderSize];
             stream.ReadExactly(header);
             if (!header[..8].SequenceEqual("SPCACHE1"u8)) return null;
@@ -63,7 +64,9 @@ internal static class RenderCacheFile
                 stream.Write(header);
                 stream.Write(payload);
             }
-            File.Move(temporary, path, overwrite: true);
+            // Replace accepts open readers that share deletion on Windows.
+            if (File.Exists(path)) File.Replace(temporary, path, destinationBackupFileName: null);
+            else File.Move(temporary, path, overwrite: true);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException) { AppLog.Caught(ex); return false; }

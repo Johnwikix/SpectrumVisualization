@@ -94,7 +94,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
     private ReconstructionMode _superResolutionMode;
     private string _preset = "k";
     private readonly ID3D12DescriptorHeap _descriptors;
-    private readonly TracePipeline _tracePipeline;
+    private TracePipeline? _tracePipeline;
     private readonly ID3D12RootSignature _resolveRoot;
     private readonly ID3D12PipelineState _resolve, _resolveRaw, _resolveScale;
     private ID3D12Resource? _resolveInput;
@@ -112,6 +112,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
 
     internal bool DenoiserAvailable { get; private set; }
     internal bool DenoisingDisabled { get; private set; }
+    internal bool TraceReady => _tracePipeline != null;
     internal bool RayReconstructionAvailable { get; private set; }
     internal bool RayReconstructionActive { get; private set; }
     internal ID3D12Resource SurfaceDepth => Signal(MachiDxrSignal.Depth);
@@ -134,8 +135,8 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             _stride = (int)device.GetDescriptorHandleIncrementSize(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView);
             _descriptors = Keep(device.CreateDescriptorHeap(new(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView,
                 FrameSlots * DescriptorsPerFrame, DescriptorHeapFlags.ShaderVisible)));
-            _tracePipeline = tracePipeline ?? Keep(new TracePipeline(_device));
-            _dispatch = _tracePipeline.Dispatch;
+            _tracePipeline = tracePipeline;
+            _dispatch = tracePipeline?.Dispatch ?? default;
             _resolveRoot = Keep(device.CreateRootSignature(new RootSignatureDescription1(RootSignatureFlags.None,
                 [Table(DescriptorRangeType.ShaderResourceView, ResolveDenoiserInputs, 0),
                     Table(DescriptorRangeType.ShaderResourceView, 1, ResolveDenoiserInputs),
@@ -164,6 +165,24 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         }
     }
 
+    // The effect owns the borrowed pipeline. Scene resources and SDKs are prepared
+    // on the render worker while the separate pipeline build is still running.
+    internal void InstallTracePipeline(TracePipeline pipeline)
+    {
+        if (pipeline.UsesInlineTraversal)
+        {
+            _primaryHits ??= CreatePrimaryHits();
+            CreateInlineEmitterBuffers();
+        }
+        _dispatch = pipeline.Dispatch;
+        _dispatch.Width = (uint)_width;
+        _dispatch.Height = (uint)_height;
+        _tracePipeline = pipeline;
+    }
+
+    private ID3D12Resource CreatePrimaryHits() =>
+        CreateBuffer(checked((ulong)_width * (uint)_height * 16), HeapType.Default, Write, ResourceFlags.AllowUnorderedAccess);
+
     /// <summary>Recreates screen-space resources after the caller drains the queue. Scene acceleration structures survive.</summary>
     internal void Resize(int width, int height) =>
         Resize(new(width, height, width, height), _superResolutionMode, _preset, _preferRayReconstruction, DenoisingDisabled);
@@ -176,7 +195,25 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         if (_renderSize == size && _superResolutionMode == mode && _preset == preset &&
             _preferRayReconstruction == preferRayReconstruction && DenoisingDisabled == disableDenoising && _sizeReady) return;
 
-        ReleaseSizeResources();
+        bool reuseTraceTargets = _sizeReady && _width == width && _height == height && DenoisingDisabled == disableDenoising;
+        bool outputChanged = _renderSize.OutputWidth != size.OutputWidth || _renderSize.OutputHeight != size.OutputHeight;
+        bool rayReconstructionChanged = _preferRayReconstruction != preferRayReconstruction;
+        bool rayReconstructionSupported = RayReconstructionAvailable;
+        // The stage dispatches NRD, reconstruction and graphics postprocessing
+        // on one list. Its SDK context must be recreated when trace targets change.
+        bool reuseSuperResolution = reuseTraceTargets && !outputChanged && !rayReconstructionChanged &&
+            !_superResolutionFailed && _superResolution?.TryReconfigure(mode, preset, size) == true;
+        if (!reuseTraceTargets) ReleaseSizeResources();
+        else
+        {
+            if (!reuseSuperResolution) DisposeSuperResolution();
+            if (outputChanged || rayReconstructionChanged || !RayReconstructionAvailable)
+            {
+                DisposeRayReconstruction();
+                RayReconstructionAvailable = RayReconstructionActive = _rayReconstructionChecked = false;
+                RayReconstructionResult = 0;
+            }
+        }
         _renderSize = size;
         _superResolutionMode = mode;
         _preset = preset;
@@ -186,30 +223,43 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         _height = height;
         _dispatch.Width = (uint)width;
         _dispatch.Height = (uint)height;
-        _historyValid = false;
+        _sizeReady = false;
+        ResetHistory();
         _frameIndex = 0;
         Array.Clear(_outputs);
         Array.Clear(_lyrics);
+        Array.Clear(_nrdBound);
         try
         {
-            if (_tracePipeline.UsesInlineTraversal)
-                _primaryHits = CreateBuffer(checked((ulong)width * (uint)height * 16), HeapType.Default, Write, ResourceFlags.AllowUnorderedAccess);
+            if (_tracePipeline?.UsesInlineTraversal == true) _primaryHits ??= CreatePrimaryHits();
             for (int i = 0; i < _signals.Length; i++)
-                if (AllocateTraceSignal((MachiDxrSignal)i, mode))
-                    _signals[i] = Texture(SignalFormat(i));
+            {
+                var signal = (MachiDxrSignal)i;
+                if (AllocateTraceSignal(signal, mode) ||
+                    (_rayReconstruction != 0 && WritesTraceSignal(TraceGuides.RayReconstruction, signal)) ||
+                    (!disableDenoising && reuseSuperResolution &&
+                        signal is MachiDxrSignal.ReconstructionDepth or MachiDxrSignal.ReconstructionMotion))
+                {
+                    _signals[i] ??= Texture(SignalFormat(i));
+                }
+                else
+                {
+                    GpuGraphics.DisposeResource(_signals[i]);
+                    _signals[i] = null!;
+                }
+            }
             if (width != size.OutputWidth || height != size.OutputHeight || mode >= ReconstructionMode.XeSS)
-                _resolveInput = Texture(HdrFormat);
-            ReadOnlySpan<MachiDxrSignal> denoiserInputs = [
-                MachiDxrSignal.Diffuse, MachiDxrSignal.DiffuseSh, MachiDxrSignal.Specular, MachiDxrSignal.SpecularSh,
-                MachiDxrSignal.DiffuseFactor, MachiDxrSignal.SpecularFactor, MachiDxrSignal.Deterministic,
-                MachiDxrSignal.Reflection, MachiDxrSignal.Transmission, MachiDxrSignal.ViewZ,
-                MachiDxrSignal.ReflectionZ, MachiDxrSignal.TransmissionZ, MachiDxrSignal.Normal];
+                _resolveInput ??= Texture(HdrFormat);
+            else
+            {
+                GpuGraphics.DisposeResource(_resolveInput);
+                _resolveInput = null;
+            }
             for (int slot = 0; slot < FrameSlots; slot++)
             {
                 for (int i = 0; i < TraceOutputs; i++)
                     BindTraceOutput(slot, i);
-                for (int i = 0; i < denoiserInputs.Length; i++)
-                    BindResolveInput(slot, i, denoiserInputs[i]);
+                BindResolveInputs(slot);
                 var noisy = Signal(MachiDxrSignal.Noisy);
                 _device.CreateShaderResourceView(_resolveInput ?? noisy, null, Cpu(slot, ResolveScaledSource));
                 _device.CreateShaderResourceView(noisy, null, Cpu(slot, ResolveRawSource));
@@ -218,9 +268,17 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             }
             if (!DenoisingDisabled)
             {
-                if (_preferRayReconstruction) InitializeRayReconstruction();
-                if (!_preferRayReconstruction || !RayReconstructionAvailable)
+                if (_preferRayReconstruction && !_rayReconstructionChecked)
+                {
+                    if (rayReconstructionSupported && _width >= 32 && _height >= 32)
+                        _rayReconstructionChecked = RayReconstructionAvailable = true;
+                    else InitializeRayReconstruction();
+                }
+                if ((!_preferRayReconstruction || !RayReconstructionAvailable) && !DenoiserAvailable)
+                {
+                    if (_denoiserAttempted) ReleaseDenoisers();
                     InitializeDenoisers();
+                }
             }
             _sizeReady = true;
         }
@@ -238,18 +296,27 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         return WritesTraceSignal(guides, signal);
     }
 
-    private void BindResolveInput(int slot, int index, MachiDxrSignal signal)
+    private void BindResolveInputs(int slot)
     {
-        var descriptor = Cpu(slot, ResolveStart + index);
-        if (_signals[(int)signal] is { } resource)
-            _device.CreateShaderResourceView(resource, null, descriptor);
-        else
-            _device.CreateShaderResourceView(null, new ShaderResourceViewDescription
-            {
-                Format = SignalFormat((int)signal), ViewDimension = ShaderResourceViewDimension.Texture2D,
-                Shader4ComponentMapping = ShaderComponentMapping.Default,
-                Texture2D = new Texture2DShaderResourceView { MipLevels = 1 }
-            }, descriptor);
+        ReadOnlySpan<MachiDxrSignal> inputs = [
+            MachiDxrSignal.Diffuse, MachiDxrSignal.DiffuseSh, MachiDxrSignal.Specular, MachiDxrSignal.SpecularSh,
+            MachiDxrSignal.DiffuseFactor, MachiDxrSignal.SpecularFactor, MachiDxrSignal.Deterministic,
+            MachiDxrSignal.Reflection, MachiDxrSignal.Transmission, MachiDxrSignal.ViewZ,
+            MachiDxrSignal.ReflectionZ, MachiDxrSignal.TransmissionZ, MachiDxrSignal.Normal];
+        for (int i = 0; i < inputs.Length; i++)
+        {
+            var signal = inputs[i];
+            var descriptor = Cpu(slot, ResolveStart + i);
+            if (_signals[(int)signal] is { } resource)
+                _device.CreateShaderResourceView(resource, null, descriptor);
+            else
+                _device.CreateShaderResourceView(null, new ShaderResourceViewDescription
+                {
+                    Format = SignalFormat((int)signal), ViewDimension = ShaderResourceViewDimension.Texture2D,
+                    Shader4ComponentMapping = ShaderComponentMapping.Default,
+                    Texture2D = new Texture2DShaderResourceView { MipLevels = 1 }
+                }, descriptor);
+        }
     }
 
     private void ReleaseSizeResources()
@@ -257,22 +324,17 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         _sizeReady = false;
         DisposeRayReconstruction();
         DisposeSuperResolution();
-        DestroyDenoisers();
+        ReleaseDenoisers();
         _primaryHits?.Dispose();
         _primaryHits = null;
         _resolveInput?.Dispose();
         _resolveInput = null;
         foreach (var signal in _signals) signal?.Dispose();
         Array.Clear(_signals);
-        foreach (var texture in _denoised) texture?.Dispose();
-        Array.Clear(_denoised);
         RayReconstructionAvailable = false;
         RayReconstructionActive = false;
         _rayReconstructionChecked = false;
-        Array.Clear(_nrdBound);
-        DenoiserAvailable = false;
-        _denoiserAttempted = false;
-        RayReconstructionResult = DenoiserResult = 0;
+        RayReconstructionResult = 0;
     }
 
     internal void ResetHistory()
@@ -302,6 +364,16 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             foreach (var texture in _denoised) texture?.Dispose();
             Array.Clear(_denoised);
         }
+    }
+
+    private void ReleaseDenoisers()
+    {
+        DestroyDenoisers();
+        foreach (var texture in _denoised) texture?.Dispose();
+        Array.Clear(_denoised);
+        Array.Clear(_nrdBound);
+        DenoiserAvailable = _denoiserAttempted = false;
+        DenoiserResult = 0;
     }
 
     private T Keep<T>(T item) where T : IDisposable
@@ -452,6 +524,14 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
                 }
             }
         }
+        else if (_denoiserAttempted)
+        {
+            // The previous frame has completed and this frame only uses RR. Restore
+            // the source descriptors before releasing NRD's textures and contexts.
+            for (int slot = 0; slot < FrameSlots; slot++)
+                if (_nrdBound[slot]) BindResolveInputs(slot);
+            ReleaseDenoisers();
+        }
         _historyValid = true;
         _previousSamplesPerPixel = frame.SamplesPerPixel;
         _previousMaxBounces = frame.MaxBounces;
@@ -465,9 +545,10 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
     private void RecordTrace(ID3D12GraphicsCommandList4 list, int frameSlot, int offset,
         TraceGuides guides)
     {
+        var tracePipeline = _tracePipeline!;
         TransitionTraceSignals(list, Read, Write, guides);
         list.SetDescriptorHeaps(_descriptors);
-        list.SetComputeRootSignature(_tracePipeline.TraceRoot);
+        list.SetComputeRootSignature(tracePipeline.TraceRoot);
         list.SetComputeRootConstantBufferView(0, _constantBuffer.GPUVirtualAddress + (uint)offset);
         list.SetComputeRootShaderResourceView(1, _tlas.GPUVirtualAddress);
         list.SetComputeRootShaderResourceView(2, _vertices.GPUVirtualAddress);
@@ -478,7 +559,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         list.SetComputeRootShaderResourceView(7, _emitters.GPUVirtualAddress);
         list.SetComputeRootShaderResourceView(8, _emitterPdf.GPUVirtualAddress);
         list.SetComputeRootShaderResourceView(9, _analyticLights.GPUVirtualAddress + (ulong)(frameSlot * _analyticSlotBytes));
-        if (_tracePipeline.InlineTrace is { } inline)
+        if (tracePipeline.InlineTrace is { } inline)
         {
             uint x = (uint)(_width + 7) / 8, y = (uint)(_height + 7) / 8;
             list.SetComputeRootUnorderedAccessView(10, _primaryHits!.GPUVirtualAddress);
@@ -494,7 +575,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         }
         else
         {
-            list.SetPipelineState1(_tracePipeline.Trace!);
+            list.SetPipelineState1(tracePipeline.Trace!);
             list.DispatchRays(_dispatch);
         }
         TransitionTraceSignals(list, Write, Read, guides);

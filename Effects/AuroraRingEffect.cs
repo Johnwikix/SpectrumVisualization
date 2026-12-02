@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Threading;
+using System.Threading.Tasks;
 using Windows.Foundation;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
@@ -85,7 +86,10 @@ namespace WinExSpectrumTest.Effects
         private MediaChange? _pendingMedia;
         private CoverChange? _pendingCover;
         private sealed record MediaChange(string? Title, string? Artist, IRandomAccessStreamReference? Thumbnail, int Version);
-        private sealed record CoverChange(CanvasBitmap? Bitmap, Color Primary, Color[] Palette);
+        private sealed record CoverChange(CanvasBitmap? Bitmap, Color Primary, Color[] Palette)
+        {
+            internal static readonly CoverChange Empty = new(null, default, []);
+        }
         private string _textAnimation = "none";
         private bool _animateTextChange;
         private float _lastFontOpacity = -1;
@@ -106,9 +110,10 @@ namespace WinExSpectrumTest.Effects
         // CanvasAnimatedControl does not have one until it is loaded.
         private CanvasDevice? _deviceField;
         private CanvasDevice Device => _deviceField ??= _control.Device;
-        private CanvasTextFormat _titleFormat = null!;
-        private CanvasTextFormat _artistFormat = null!;
-        private CanvasTextFormat _timeFormat = null!;
+        private int _deviceResourcesInvalidated;
+        private CanvasTextFormat? _titleFormat;
+        private CanvasTextFormat? _artistFormat;
+        private CanvasTextFormat? _timeFormat;
         private readonly AnimatedTrackText _titleText = new();
         private readonly AnimatedTrackText _artistText = new();
         private CanvasTextLayout? _titleLayout => _titleText.Layout;
@@ -116,8 +121,14 @@ namespace WinExSpectrumTest.Effects
         private CanvasTextLayout? _timeLayout;
         private CanvasRenderTarget? _textLayer;          // 白色文字离屏层（软阴影源）
         private bool _textLayerDirty = true;
+        private Vector2 _textLayerOrigin;
+        private float _textLayerDpi;
+        private int _textLayerWidth, _textLayerHeight;
+        private bool _textLayerFullSize;
         private ShadowEffect? _shadowInner;
         private ShadowEffect? _shadowOuter;
+        private Color _shadowTextColor;
+        private float _shadowStrength;
         private CanvasGeometry? _clipCircle;
         private float _clipCircleRadius = -1f;
         private bool _clipDirty = true;
@@ -132,7 +143,10 @@ namespace WinExSpectrumTest.Effects
         private float _outerRadius;
         private float _albumRadius;
         private float _spectrumInner;
-        private float _lastTimeSecond = -1;
+        private int _lastTimeSecond = -1;
+        private double _lastDuration;
+        private float _timeLayoutWidth;
+        private float _timeLayoutFontSize;
         private bool _layoutsDirty = true;
 
         // Subtitle & taskbar safe-inset state (render thread owns layouts; inset crosses threads atomically).
@@ -174,42 +188,19 @@ namespace WinExSpectrumTest.Effects
         {
             _services = services;
             _control = services.Control;
-            _titleFormat = new CanvasTextFormat
-            {
-                FontSize = 17,
-                FontWeight = FontWeights.SemiBold,
-                HorizontalAlignment = CanvasHorizontalAlignment.Center,
-                WordWrapping = CanvasWordWrapping.NoWrap,
-                TrimmingSign = CanvasTrimmingSign.Ellipsis,
-                TrimmingGranularity = CanvasTextTrimmingGranularity.Character,
-            };
-            _artistFormat = new CanvasTextFormat
-            {
-                FontSize = 14,
-                FontWeight = FontWeights.Normal,
-                HorizontalAlignment = CanvasHorizontalAlignment.Center,
-                WordWrapping = CanvasWordWrapping.NoWrap,
-                TrimmingSign = CanvasTrimmingSign.Ellipsis,
-                TrimmingGranularity = CanvasTextTrimmingGranularity.Character,
-            };
-            _timeFormat = new CanvasTextFormat
-            {
-                FontSize = 11.5f,
-                FontWeight = FontWeights.Normal,
-                HorizontalAlignment = CanvasHorizontalAlignment.Center,
-                WordWrapping = CanvasWordWrapping.NoWrap,
-            };
-            _services.Media.MediaTextChanged += OnMediaTextChanged;
-            _services.Media.PlaybackChanged += OnPlaybackChanged;
-            _services.Media.TimelineChanged += OnTimelineChanged;
-
+            EnsureBandMapping();
             // 回放缓存：效果页切换回来时 SMTC 不会重新推送（推送只在曲目/状态变化时
             // 发生），从服务的快照恢复，避免"从 Sonic 切回 Aurora 信息丢失"。
             MediaInfoService media = _services.Media;
-            if (media.CurrentTitle is not null || media.CurrentArtist is not null)
+            lock (_mediaGate)
             {
-                OnMediaTextChanged(media.CurrentTitle, media.CurrentArtist, media.CurrentThumbnail);
+                media.MediaTextChanged += OnMediaTextChanged;
+                var track = media.CurrentTrack;
+                if (track.Title is not null || track.Artist is not null)
+                    OnMediaTextChanged(track.Title, track.Artist, track.Thumbnail);
             }
+            media.PlaybackChanged += OnPlaybackChanged;
+            media.TimelineChanged += OnTimelineChanged;
             _isPlaying = media.IsPlaying;
             _timelineBase = media.Position;
             if (_isPlaying) _timelineWatch.Start();
@@ -219,9 +210,12 @@ namespace WinExSpectrumTest.Effects
             {
                 _adaptiveColorTimer = _control.DispatcherQueue.CreateTimer();
                 _adaptiveColorTimer.Interval = TimeSpan.FromSeconds(1);
-                _adaptiveColorTimer.Tick += (_, _) => RefreshAdaptiveTextColor();
+                _adaptiveColorTimer.Tick += OnAdaptiveColorTick;
             }
         }
+
+        private void OnAdaptiveColorTick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args) =>
+            RefreshAdaptiveTextColor();
 
         /// <summary>采样窗口外围环带亮度（或激活的烘焙材质均值），经滞回判定黑/白文字色（DesktopLyrics 同款）。</summary>
         private void RefreshAdaptiveTextColor()
@@ -303,14 +297,18 @@ namespace WinExSpectrumTest.Effects
                         _palette = cover.Palette;
                     }
                 }
+                // Keep the existing cover-removal transition for the next frame.
+                if (change is { Thumbnail: null } && (_albumArt != null || _previousAlbumArt != null))
+                    _pendingCover = CoverChange.Empty;
             }
-            if (change != null) LoadThumbnail(change.Thumbnail, change.Version);
+            if (change?.Thumbnail is { } thumbnail) QueueThumbnailLoad(thumbnail, change.Version);
         }
 
         private void OnPlaybackChanged(bool playing)
         {
             _control.DispatcherQueue.TryEnqueue(() =>
             {
+                if (_disposed) return;
                 _isPlaying = playing;
                 if (!playing) _timelineWatch.Reset();
                 else if (!_timelineWatch.IsRunning) _timelineWatch.Start();
@@ -321,66 +319,75 @@ namespace WinExSpectrumTest.Effects
         {
             _control.DispatcherQueue.TryEnqueue(() =>
             {
+                if (_disposed) return;
                 _timelineBase = position;
                 _timelineWatch.Reset();
                 if (_isPlaying) _timelineWatch.Start();
             });
         }
 
-        private async void LoadThumbnail(IRandomAccessStreamReference? thumbnail, int version)
+        private void QueueThumbnailLoad(IRandomAccessStreamReference thumbnail, int version)
+        {
+            // WinRT thumbnail operations can complete synchronously for cached artwork.
+            // Take the device reference on the game loop before queueing the decode.
+            var device = Device;
+            _ = Task.Run(async () =>
+            {
+                try { await LoadThumbnailAsync(device, thumbnail, version).ConfigureAwait(false); }
+                catch (Exception error) { AppLog.Caught(error); }
+            });
+        }
+
+        private async Task LoadThumbnailAsync(CanvasDevice device, IRandomAccessStreamReference thumbnail, int version)
         {
             if (!IsCurrentThumbnail(version)) return;
             CanvasBitmap? bitmap = null;
-            var (primary, palette) = AuroraCoverPalette.Extract([]);
+            CoverChange cover = CoverChange.Empty;
             try
             {
-                if (thumbnail != null)
+                using var stream = await thumbnail.OpenReadAsync();
+                if (!IsCurrentThumbnail(version)) return;
+                bitmap = await CanvasBitmap.LoadAsync(device, stream);
+                if (!IsCurrentThumbnail(version))
                 {
-                    using var stream = await thumbnail.OpenReadAsync();
-                    if (!IsCurrentThumbnail(version)) return;
-                    bitmap = await CanvasBitmap.LoadAsync(Device, stream);
-                    if (!IsCurrentThumbnail(version))
-                    {
-                        bitmap.Dispose();
-                        return;
-                    }
-
-                    // 16x16 CPU 解码：均色作主色，再做 HSV 直方图取 4 色调色板。
-                    // 仅在曲目变更时运行，允许少量分配。
-                    stream.Seek(0);
-                    var decoder = await BitmapDecoder.CreateAsync(stream);
-                    if (!IsCurrentThumbnail(version))
-                    {
-                        bitmap.Dispose();
-                        return;
-                    }
-                    var transform = new BitmapTransform
-                    {
-                        ScaledWidth = 16,
-                        ScaledHeight = 16,
-                        InterpolationMode = BitmapInterpolationMode.Fant,
-                    };
-                    var pixelData = await decoder.GetPixelDataAsync(
-                        BitmapPixelFormat.Rgba8,
-                        BitmapAlphaMode.Straight,
-                        transform,
-                        ExifOrientationMode.IgnoreExifOrientation,
-                        ColorManagementMode.ColorManageToSRgb);
-                    if (!IsCurrentThumbnail(version))
-                    {
-                        bitmap.Dispose();
-                        return;
-                    }
-                    byte[] pixels = pixelData.DetachPixelData();
-
-                    (primary, palette) = AuroraCoverPalette.Extract(pixels);
+                    bitmap.Dispose();
+                    return;
                 }
+
+                // 16x16 CPU 解码：均色作主色，再做 HSV 直方图取 4 色调色板。
+                stream.Seek(0);
+                var decoder = await BitmapDecoder.CreateAsync(stream);
+                if (!IsCurrentThumbnail(version))
+                {
+                    bitmap.Dispose();
+                    return;
+                }
+                var transform = new BitmapTransform
+                {
+                    ScaledWidth = 16,
+                    ScaledHeight = 16,
+                    InterpolationMode = BitmapInterpolationMode.Fant,
+                };
+                var pixelData = await decoder.GetPixelDataAsync(
+                    BitmapPixelFormat.Rgba8,
+                    BitmapAlphaMode.Straight,
+                    transform,
+                    ExifOrientationMode.IgnoreExifOrientation,
+                    ColorManagementMode.ColorManageToSRgb);
+                if (!IsCurrentThumbnail(version))
+                {
+                    bitmap.Dispose();
+                    return;
+                }
+                var (primary, palette) = AuroraCoverPalette.Extract(pixelData.DetachPixelData());
+                cover = new CoverChange(bitmap, primary, palette);
             }
             catch (Exception caughtException)
             {
                 AppLog.Caught(caughtException);
                 bitmap?.Dispose();
                 bitmap = null;
+                cover = CoverChange.Empty;
             }
 
             lock (_mediaGate)
@@ -391,13 +398,33 @@ namespace WinExSpectrumTest.Effects
                     return;
                 }
                 _pendingCover?.Bitmap?.Dispose();
-                _pendingCover = new CoverChange(bitmap, primary, palette);
+                _pendingCover = cover;
             }
         }
 
         private bool IsCurrentThumbnail(int version)
         {
             lock (_mediaGate) return !_disposed && version == _thumbnailVersion;
+        }
+
+        internal void InvalidateDeviceResources() => Volatile.Write(ref _deviceResourcesInvalidated, 1);
+
+        private void RefreshDeviceResources()
+        {
+            if (Volatile.Read(ref _deviceResourcesInvalidated) == 0) return;
+            Interlocked.Exchange(ref _deviceResourcesInvalidated, 0);
+            lock (_mediaGate)
+            {
+                int version = ++_thumbnailVersion;
+                _pendingCover?.Bitmap?.Dispose();
+                _pendingCover = null;
+                if (_pendingMedia is { } pending)
+                    _pendingMedia = pending with { Version = version };
+                else if (_lastThumbnailRef is { } thumbnail)
+                    _pendingMedia = new MediaChange(_title, _artist, thumbnail, version);
+            }
+            ReleaseDeviceResources();
+            _layoutsDirty = _subtitleLayoutDirty = _clipDirty = true;
         }
 
         public void OnResize(float width, float height)
@@ -453,6 +480,7 @@ namespace WinExSpectrumTest.Effects
 
         public void Update(double elapsedSeconds)
         {
+            RefreshDeviceResources();
             float dt = (float)Math.Clamp(elapsedSeconds, 0.0, 0.1);
             string textAnimation = AnimatedTrackText.NormalizeEffect(_services.Settings.SmtcTextAnimation);
             if (_textAnimation != textAnimation)
@@ -550,25 +578,44 @@ namespace WinExSpectrumTest.Effects
                 _textFade = Math.Min(1f, _textFade + Math.Clamp(dt * 3f, 0f, 1f));
                 _textLayerDirty = true;   // 淡入期间离屏层透明度同步
             }
+        }
 
-            // 时间文本每秒重建（渲染线程）
+        private float TrackFontSize => 17f * Math.Clamp(_outerRadius / 256f, 0.55f, 1.6f);
+
+        private void UpdateTimeLayout(bool drawTrackText)
+        {
             double duration = _services.Media.Duration.TotalSeconds;
-            if (duration > 1.0)
+            if (drawTrackText && duration > 1.0)
             {
                 double elapsed = _timelineBase.TotalSeconds + (_timelineWatch.IsRunning ? _timelineWatch.Elapsed.TotalSeconds : 0);
                 int currentSecond = (int)elapsed;
-                if (currentSecond != _lastTimeSecond || _timeLayout == null)
+                float width = TextFrameWidth;
+                float fontSize = TrackFontSize * 0.68f;
+                if (_timeLayout != null && currentSecond == _lastTimeSecond && duration == _lastDuration && fontSize == _timeLayoutFontSize)
                 {
-                    _lastTimeSecond = currentSecond;
-                    _timeLayout?.Dispose();
-                    _timeLayout = new CanvasTextLayout(
-                        Device,
-                        FormatTime(elapsed) + " / " + FormatTime(duration),
-                        _timeFormat,
-                        TextFrameWidth,
-                        20f);
-                    _textLayerDirty = true;
+                    if (width != _timeLayoutWidth)
+                    {
+                        _timeLayout.RequestedSize = new Size(width, 20);
+                        _timeLayoutWidth = width;
+                        _textLayerDirty = true;
+                    }
+                    return;
                 }
+                _timeFormat ??= new CanvasTextFormat
+                {
+                    HorizontalAlignment = CanvasHorizontalAlignment.Center,
+                    WordWrapping = CanvasWordWrapping.NoWrap,
+                };
+                _timeFormat.FontSize = fontSize;
+                var layout = new CanvasTextLayout(Device, FormatTime(elapsed) + " / " + FormatTime(duration),
+                    _timeFormat, width, 20f);
+                _timeLayout?.Dispose();
+                _timeLayout = layout;
+                _lastTimeSecond = currentSecond;
+                _lastDuration = duration;
+                _timeLayoutFontSize = fontSize;
+                _timeLayoutWidth = width;
+                _textLayerDirty = true;
             }
             else if (_timeLayout != null)
             {
@@ -583,24 +630,37 @@ namespace WinExSpectrumTest.Effects
         {
             _layoutsDirty = false;
             float maxTextWidth = TextFrameWidth;
-            float fontSize = 17f * Math.Clamp(_outerRadius / 256f, 0.55f, 1.6f);
-            _titleFormat.FontSize = fontSize;
-            _artistFormat.FontSize = fontSize * 0.82f;
-            _timeFormat.FontSize = fontSize * 0.68f;
-
-            _titleText.SetText(Device, _title, _titleFormat, maxTextWidth, fontSize * 1.4f,
-                _textAnimation, _animateTextChange);
-            _artistText.SetText(Device, _artist, _artistFormat, maxTextWidth, fontSize * 1.2f,
-                _textAnimation, _animateTextChange);
+            float fontSize = TrackFontSize;
+            if (_titleFormat != null || !string.IsNullOrEmpty(_title))
+            {
+                _titleFormat ??= CreateTrackTextFormat(FontWeights.SemiBold);
+                _titleFormat.FontSize = fontSize;
+                _titleText.SetText(Device, _title, _titleFormat, maxTextWidth, fontSize * 1.4f,
+                    _textAnimation, _animateTextChange);
+            }
+            if (_artistFormat != null || !string.IsNullOrEmpty(_artist))
+            {
+                _artistFormat ??= CreateTrackTextFormat(FontWeights.Normal);
+                _artistFormat.FontSize = fontSize * 0.82f;
+                _artistText.SetText(Device, _artist, _artistFormat, maxTextWidth, fontSize * 1.2f,
+                    _textAnimation, _animateTextChange);
+            }
             _animateTextChange = false;
-            _timeLayout?.Dispose();
-            _timeLayout = null;
-            _lastTimeSecond = -1;
             _textLayerDirty = true;
         }
 
+        private static CanvasTextFormat CreateTrackTextFormat(FontWeight weight) => new()
+        {
+            FontWeight = weight,
+            HorizontalAlignment = CanvasHorizontalAlignment.Center,
+            WordWrapping = CanvasWordWrapping.NoWrap,
+            TrimmingSign = CanvasTrimmingSign.Ellipsis,
+            TrimmingGranularity = CanvasTextTrimmingGranularity.Character,
+        };
+
         public void Draw(CanvasDrawingSession session, float width, float height)
         {
+            RefreshDeviceResources();
             if (width != _width || height != _height)
             {
                 OnResize(width, height);
@@ -616,15 +676,10 @@ namespace WinExSpectrumTest.Effects
             {
                 RebuildSubtitleLayouts();
             }
-            if (_clipDirty && _clipCircleRadius < 0f)
-            {
-                _clipCircle?.Dispose();
-                _clipCircle = CanvasGeometry.CreateCircle(session, _centerX, _centerY, _albumRadius);
-                _clipCircleRadius = _albumRadius;
-                _clipDirty = false;
-            }
-
-            if (_services.Settings.IsDrawRoundSpectrum)
+            bool drawTrackText = _services.Settings.IsDrawRoundSpectrum;
+            // Build the time layout with the size and font of the frame that will draw it.
+            UpdateTimeLayout(drawTrackText);
+            if (drawTrackText)
             {
                 DrawProgressRing(session);
                 DrawRippleRings(session);
@@ -637,14 +692,10 @@ namespace WinExSpectrumTest.Effects
                 DrawPlainSpectrum(session, width, _contentHeight > 0f ? _contentHeight : height);
             }
 
-            bool drawTrackText = _services.Settings.IsDrawRoundSpectrum;
             bool drawSubtitle = _subtitleOriginalLayout != null || _subtitleTranslationLayout != null;
-            if (drawTrackText || drawSubtitle)
-            {
-                DrawTextShadows(session);
-                if (drawTrackText) DrawTrackInfoForeground(session);
-                if (drawSubtitle) DrawSubtitleForeground(session);
-            }
+            DrawTextShadows(session, drawTrackText, drawSubtitle);
+            if (drawTrackText) DrawTrackInfoForeground(session);
+            if (drawSubtitle) DrawSubtitleForeground(session);
         }
 
         private void DrawProgressRing(CanvasDrawingSession session)
@@ -771,7 +822,7 @@ namespace WinExSpectrumTest.Effects
 
         private void DrawAlbumArt(CanvasDrawingSession session)
         {
-            if ((_albumArt == null && _previousAlbumArt == null) || _clipCircle == null) return;
+            if (_albumArt == null && _previousAlbumArt == null) return;
             // Quantize the pulse radius so the clip geometry is only rebuilt when the
             // quantized value flips (avoids allocating a new geometry every frame).
             float radius = MathF.Round(_albumRadius * (1f + (_services.Settings.CoverPulseEnabled ? Math.Clamp(_bass, 0f, 1f) * 0.05f : 0f)) * 2f) * 0.5f;
@@ -990,39 +1041,42 @@ namespace WinExSpectrumTest.Effects
             return new CanvasTextLayout(Device, text, format, 16384f, 1024f);
         }
 
-        private void DrawTextShadows(CanvasDrawingSession session)
+        private void DrawTextShadows(CanvasDrawingSession session, bool drawTrackText, bool drawSubtitle)
         {
             float opacity = Math.Clamp(_services.Settings.FontOpacity, 0f, 1f);
-            if (opacity <= 0f) return;
-
-            EnsureTextLayer();
-
-            // 可调软阴影（music_player Win2D 渲染器同款）：文字以白色离屏渲染进
-            // _textLayer，ShadowEffect 从其 alpha 生成高斯模糊阴影；阴影色 = 文字色
-            // 反相，强度 0-100 拆内外两层（模糊量与偏移分层，观感与参考一致）。
             float strength = Math.Clamp(_services.Settings.FontShadow, 0f, 100f) / 100f;
-            if (strength > 0f && _textLayer != null)
+            bool drawTrackShadow = drawTrackText && (byte)(255 * opacity * _textFade) > 0
+                && (_titleLayout != null || _artistLayout != null || _timeLayout != null);
+            if (opacity <= 0f || strength <= 0f || (!drawTrackShadow && !drawSubtitle)
+                || !EnsureTextLayer(opacity, drawTrackShadow))
             {
-                Color textColor = _textColor;
-                Color inverse = Color.FromArgb(255, (byte)(255 - textColor.R), (byte)(255 - textColor.G), (byte)(255 - textColor.B));
-
-                if (_shadowInner == null) _shadowInner = new ShadowEffect();
-                _shadowInner.Source = _textLayer;
-                _shadowInner.BlurAmount = 6f;
-                _shadowInner.ShadowColor = Color.FromArgb((byte)(255 * strength * 0.85f), inverse.R, inverse.G, inverse.B);
-
-                if (_shadowOuter == null) _shadowOuter = new ShadowEffect();
-                _shadowOuter.Source = _textLayer;
-                _shadowOuter.BlurAmount = 16f;
-                _shadowOuter.ShadowColor = Color.FromArgb((byte)(255 * strength * 0.45f), inverse.R, inverse.G, inverse.B);
-
-                var old = session.Transform;
-                session.Transform = Matrix3x2.CreateTranslation(1.5f, 1.5f) * old;
-                session.DrawImage(_shadowInner);
-                session.Transform = Matrix3x2.CreateTranslation(4f, 4f) * old;
-                session.DrawImage(_shadowOuter);
-                session.Transform = old;
+                ReleaseTextLayer();
+                return;
             }
+
+            // Generate the two soft shadows from the white text layer's alpha.
+            _shadowInner ??= new ShadowEffect { Source = _textLayer, BlurAmount = 6f };
+            _shadowOuter ??= new ShadowEffect { Source = _textLayer, BlurAmount = 16f };
+            Color textColor = _textColor;
+            if (_shadowTextColor != textColor || _shadowStrength != strength)
+            {
+                _shadowTextColor = textColor;
+                _shadowStrength = strength;
+                byte red = (byte)(255 - textColor.R);
+                byte green = (byte)(255 - textColor.G);
+                byte blue = (byte)(255 - textColor.B);
+                _shadowInner.ShadowColor = Color.FromArgb((byte)(255 * strength * 0.85f), red, green, blue);
+                _shadowOuter.ShadowColor = Color.FromArgb((byte)(255 * strength * 0.45f), red, green, blue);
+            }
+            var old = session.Transform;
+            try
+            {
+                session.Transform = Matrix3x2.CreateTranslation(_textLayerOrigin + new Vector2(1.5f, 1.5f)) * old;
+                session.DrawImage(_shadowInner);
+                session.Transform = Matrix3x2.CreateTranslation(_textLayerOrigin + new Vector2(4f, 4f)) * old;
+                session.DrawImage(_shadowOuter);
+            }
+            finally { session.Transform = old; }
         }
 
         private void DrawTrackInfoForeground(CanvasDrawingSession session)
@@ -1086,69 +1140,139 @@ namespace WinExSpectrumTest.Effects
             titlePos = _titleLayout != null
                 ? new Vector2(frameX, textY)
                 : default;
-            if (!string.IsNullOrEmpty(_title) || _titleText.IsAnimating) textY += _titleFormat.FontSize * 1.4f;
+            float fontSize = TrackFontSize;
+            if (!string.IsNullOrEmpty(_title) || _titleText.IsAnimating) textY += fontSize * 1.4f;
             artistPos = _artistLayout != null
                 ? new Vector2(frameX, textY)
                 : default;
-            if (!string.IsNullOrEmpty(_artist) || _artistText.IsAnimating) textY += _artistFormat.FontSize * 1.4f;
+            if (!string.IsNullOrEmpty(_artist) || _artistText.IsAnimating) textY += fontSize * 0.82f * 1.4f;
             timePos = _timeLayout != null
                 ? new Vector2(frameX, textY + 2f)
                 : default;
         }
 
-        /// <summary>把全部文字以白色渲染进离屏层（阴影从其 alpha 生成）；布局/曲目/秒数/
-        /// 动画变化时置脏；静止时复用，过渡期间与前景文字使用同一动画进度。</summary>
-        private void EnsureTextLayer()
+        // Crop static text to pixel-aligned glyph bounds and reuse texture capacity
+        // across resize. Animated glyphs can leave their layout bounds.
+        private bool EnsureTextLayer(float opacity, bool drawTrackText)
         {
-            if (_width <= 0 || _height <= 0) return;
+            if (_width <= 0 || _height <= 0) return false;
             float dpi = _control.Dpi;
-            if (_textLayer == null
-                || MathF.Abs((float)_textLayer.Size.Width - _width) > 0.5f
-                || MathF.Abs((float)_textLayer.Size.Height - _height) > 0.5f
-                || MathF.Abs(_textLayer.Dpi - dpi) > 0.1f)
-            {
-                _textLayer?.Dispose();
-                _textLayer = new CanvasRenderTarget(Device, _width, _height, dpi);
-                _textLayerDirty = true;
-            }
-            if (!_textLayerDirty) return;
-            _textLayerDirty = false;
+            if (_textLayer != null && !_textLayerDirty && _textLayerDpi == dpi) return true;
 
-            float opacity = Math.Clamp(_services.Settings.FontOpacity, 0f, 1f);
+            GetTextPositions(out Vector2 titlePos, out Vector2 artistPos, out Vector2 timePos);
+            float scale = dpi / 96f;
+            int canvasWidth = (int)MathF.Round(_width * scale);
+            int canvasHeight = (int)MathF.Round(_height * scale);
+            int left = 0, top = 0, right = canvasWidth, bottom = canvasHeight;
+            const int block = 64;
+            bool fullSize = drawTrackText && (_titleText.IsAnimating || _artistText.IsAnimating);
+            if (!fullSize)
+            {
+                Rect ink = default;
+                if (drawTrackText)
+                {
+                    ink = IncludeTextBounds(ink, _titleLayout, titlePos);
+                    ink = IncludeTextBounds(ink, _artistLayout, artistPos);
+                    ink = IncludeTextBounds(ink, _timeLayout, timePos);
+                }
+                ink = IncludeTextBounds(ink, _subtitleOriginalLayout, _subtitleOriginalPos);
+                ink = IncludeTextBounds(ink, _subtitleTranslationLayout, _subtitleTranslationPos);
+                if (ink.Width <= 0 || ink.Height <= 0) return false;
+
+                const int padding = 2; // Preserve glyph antialiasing at the edges of the layer.
+                // Align the crop to pixel blocks to keep blur sampling stable as the bounds move.
+                left = Math.Max(0, ((int)Math.Floor(ink.Left * scale) - padding) / block * block);
+                top = Math.Max(0, ((int)Math.Floor(ink.Top * scale) - padding) / block * block);
+                right = Math.Min(canvasWidth, (int)Math.Ceiling(ink.Right * scale) + padding);
+                bottom = Math.Min(canvasHeight, (int)Math.Ceiling(ink.Bottom * scale) + padding);
+            }
+            int width = right - left;
+            int height = bottom - top;
+            if (width <= 0 || height <= 0) return false;
+            int availableWidth = canvasWidth - left;
+            int availableHeight = canvasHeight - top;
+            if (_textLayer == null || _textLayerDpi != dpi || _textLayerFullSize != fullSize
+                || _textLayerWidth < width || _textLayerHeight < height
+                || _textLayerWidth > availableWidth || _textLayerHeight > availableHeight)
+            {
+                // Reserve at most one small block beyond the visible static text.
+                int layerWidth = Math.Min(availableWidth, (width + block - 1) / block * block);
+                int layerHeight = Math.Min(availableHeight, (height + block - 1) / block * block);
+                var next = new CanvasRenderTarget(Device, layerWidth / scale, layerHeight / scale, dpi);
+                var previous = _textLayer;
+                _textLayer = next;
+                _textLayerDpi = dpi;
+                _textLayerWidth = layerWidth;
+                _textLayerHeight = layerHeight;
+                _textLayerFullSize = fullSize;
+                if (_shadowInner != null) _shadowInner.Source = next;
+                if (_shadowOuter != null) _shadowOuter.Source = next;
+                previous?.Dispose();
+            }
+            _textLayerOrigin = new Vector2(left / scale, top / scale);
+
             byte trackAlpha = (byte)(255 * opacity * _textFade);
             byte subtitleBaseAlpha = (byte)(255 * opacity);
-            using CanvasDrawingSession s = _textLayer.CreateDrawingSession();
-            s.Clear(Color.FromArgb(0, 0, 0, 0));
-            if (opacity <= 0f) return;
-
-            if (_services.Settings.IsDrawRoundSpectrum && trackAlpha > 0)
+            using (CanvasDrawingSession s = _textLayer.CreateDrawingSession())
             {
-                Color white = Color.FromArgb(trackAlpha, 255, 255, 255);
-                GetTextPositions(out Vector2 titlePos, out Vector2 artistPos, out Vector2 timePos);
-                if (_titleLayout != null) _titleText.Draw(s, titlePos, white);
-                if (_artistLayout != null)
+                s.Clear(Color.FromArgb(0, 0, 0, 0));
+                s.Transform = Matrix3x2.CreateTranslation(-_textLayerOrigin);
+                if (drawTrackText)
                 {
-                    white.A = (byte)(trackAlpha * 0.62f);
-                    _artistText.Draw(s, artistPos, white);
+                    Color white = Color.FromArgb(trackAlpha, 255, 255, 255);
+                    if (_titleLayout != null) _titleText.Draw(s, titlePos, white);
+                    if (_artistLayout != null)
+                    {
+                        white.A = (byte)(trackAlpha * 0.62f);
+                        _artistText.Draw(s, artistPos, white);
+                    }
+                    if (_timeLayout != null)
+                    {
+                        white.A = (byte)(trackAlpha * 0.45f);
+                        s.DrawTextLayout(_timeLayout, timePos, white);
+                    }
                 }
-                if (_timeLayout != null)
+                if (_subtitleOriginalLayout != null)
                 {
-                    white.A = (byte)(trackAlpha * 0.45f);
-                    s.DrawTextLayout(_timeLayout, timePos, white);
+                    s.DrawTextLayout(_subtitleOriginalLayout, _subtitleOriginalPos,
+                        Color.FromArgb((byte)(subtitleBaseAlpha * LyricSubtitleLayout.OriginalOpacity), 255, 255, 255));
+                }
+                if (_subtitleTranslationLayout != null)
+                {
+                    s.DrawTextLayout(_subtitleTranslationLayout, _subtitleTranslationPos,
+                        Color.FromArgb((byte)(subtitleBaseAlpha * LyricSubtitleLayout.TranslationOpacity), 255, 255, 255));
                 }
             }
-
-            if (_subtitleOriginalLayout != null)
-            {
-                s.DrawTextLayout(_subtitleOriginalLayout, _subtitleOriginalPos,
-                    Color.FromArgb((byte)(subtitleBaseAlpha * LyricSubtitleLayout.OriginalOpacity), 255, 255, 255));
-            }
-            if (_subtitleTranslationLayout != null)
-            {
-                s.DrawTextLayout(_subtitleTranslationLayout, _subtitleTranslationPos,
-                    Color.FromArgb((byte)(subtitleBaseAlpha * LyricSubtitleLayout.TranslationOpacity), 255, 255, 255));
-            }
+            _textLayerDirty = false;
+            return true;
         }
+
+        private static Rect IncludeTextBounds(Rect area, CanvasTextLayout? layout, Vector2 position)
+        {
+            if (layout == null) return area;
+            Rect ink = layout.DrawBounds;
+            if (ink.Width <= 0 || ink.Height <= 0) return area;
+            double left = ink.Left + position.X;
+            double top = ink.Top + position.Y;
+            if (area.Width <= 0) return new Rect(left, top, ink.Width, ink.Height);
+
+            double right = Math.Max(area.Right, ink.Right + position.X);
+            double bottom = Math.Max(area.Bottom, ink.Bottom + position.Y);
+            left = Math.Min(area.Left, left);
+            top = Math.Min(area.Top, top);
+            return new Rect(left, top, right - left, bottom - top);
+        }
+
+        private void ReleaseTextLayer()
+        {
+            if (_textLayer == null) return;
+            if (_shadowInner != null) _shadowInner.Source = null;
+            if (_shadowOuter != null) _shadowOuter.Source = null;
+            _textLayer.Dispose();
+            _textLayer = null;
+            _textLayerDirty = true;
+        }
+
 
         private static string FormatTime(double seconds)
         {
@@ -1283,23 +1407,43 @@ namespace WinExSpectrumTest.Effects
             _services.Media.MediaTextChanged -= OnMediaTextChanged;
             _services.Media.PlaybackChanged -= OnPlaybackChanged;
             _services.Media.TimelineChanged -= OnTimelineChanged;
-            _adaptiveColorTimer?.Stop();
-            _titleText.Dispose();
-            _artistText.Dispose();
-            _timeLayout?.Dispose();
-            _subtitleOriginalLayout?.Dispose();
-            _subtitleTranslationLayout?.Dispose();
+            if (_adaptiveColorTimer is { } timer)
+            {
+                timer.Stop();
+                timer.Tick -= OnAdaptiveColorTick;
+                _adaptiveColorTimer = null;
+            }
+            ReleaseDeviceResources();
             _subtitleOriginalFormat?.Dispose();
             _subtitleTranslationFormat?.Dispose();
+            _titleFormat?.Dispose();
+            _artistFormat?.Dispose();
+            _timeFormat?.Dispose();
+        }
+
+        private void ReleaseDeviceResources()
+        {
+            _deviceField = null;
+            _titleText.ResetLayout();
+            _artistText.ResetLayout();
+            _timeLayout?.Dispose();
+            _timeLayout = null;
+            _subtitleOriginalLayout?.Dispose();
+            _subtitleOriginalLayout = null;
+            _subtitleTranslationLayout?.Dispose();
+            _subtitleTranslationLayout = null;
             _clipCircle?.Dispose();
-            _textLayer?.Dispose();
+            _clipCircle = null;
+            ReleaseTextLayer();
             _shadowInner?.Dispose();
+            _shadowInner = null;
             _shadowOuter?.Dispose();
+            _shadowOuter = null;
+            _shadowStrength = 0;
             _albumArt?.Dispose();
+            _albumArt = null;
             _previousAlbumArt?.Dispose();
-            _titleFormat.Dispose();
-            _artistFormat.Dispose();
-            _timeFormat.Dispose();
+            _previousAlbumArt = null;
         }
     }
 }

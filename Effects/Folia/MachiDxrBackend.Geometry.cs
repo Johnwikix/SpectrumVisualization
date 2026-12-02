@@ -268,14 +268,16 @@ internal sealed unsafe partial class MachiDxrBackend
         }
         _emitters = Upload<Emitter>(CollectionsMarshal.AsSpan(emitters));
         _emitterPdf = Upload<float>(pdf);
-        if (_tracePipeline.UsesInlineTraversal)
-        {
-            // Keep frequently sampled lighting tables in GPU-local memory on discrete adapters.
-            _emittersUpload = _emitters;
-            _emitterPdfUpload = _emitterPdf;
-            _emitters = SceneBuffer((ulong)emitters.Count * (uint)sizeof(Emitter), HeapType.Default, ResourceStates.CopyDest);
-            _emitterPdf = SceneBuffer((ulong)pdf.Length * sizeof(float), HeapType.Default, ResourceStates.CopyDest);
-        }
+        if (_tracePipeline?.UsesInlineTraversal == true) CreateInlineEmitterBuffers();
+    }
+
+    private void CreateInlineEmitterBuffers()
+    {
+        // Keep frequently sampled lighting tables in GPU-local memory on discrete adapters.
+        _emittersUpload = _emitters;
+        _emitterPdfUpload = _emitterPdf;
+        _emitters = SceneBuffer(_emittersUpload.Description.Width, HeapType.Default, ResourceStates.CopyDest);
+        _emitterPdf = SceneBuffer(_emitterPdfUpload.Description.Width, HeapType.Default, ResourceStates.CopyDest);
     }
 
     private static AliasEntry[] BuildAliasTable(ReadOnlySpan<float> weights, float inverseWeight)
@@ -307,6 +309,7 @@ internal sealed unsafe partial class MachiDxrBackend
 
     private void RecordGeometry(ID3D12GraphicsCommandList4 commands, int slot, ReadOnlySpan<Matrix4x4> actorTransforms, in MachiDxrFrame frame)
     {
+        bool inlineTraversal = _tracePipeline!.UsesInlineTraversal;
         if (!actorTransforms.IsEmpty && actorTransforms.Length != _instances.Length - 1)
             throw new ArgumentException("Machi requires one transform for each scene actor.", nameof(actorTransforms));
         bool changed = !_sceneBuilt || _oceanVertexCount > 0;
@@ -337,7 +340,7 @@ internal sealed unsafe partial class MachiDxrBackend
             commands.CopyResource(_indices, _indicesUpload);
             commands.ResourceBarrierTransition(_vertices, ResourceStates.CopyDest, Read);
             commands.ResourceBarrierTransition(_indices, ResourceStates.CopyDest, Read);
-            if (_tracePipeline.UsesInlineTraversal)
+            if (inlineTraversal)
             {
                 commands.CopyResource(_emitters, _emittersUpload);
                 commands.CopyResource(_emitterPdf, _emitterPdfUpload);
@@ -366,7 +369,7 @@ internal sealed unsafe partial class MachiDxrBackend
             // The host has completed this frame slot's first submission before reuse.
             ReleaseUpload(_verticesUpload);
             ReleaseUpload(_indicesUpload);
-            if (_tracePipeline.UsesInlineTraversal)
+            if (inlineTraversal)
             {
                 ReleaseUpload(_emittersUpload);
                 ReleaseUpload(_emitterPdfUpload);

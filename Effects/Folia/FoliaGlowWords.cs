@@ -84,6 +84,14 @@ internal sealed class FoliaGlowWords
     }
     internal FoliaPreparedLine ClassicLine(int index, FoliaPreparedLine fallback) => (uint)index < (uint)_classic.Length ? _classic[index] : fallback;
 
+    internal void ResetLayout()
+    {
+        _position = double.NaN;
+        HandoffTime = 0;
+        Handoff?.ResetLayout();
+        Chat?.ResetLayout();
+    }
+
     internal static float CharGlow(in FoliaPreparedGlyph glyph, double time, double wordEnd)
     {
         float progress = (float)((time - glyph.Start) / Math.Max(.001, (glyph.End - glyph.Start) * 6));

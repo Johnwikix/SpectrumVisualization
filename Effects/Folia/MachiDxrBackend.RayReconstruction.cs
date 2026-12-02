@@ -140,6 +140,9 @@ internal sealed unsafe partial class MachiDxrBackend
         var depth = denoised ? Signal(MachiDxrSignal.ReconstructionDepth) : SurfaceDepth;
         var motion = Signal(denoised ? MachiDxrSignal.ReconstructionMotion : MachiDxrSignal.Motion);
         SuperResolutionResult = _superResolution!.Execute(commands, _resolveInput!, depth, motion, null, output, lens, temporal, seconds);
+        // XeSS leaves descriptor bindings on this list. Discard them before the
+        // fallback compute dispatch or the caller's graphics passes.
+        if (_superResolutionMode == ReconstructionMode.XeSS) commands.ClearState(null);
         if (SuperResolutionResult != 0)
         {
             _superResolutionFailed = true;

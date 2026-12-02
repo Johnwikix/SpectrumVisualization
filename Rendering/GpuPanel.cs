@@ -108,7 +108,11 @@ internal sealed partial class GpuPanel : SwapChainPanel
         {
             try
             {
-                // Pending binds are still acknowledged during shutdown; the worker will then detach.
+                if (_stopping && swapChain != 0)
+                {
+                    completed.SetResult();
+                    return;
+                }
                 // Commit buffer dimensions and inverse-DPI transform in the same UI callback.
                 if (swapChain != 0)
                 {

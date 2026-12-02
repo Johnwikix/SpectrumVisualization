@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Threading;
 using Vortice.Direct3D;
 using Vortice.Direct3D12;
 using Vortice.DXGI;
@@ -26,7 +27,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _settings = settings;
         _forceCpuGlyphs = forceCpuGlyphs;
         _glyphStore = new();
-        _preparation = new(_glyphStore);
+        _preparation = new(_glyphStore, PrepareScenePipelines);
     }
     internal const string EffectId = "folia";
     private const int Capacity = 32768;
@@ -34,6 +35,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     private SpectrumAnalyzer _analyzer = null!;
     private ID3D12RootSignature _root = null!;
     private string _rootLayoutKey = null!;
+    private long _pipelineGeneration;
     private ID3D12DescriptorHeap _srv = null!, _rtv = null!, _dsv = null!;
     private ID3D12Resource _constants = null!, _instances = null!;
     // Root CBV addresses in the shared upload buffer must be 256-byte aligned.
@@ -52,19 +54,20 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     private FoliaTempera _tempera = new();
     private FoliaMonet _monet = new();
     private int _stageGraphicsCount;
-    private ID3D12PipelineState _clockwork = null!;
+    private ID3D12PipelineState? _clockwork;
     private ID3D12Resource? _clockVertices;
     private Vector4* _clockTransforms;
     private float[]? _clockMesh;
 
     private FoliaBloom? _bloom;
-    private ID3D12PipelineState _lightField = null!;
+    private FoliaBloom.Pipelines? _bloomPipelines;
+    private ID3D12PipelineState? _lightField;
     private ID3D12PipelineState _vignette = null!;
-    private ID3D12PipelineState _sora = null!;
-    private ID3D12PipelineState _print = null!;
-    private ID3D12PipelineState _sonnetComposite = null!;
+    private ID3D12PipelineState? _sora;
+    private ID3D12PipelineState? _print;
+    private ID3D12PipelineState? _sonnetComposite;
     private readonly FoliaRealtimeMotion _realtimeMotion = new();
-    private string _lastMode = "", _lastBackground = "", _lastImageEffect = "";
+    private string _lastMode = "", _lastBackground = "";
     private bool _lastCoverBackground;
     private int _lastSubtitleFontSize = -1;
     private const double TrackPauseGraceSeconds = .25;
@@ -89,7 +92,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
                     || _metaphorShot >= 0 && shot >= 0 && shot != _metaphorShot;
             }
             return _upload is { Complete: true } upload && upload.Scene.Request.Matches(request) && ChangesSceneTopology(request)
-                || _lastImageEffect != _settings.FoliaImageEffect || _lastCoverBackground != _settings.FoliaCoverBackground
+                || _lastCoverBackground != _settings.FoliaCoverBackground
                 || _nativeStage == FoliaNativeStage.Nebbia && NebbiaWindowSetting() != _nebbiaWindowSetting
                 || metaphorCut;
         }
@@ -100,7 +103,8 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     private FoliaInstance* _mapped;
     private FoliaInstance[] _prepared = null!;
     private readonly ID3D12PipelineState?[] _backgrounds = new ID3D12PipelineState?[8];
-    private ID3D12PipelineState _copy = null!, _sprites = null!, _screenSprites = null!;
+    private ID3D12PipelineState _copy = null!, _sprites = null!;
+    private ID3D12PipelineState? _screenSprites;
     private ID3D12PipelineState? _temporalCopy;
     private readonly ID3D12Resource?[] _textures = new ID3D12Resource?[7];
     private readonly ID3D12Resource?[] _uploads = new ID3D12Resource?[6];
@@ -111,10 +115,11 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     private readonly FoliaMonetDrift _monetDrift = new();
     private readonly FoliaLatent _latent = new();
     private ID3D12Resource? _latentTarget;
-    private ID3D12PipelineState _latentComposite = null!;
+    private ID3D12PipelineState? _latentComposite;
     private double _backgroundTime, _lineAmbient;
     private int _lineIndex = int.MinValue;
     private GpuRenderSize _size;
+    private bool _sizeTargetsReady;
     private bool _temporal, _depthReadable, _disposed;
     private TemporalFrame _frame;
     private FoliaTextAtlas? _atlas;
@@ -125,11 +130,13 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     public ID3D12Resource Depth => _depth!;
     public ID3D12Resource Motion => _motion!;
     public ID3D12Resource Reactive => _reactive!;
+    public bool CanPresentFrame => _hasScene || _scenePreparationFailed;
 
     public void Initialize(in GpuEffectServices services)
     {
         _device = services.Device;
         _analyzer = services.Analyzer;
+        _pipelineGeneration = GpuPipelineCache.Generation;
         _glyphAtlas = new(_device, _glyphStore, _forceCpuGlyphs);
         _srvStride = (int)_device.GetDescriptorHandleIncrementSize(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView);
         _rtvStride = (int)_device.GetDescriptorHandleIncrementSize(DescriptorHeapType.RenderTargetView);
@@ -154,22 +161,16 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
              new RootParameter1(RootParameterType.ConstantBufferView,new RootDescriptor1(3,0),ShaderVisibility.Vertex),
              new RootParameter1(RootParameterType.ShaderResourceView,new RootDescriptor1(7,0),ShaderVisibility.Vertex)],
             [Sampler(0, TextureAddressMode.Clamp), Sampler(1, TextureAddressMode.Wrap)]), out _rootLayoutKey);
+        var initialSize = services.InitialSize;
+        if (initialSize.OutputWidth > 0 && initialSize.OutputHeight > 0)
+        {
+            _size = initialSize;
+            RequestScene(DesiredScene(playback.Song));
+        }
         _backgrounds[0] = Pipeline("Stage", "Fullscreen", "PS");
-        string[] paper = ["mesh-gradient", "dithering", "image-dithering", "fluted-glass", "paper-texture", "halftone-dots", "lens-distortion"];
-        for (int i = 0; i < paper.Length; i++)
-            _backgrounds[i + 1] = Pipeline(paper[i], "Fullscreen", "PS");
         _copy = Pipeline("Stage", "Fullscreen", "CopyPS");
         _sprites = Pipeline("Stage", "SpriteVS", "SpritePS", sprites: true);
-        _screenSprites = Pipeline("Stage", "SpriteVS", "SpritePS", sprites: true, screen: true);
-        _lightField = Pipeline("Lumiere", "Fullscreen", "PS");
         _vignette = Pipeline("Stage", "Fullscreen", "VignettePS", sprites: true);
-        _backgroundSnapshot = Pipeline("Stage", "Fullscreen", "BackgroundSnapshotPS");
-        _backgroundBlend = Pipeline("Stage", "Fullscreen", "BackgroundBlendPS", sprites: true);
-        _print = Pipeline("Print", "Fullscreen", "PS");
-        _sonnetComposite = Pipeline("Sonnet", "Fullscreen", "PS", sprites: true);
-        _sora = Pipeline("Sora", "VS", "PS", sprites: true);
-        _latentComposite = Pipeline("Stage", "Fullscreen", "LatentCompositePS");
-        _clockwork = Pipeline("Stage", "ClockworkVS", "ClockworkPS", sprites: true);
         SetImage(2, 128, 128, FoliaAssets.Noise(), Format.B8G8R8A8_UNorm);
         _atlas = FoliaTextAtlas.Placeholder;
         _song = FoliaSong.Empty;
@@ -179,12 +180,68 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _modeAtlasSource = _atlas;
     }
 
-    private static StaticSamplerDescription Sampler(uint index, TextureAddressMode address) => new(index, Filter.MinMagMipLinear, address, address, address, 0, 0, ComparisonFunction.Never, StaticBorderColor.TransparentBlack, 0, float.MaxValue, ShaderVisibility.All, 0);
-    private ID3D12PipelineState Pipeline(string file, string vs, string ps, bool sprites = false, bool temporal = false, bool screen = false)
+    // The preparation worker publishes the ready scene only after these immutable
+    // PSOs are available. The render worker retains the previous scene while it waits.
+    private void PrepareScenePipelines(FoliaSceneRequest request, CancellationToken token)
     {
+        var stage = NativeStage(request.Mode);
+        PrepareModePipelines(request.Mode, token);
+        PrepareNativePipelines(stage, token);
+        if (request.Mode is "lumiere" or "hanabi")
+            _bloomPipelines ??= new(_device, _pipelineGeneration, token);
+        if (stage == FoliaNativeStage.None)
+            PrepareBackgroundPipelines(request.Background, request.ImageEffectIndex, token);
+        if (request.PrepareBackgroundTransition)
+            PrepareBackgroundTransitionPipelines(token);
+    }
+
+    private void PrepareModePipelines(string mode, CancellationToken token)
+    {
+        switch (mode)
+        {
+            case "pendolo":
+                _clockwork ??= Pipeline("Stage", "ClockworkVS", "ClockworkPS", sprites: true, preparation: token);
+                break;
+            case "sonnet":
+                _screenSprites ??= Pipeline("Stage", "SpriteVS", "SpritePS", sprites: true, screen: true, preparation: token);
+                _sonnetComposite ??= Pipeline("Sonnet", "Fullscreen", "PS", sprites: true, preparation: token);
+                break;
+            case "tempera":
+                _print ??= Pipeline("Print", "Fullscreen", "PS", preparation: token);
+                break;
+            case "lumiere":
+                _lightField ??= Pipeline("Lumiere", "Fullscreen", "PS", preparation: token);
+                break;
+        }
+    }
+
+    private void PrepareBackgroundPipelines(string background, int imageEffect, CancellationToken token)
+    {
+        switch (background)
+        {
+            case "latent":
+                _backgrounds[1] ??= Pipeline("mesh-gradient", "Fullscreen", "PS", preparation: token);
+                _backgrounds[2] ??= Pipeline("dithering", "Fullscreen", "PS", preparation: token);
+                _latentComposite ??= Pipeline("Stage", "Fullscreen", "LatentCompositePS", preparation: token);
+                break;
+            case "nomand":
+                string shader = imageEffect == 0 ? "image-dithering" : FoliaSettings.ImageEffects[imageEffect];
+                _backgrounds[3 + imageEffect] ??= Pipeline(shader, "Fullscreen", "PS", preparation: token);
+                break;
+            case "sora":
+                _sora ??= Pipeline("Sora", "VS", "PS", sprites: true, preparation: token);
+                break;
+        }
+    }
+
+    private static StaticSamplerDescription Sampler(uint index, TextureAddressMode address) => new(index, Filter.MinMagMipLinear, address, address, address, 0, 0, ComparisonFunction.Never, StaticBorderColor.TransparentBlack, 0, float.MaxValue, ShaderVisibility.All, 0);
+    private ID3D12PipelineState Pipeline(string file, string vs, string ps, bool sprites = false, bool temporal = false,
+        bool screen = false, CancellationToken? preparation = null)
+    {
+        preparation?.ThrowIfCancellationRequested();
         string shader = FoliaShaderLibrary.Background(file);
         int pipelineVersion = file == "Print" ? 13 : ps is "CopyPS" or "TemporalPS" ? 12 : 10;
-        return GpuPipelineCache.Create(_device, new GraphicsPipelineStateDescription
+        var description = new GraphicsPipelineStateDescription
         {
             RootSignature = _root,
             VertexShader = ShaderCompiler.Compile(shader, vs, "vs_5_0"),
@@ -197,7 +254,12 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             BlendState = screen ? new BlendDescription(Blend.One, Blend.InverseSourceColor, Blend.One, Blend.InverseSourceAlpha) : sprites ? BlendDescription.AlphaBlend : BlendDescription.Opaque,
             RasterizerState = new() { CullMode = CullMode.None, FillMode = FillMode.Solid },
             DepthStencilState = new() { DepthEnable = temporal, DepthWriteMask = DepthWriteMask.All, DepthFunc = ComparisonFunction.Always, StencilEnable = false }
-    }, $"Folia/{_rootLayoutKey}/v{pipelineVersion}/{file}/{vs}/{ps}/{sprites}/{temporal}/{screen}");
+        };
+        string layout = $"Folia/{_rootLayoutKey}/v{pipelineVersion}/{file}/{vs}/{ps}/{sprites}/{temporal}/{screen}";
+        preparation?.ThrowIfCancellationRequested();
+        return preparation.HasValue
+            ? GpuPipelineCache.CreateBackgroundGraphics(_device, description, layout, _pipelineGeneration)
+            : GpuPipelineCache.Create(_device, description, layout);
     }
 
     public void ConfigureTemporal(bool enabled)
@@ -211,21 +273,42 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
 
     public void Resize(in GpuRenderSize size)
     {
-        ResetBackgroundTransition();
-        ReleaseStageTargets();
+        bool renderSizeChanged = !_sizeTargetsReady || size.Width != _size.Width || size.Height != _size.Height;
+        bool layoutSizeChanged = size.OutputWidth != _size.OutputWidth || size.OutputHeight != _size.OutputHeight
+            || size.PixelsPerDip != _size.PixelsPerDip;
+        bool hasTemporalTargets = _depth != null && _motion != null && _reactive != null && _textures[6] != null;
+        bool updateTemporalTargets = renderSizeChanged || _temporal != hasTemporalTargets;
+        // A retry at this size must rebuild resources if any allocation below fails.
+        _sizeTargetsReady = false;
         _size = size;
-        GpuGraphics.DisposeResource(_textures[3]);
-        _textures[3] = Texture(Format.R16G16B16A16_Float, ResourceStates.PixelShaderResource, ResourceFlags.AllowRenderTarget);
-        _device.CreateRenderTargetView(_textures[3]!, null, Rtv(0));
-        if (_textures[4] != null)
+        if (layoutSizeChanged)
+            ResetBackgroundTransition();
+        RequestScene(DesiredScene(playback.Song));
+        if (renderSizeChanged)
         {
-            GpuGraphics.DisposeResource(_textures[4]);
-            _textures[4] = null;
-            CreateStageLayer();
+            ReleaseStageTargets();
+            GpuGraphics.DisposeResource(_textures[3]);
+            _textures[3] = Texture(Format.R16G16B16A16_Float, ResourceStates.PixelShaderResource, ResourceFlags.AllowRenderTarget);
+            _device.CreateRenderTargetView(_textures[3]!, null, Rtv(0));
+            if (_textures[4] != null)
+            {
+                GpuGraphics.DisposeResource(_textures[4]);
+                _textures[4] = null;
+                CreateStageLayer();
+            }
+            _bloom?.Resize(size.Width, size.Height, _textures[4]!);
+            if (_latentTarget != null)
+                ResizeLatent();
         }
-        _bloom?.Resize(size.Width, size.Height, _textures[4]!);
-        if (_latentTarget != null)
-            ResizeLatent();
+        if (updateTemporalTargets)
+            ResizeTemporalTargets(size);
+        if (renderSizeChanged || layoutSizeChanged || updateTemporalTargets)
+            Descriptors();
+        _sizeTargetsReady = true;
+    }
+
+    private void ResizeTemporalTargets(in GpuRenderSize size)
+    {
         GpuGraphics.DisposeResource(_depth);
         GpuGraphics.DisposeResource(_motion);
         GpuGraphics.DisposeResource(_reactive);
@@ -244,8 +327,6 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             _device.CreateRenderTargetView(_motion, null, Rtv(2));
             _device.CreateRenderTargetView(_reactive, null, Rtv(3));
         }
-        if (_atlas != null)
-            Descriptors();
     }
     private ID3D12Resource Texture(Format format, ResourceStates state, ResourceFlags flags) => _device.CreateCommittedResource(new HeapProperties(HeapType.Default), HeapFlags.None, ResourceDescription.Texture2D(format, (uint)_size.Width, (uint)_size.Height, 1, 1, 1, 0, flags), state);
     private CpuDescriptorHandle Rtv(int slot) => _rtv.GetCPUDescriptorHandleForHeapStart() + slot * _rtvStride;
@@ -287,6 +368,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         bool ambientPlaying = clock.Playing || awaitingTrack && _secondsSincePlaying < TrackPauseGraceSeconds;
         bool modeChanged = _lastMode != mode;
         bool backgroundChanged = _lastBackground != backgroundMode;
+        int imageEffectIndex = _hasScene ? _activeRequest.ImageEffectIndex : 0;
         bool seek = Math.Abs(position - _lastPosition) > .5;
         bool motionReset = songChanged || modeChanged || seek || elapsedSeconds > .25;
         bool localHistoryCut = showedSong != _lyricsVisible || !ReferenceEquals(previousScene, _activeScene)
@@ -301,7 +383,6 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _pendolo.Motion = mode == "pendolo" ? motion.Scale(_settings.FoliaPendoloMotionStrength) : default;
         _lastMode = mode;
         _lastBackground = backgroundMode;
-        _lastImageEffect = _settings.FoliaImageEffect;
         _lastCoverBackground = _settings.FoliaCoverBackground;
         _lastPosition = position;
         if (_lyricsVisible)
@@ -351,7 +432,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         }
         if (needsBloom && _bloom == null)
         {
-            _bloom = new FoliaBloom(_device);
+            _bloom = new FoliaBloom(_device, _bloomPipelines!);
             _bloom.Resize(_size.Width, _size.Height, _textures[4]!);
         }
         if (backgroundMode != "latent" && _latentTarget != null)
@@ -367,7 +448,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         }
         _data[0] = new(_size.Width, _size.Height, _size.OutputWidth, _size.OutputHeight);
         _data[1] = new(backgroundMode is "monet" or "nomand" ? (float)_backgroundTime : (float)_animation, (float)position, energy, (float)elapsedSeconds);
-        _data[2] = new(FoliaSettings.IndexOf(FoliaSettings.BackgroundModes, backgroundMode), FoliaSettings.IndexOf(FoliaSettings.LyricModes, mode), FoliaSettings.IndexOf(FoliaSettings.ImageEffects, _settings.FoliaImageEffect), 1);
+        _data[2] = new(FoliaSettings.IndexOf(FoliaSettings.BackgroundModes, backgroundMode), FoliaSettings.IndexOf(FoliaSettings.LyricModes, mode), imageEffectIndex, 1);
         _data[27] = _data[3];
         _data[3] = new(_temporal ? _frame.JitterX : 0, _temporal ? _frame.JitterY : 0,
             _frame.Reset ? 1 : 0, localHistoryCut ? 1 : 0);
@@ -479,6 +560,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         if (_upload is { } upload && upload.Scene.Request.Matches(_requested))
             upload.Record(commands);
         UploadImages(commands);
+        if (!CanPresentFrame) return;
         SetFoliaState(commands);
         if (_nativeStage == FoliaNativeStage.None)
             RecordSharedStage(commands);
@@ -499,7 +581,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
             commands.OMSetRenderTargets(Rtv(0));
             Bind(commands, 0);
-            commands.SetPipelineState(_sora);
+            commands.SetPipelineState(_sora!);
             commands.DrawInstanced(6, 150, 0, 0);
             commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
         }
@@ -550,7 +632,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             if (mode == 9 && _clockVertices != null)
             {
                 DrawSprites(commands, _backgroundCount, _stageGraphicsCount);
-                commands.SetPipelineState(_clockwork);
+                commands.SetPipelineState(_clockwork!);
                 commands.SetGraphicsRootConstantBufferView(5, _constants.GPUVirtualAddress + ClockConstantsOffset);
                 commands.SetGraphicsRootShaderResourceView(6, _clockVertices.GPUVirtualAddress);
                 commands.DrawInstanced((uint)(_clockMesh!.Length / 7), 1, 0, 0);
@@ -575,7 +657,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
             commands.OMSetRenderTargets(Rtv(0));
             Bind(commands, 1);
-            commands.SetPipelineState(_print);
+            commands.SetPipelineState(_print!);
             commands.DrawInstanced(3, 1, 0, 0);
             commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
         }
@@ -655,7 +737,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _upload = _activeScene = null;
         _glyphAtlas?.Dispose();
         _glyphStore.Dispose();
-        _hasScene = _hasRequest = _lyricsVisible = false;
+        _hasScene = _hasRequest = _scenePreparationFailed = _lyricsVisible = false;
         _atlas = null;
         _song = null;
         _modeAtlasSource = null;
@@ -696,6 +778,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         GpuGraphics.DisposeResource(_constants);
         GpuGraphics.DisposeResource(_lightField);
         _bloom?.Dispose();
+        GpuGraphics.DisposeResource(_bloomPipelines);
         GpuGraphics.DisposeResource(_vignette);
         ResetBackgroundTransition();
         GpuGraphics.DisposeResource(_backgroundSnapshot);

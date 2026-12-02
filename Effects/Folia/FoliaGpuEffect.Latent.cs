@@ -20,7 +20,7 @@ internal sealed unsafe partial class FoliaGpuEffect
         commands.ResourceBarrierTransition(_latentTarget!, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
         commands.OMSetRenderTargets(Rtv(4));
         Bind(commands, 3);
-        commands.SetPipelineState(_latentComposite);
+        commands.SetPipelineState(_latentComposite!);
         commands.DrawInstanced(3, 1, 0, 0);
         commands.ResourceBarrierTransition(_latentTarget!, ResourceStates.RenderTarget, ResourceStates.CopySource);
         commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.PixelShaderResource, ResourceStates.CopyDest);

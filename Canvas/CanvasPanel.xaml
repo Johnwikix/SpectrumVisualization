@@ -3,20 +3,12 @@
     x:Class="WinExSpectrumTest.Canvas.CanvasPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:canvas="using:Microsoft.Graphics.Canvas.UI.Xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="using:WinExSpectrumTest.Canvas"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
     <Grid x:Name="RenderHost">
-        <canvas:CanvasAnimatedControl
-            x:Name="SpectrumCanvasControl"
-            Paused="True"
-            VerticalAlignment="Stretch"
-            CreateResources="SpectrumCanvasControl_CreateResources"
-            Draw="SpectrumCanvasControl_Draw"
-            Update="SpectrumCanvasControl_Update" />
         <Border Margin="12" Padding="12,8" CornerRadius="8" HorizontalAlignment="Left" VerticalAlignment="Top"
             Canvas.ZIndex="10" IsHitTestVisible="False" MaxWidth="680"
             Background="{ThemeResource LayerFillColorDefaultBrush}"

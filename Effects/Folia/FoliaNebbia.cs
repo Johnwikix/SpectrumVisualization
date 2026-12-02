@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using Microsoft.Graphics.Canvas;
@@ -27,11 +28,31 @@ internal sealed partial class FoliaNebbia
     private readonly record struct Doodle(GlyphArt Art, GlyphPlacement Placement, double Start, double Duration);
     private readonly record struct PenLine(Vector2 From, Vector2 To, float Start, float End);
     private readonly record struct PenStroke(int First, int Count, float Start, float End);
+    private sealed record PenGeometry(Dictionary<FoliaGlyph, PenPath> Paths, Dictionary<string, int> StrokeCounts);
+    private static readonly ConditionalWeakTable<FoliaTextAtlas, PenGeometry> GeometryByAtlas = new();
 
     internal FoliaNebbia(FoliaTextAtlas atlas, in FoliaSceneRequest request, CancellationToken token)
     {
         _lines = atlas.Lines;
-        _paths = new(atlas.CharacterGlyphs.Count);
+        if (!GeometryByAtlas.TryGetValue(atlas, out var geometry))
+        {
+            geometry = PrepareGeometry(atlas, request.Family, request.Weight, token);
+            token.ThrowIfCancellationRequested();
+            GeometryByAtlas.AddOrUpdate(atlas, geometry);
+        }
+        _paths = geometry.Paths;
+        using var layout = FoliaSourcePlanner.CompileNativeStage(atlas, request, "nebbia", token, geometry.StrokeCounts);
+        _linePlans = PrepareWriting(layout.RootElement, request.Width, request.Height, token);
+        _goneThrough = new double[_linePlans.Length];
+        for (int i = 0; i < _goneThrough.Length; i++)
+            _goneThrough[i] = Math.Max(i == 0 ? 0 : _goneThrough[i - 1], _linePlans[i].Gone);
+    }
+
+    // Font outlines and normalized stroke medians depend on the atlas, independently
+    // of the viewport used to place the handwriting and model wet ink.
+    private static PenGeometry PrepareGeometry(FoliaTextAtlas atlas, string family, int weight, CancellationToken token)
+    {
+        var paths = new Dictionary<FoliaGlyph, PenPath>(atlas.CharacterGlyphs.Count);
         var wanted = new HashSet<int>();
         foreach (var pair in atlas.CharacterGlyphs)
             if (Rune.TryGetRuneAt(pair.Key, 0, out var rune) && rune.Utf16SequenceLength == pair.Key.Length && rune.Value > 127)
@@ -40,33 +61,29 @@ internal sealed partial class FoliaNebbia
         var device = CanvasDevice.GetSharedDevice();
         using var format = new CanvasTextFormat
         {
-            FontFamily = request.Family, FontSize = 96, FontWeight = new FontWeight { Weight = (ushort)request.Weight },
+            FontFamily = family, FontSize = 96, FontWeight = new FontWeight { Weight = (ushort)weight },
             WordWrapping = CanvasWordWrapping.NoWrap
         };
         var strokeCounts = new Dictionary<string, int>();
         foreach (var pair in atlas.CharacterGlyphs)
         {
             token.ThrowIfCancellationRequested();
-            if (string.IsNullOrWhiteSpace(pair.Key) || _paths.ContainsKey(pair.Value))
+            if (string.IsNullOrWhiteSpace(pair.Key) || paths.ContainsKey(pair.Value))
                 continue;
             if (Rune.TryGetRuneAt(pair.Key, 0, out var rune) && rune.Utf16SequenceLength == pair.Key.Length
                 && medians.TryGetValue(rune.Value, out var strokes))
             {
                 var path = PreparePath(strokes);
-                _paths.Add(pair.Value, path);
+                paths.Add(pair.Value, path);
                 strokeCounts.Add(pair.Key, path.Strokes.Length);
                 continue;
             }
             var segments = FoliaNebbiaStrokes.Estimate(device, format, pair.Key);
             if (segments.Length == 0)
                 continue;
-            _paths.Add(pair.Value, PreparePath(segments));
+            paths.Add(pair.Value, PreparePath(segments));
         }
-        using var layout = FoliaSourcePlanner.CompileNativeStage(atlas, request, "nebbia", token, strokeCounts);
-        _linePlans = PrepareWriting(layout.RootElement, request.Width, request.Height, token);
-        _goneThrough = new double[_linePlans.Length];
-        for (int i = 0; i < _goneThrough.Length; i++)
-            _goneThrough[i] = Math.Max(i == 0 ? 0 : _goneThrough[i - 1], _linePlans[i].Gone);
+        return new(paths, strokeCounts);
     }
 
     private static PenPath PreparePath(ReadOnlySpan<FoliaNebbiaStrokes.Segment> segments)

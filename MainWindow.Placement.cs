@@ -23,8 +23,11 @@ public sealed partial class MainWindow
         var preferred = _windows.PreferredDisplay(this);
         _usingFallbackDisplay = Settings.TargetDisplayId is not null && preferred is null;
         var target = Settings.TargetDisplayId is null ? savedDisplay ?? _windows.PrimaryDisplay : preferred ?? _windows.PrimaryDisplay;
-        if (target is not null)
-            ApplyWidgetPlacement(placement, target, center: target.RuntimeId != savedDisplay?.RuntimeId);
+        var initialSize = new SizeInt32(1024, 1024);
+        if (target is not null && target.WorkArea.Width > 0 && target.WorkArea.Height > 0)
+            ApplyWidgetPlacement(placement, target, center: target.RuntimeId != savedDisplay?.RuntimeId, initialSize: initialSize);
+        else
+            _appWindow.Resize(initialSize);
     }
 
     internal void SetDisplayPreference(string? targetDisplayId, VisualizerDisplay? target)
@@ -67,11 +70,11 @@ public sealed partial class MainWindow
         RememberWindowPlacement();
     }
 
-    private void ApplyWidgetPlacement(MainWindowPlacement? placement, VisualizerDisplay display, bool center)
+    private void ApplyWidgetPlacement(MainWindowPlacement? placement, VisualizerDisplay display, bool center, SizeInt32? initialSize = null)
     {
         var work = display.WorkArea;
         if (work.Width <= 0 || work.Height <= 0) return;
-        var size = _appWindow.Size;
+        var size = initialSize ?? _appWindow.Size;
         var bounds = placement is { HasValidBounds: true } validPlacement
             ? GetBounds(validPlacement) : new RectInt32(work.X, work.Y, size.Width, size.Height);
         bounds = FitWindowBounds(bounds, work, center);
@@ -84,11 +87,18 @@ public sealed partial class MainWindow
                 presenter.State != OverlappedPresenterState.Restored) presenter.Restore(activateWindow: false);
 
             // Move first so a DPI change cannot consume the desired physical client size.
-            _appWindow.Move(new PointInt32(bounds.X, bounds.Y));
+            var position = _appWindow.Position;
+            if (position.X != bounds.X || position.Y != bounds.Y)
+                _appWindow.Move(new PointInt32(bounds.X, bounds.Y));
             size = new SizeInt32(bounds.Width, bounds.Height);
-            _appWindow.Resize(size);
-            if (_appWindow.Size.Width != size.Width || _appWindow.Size.Height != size.Height)
+            var actualSize = _appWindow.Size;
+            if (actualSize.Width != size.Width || actualSize.Height != size.Height)
+            {
                 _appWindow.Resize(size);
+                actualSize = _appWindow.Size;
+                if (actualSize.Width != size.Width || actualSize.Height != size.Height)
+                    _appWindow.Resize(size);
+            }
 
             if (placement is { IsMaximized: true } && !Settings.WallpaperEnabled &&
                 _appWindow.Presenter is OverlappedPresenter maximized) maximized.Maximize();

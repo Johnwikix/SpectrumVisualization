@@ -30,7 +30,7 @@ internal sealed class GpuFramePacer : IDisposable
 
     internal void Reset() => _deadline = Stopwatch.GetTimestamp();
 
-    internal void Wait(double framesPerSecond)
+    internal void Wait(double framesPerSecond, long rebuildDeadline = long.MaxValue)
     {
         if (framesPerSecond != _rate)
         {
@@ -45,7 +45,8 @@ internal sealed class GpuFramePacer : IDisposable
         if (!double.IsFinite(framesPerSecond) || framesPerSecond < 1) framesPerSecond = 60;
         _deadline += Stopwatch.Frequency / framesPerSecond;
         long now = Stopwatch.GetTimestamp();
-        double remaining = _deadline - now;
+        double deadline = Math.Min(_deadline, rebuildDeadline);
+        double remaining = deadline - now;
         if (remaining <= 0)
         {
             _deadline = now;
@@ -54,7 +55,7 @@ internal sealed class GpuFramePacer : IDisposable
         long due = -Math.Max(1, (long)(remaining * 10_000_000 / Stopwatch.Frequency));
         if (!SetWaitableTimer(_timer.SafeWaitHandle, in due, 0, 0, 0, false))
             throw new Win32Exception(Marshal.GetLastWin32Error());
-        if (WaitHandle.WaitAny(_waits) == 0) Reset();
+        if (WaitHandle.WaitAny(_waits) == 0 || deadline < _deadline) Reset();
     }
 
     public void Dispose() => _timer.Dispose();

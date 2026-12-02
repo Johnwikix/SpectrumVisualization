@@ -1,6 +1,7 @@
 using ComputeSharp;
 using ComputeSharp.Interop;
 using System;
+using System.Threading.Tasks;
 using Vortice.Direct3D;
 using Vortice.Direct3D12;
 using Vortice.DXGI;
@@ -24,6 +25,7 @@ internal sealed unsafe partial class SonicGpuEffect(AppSettings settings) : IGpu
     private ID3D12PipelineState _terrain = null!;
     private ID3D12PipelineState _particles = null!;
     private ID3D12PipelineState? _temporalTerrain;
+    private Task? _rasterPreparation;
     private readonly FrameResources[] _buffers = [new(), new()];
     private FrameResources _buffer = null!;
     private int _frameIndex;
@@ -82,15 +84,28 @@ internal sealed unsafe partial class SonicGpuEffect(AppSettings settings) : IGpu
     public void Initialize(in GpuEffectServices services)
     {
         _device = services.Device;
+        // The fixed raster PSOs and ComputeSharp height field are independent.
+        // Overlap their cold setup while the host prepares its presentation resources.
+        bool prepareHeightField = services.InitialDetail > 0 && !SonicTopographyEffect.IsHeightFieldPipelineReady(services.Compute);
+        if (prepareHeightField) _rasterPreparation = Task.Run(PrepareRasterPipelines);
         SelectFrame(0);
         _simulation = new SonicTopographyEffect(services.Compute, services.Analyzer, settings);
-        _simulation.PrepareHeightFieldPipeline();
+        if (prepareHeightField)
+        {
+            _simulation.ConfigureHeightFields(services.InitialDetail, 1);
+            _simulation.PrepareHeightFieldPipeline(services.InitialDetail);
+        }
         _srv = _device.CreateDescriptorHeap(new(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView, 4, DescriptorHeapFlags.ShaderVisible));
         _dsv = _device.CreateDescriptorHeap(new(DescriptorHeapType.DepthStencilView, 2));
         _temporalRtv = _device.CreateDescriptorHeap(new(DescriptorHeapType.RenderTargetView, 4));
         _rtvStride = (int)_device.GetDescriptorHandleIncrementSize(DescriptorHeapType.RenderTargetView);
         _srvStride = (int)_device.GetDescriptorHandleIncrementSize(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView);
         _dsvStride = (int)_device.GetDescriptorHandleIncrementSize(DescriptorHeapType.DepthStencilView);
+        if (_rasterPreparation == null) PrepareRasterPipelines();
+    }
+
+    private void PrepareRasterPipelines()
+    {
         _root = _device.CreateRootSignature(new RootSignatureDescription1(RootSignatureFlags.AllowInputAssemblerInputLayout,
             [new RootParameter1(RootParameterType.ConstantBufferView, new RootDescriptor1(0, 0), ShaderVisibility.All),
              new RootParameter1(new RootDescriptorTable1([new DescriptorRange1(DescriptorRangeType.ShaderResourceView, 2, 0, 0, 0, DescriptorRangeFlags.None)]), ShaderVisibility.Vertex)]));
@@ -99,8 +114,17 @@ internal sealed unsafe partial class SonicGpuEffect(AppSettings settings) : IGpu
         _particles = CreatePipeline("ParticleVS", "ParticlePS", true);
     }
 
+    private void FinishRasterPreparation()
+    {
+        var pending = _rasterPreparation;
+        _rasterPreparation = null;
+        pending?.GetAwaiter().GetResult();
+    }
+
     public void Resize(in GpuRenderSize size)
     {
+        FinishRasterPreparation();
+        bool inputChanged = _size.Width != size.Width || _size.Height != size.Height;
         for (int i = 0; i < _buffers.Length; i++)
         {
             SelectFrame(i);
@@ -112,16 +136,20 @@ internal sealed unsafe partial class SonicGpuEffect(AppSettings settings) : IGpu
                 _depth = null;
                 _motion = null;
                 _reactive = null;
+                _depthReadable = false;
                 continue;
             }
-            if (_depth != null && _size.Width == size.Width && _size.Height == size.Height && (_motion != null) == _temporal) continue;
-            var replacement = _device.CreateCommittedResource(new HeapProperties(HeapType.Default), HeapFlags.None,
-                ResourceDescription.Texture2D(Format.D32_Float, (uint)size.Width, (uint)size.Height, 1, 1, 1, 0, ResourceFlags.AllowDepthStencil),
-                ResourceStates.DepthWrite, new ClearValue(Format.D32_Float, 1, 0));
-            _device.CreateDepthStencilView(replacement, null, _dsv.GetCPUDescriptorHandleForHeapStart() + i * _dsvStride);
-            _depth?.Dispose();
-            _depth = replacement;
-            _depthReadable = false;
+            if (_depth == null || inputChanged)
+            {
+                var replacement = _device.CreateCommittedResource(new HeapProperties(HeapType.Default), HeapFlags.None,
+                    ResourceDescription.Texture2D(Format.D32_Float, (uint)size.Width, (uint)size.Height, 1, 1, 1, 0, ResourceFlags.AllowDepthStencil),
+                    ResourceStates.DepthWrite, new ClearValue(Format.D32_Float, 1, 0));
+                _device.CreateDepthStencilView(replacement, null, _dsv.GetCPUDescriptorHandleForHeapStart() + i * _dsvStride);
+                GpuGraphics.DisposeResource(_depth);
+                _depth = replacement;
+                _depthReadable = false;
+            }
+            if (!inputChanged && (_motion != null) == _temporal) continue;
             GpuGraphics.DisposeResource(_motion);
             GpuGraphics.DisposeResource(_reactive);
             _motion = null;
@@ -138,7 +166,11 @@ internal sealed unsafe partial class SonicGpuEffect(AppSettings settings) : IGpu
 
     public void ConfigureTemporal(bool enabled)
     {
-        if (enabled && _temporalTerrain == null) _temporalTerrain = CreatePipeline("TerrainVS", "TerrainTemporalPS", false, true);
+        if (enabled && _temporalTerrain == null)
+        {
+            FinishRasterPreparation();
+            _temporalTerrain = CreatePipeline("TerrainVS", "TerrainTemporalPS", false, true);
+        }
         if (_temporal != enabled)
         {
             GpuGraphics.DisposeResource(_previousField);
@@ -162,6 +194,7 @@ internal sealed unsafe partial class SonicGpuEffect(AppSettings settings) : IGpu
         ArgumentOutOfRangeException.ThrowIfGreaterThan(count, _buffers.Length);
         _frameCount = count;
         _simulation.ConfigureHeightFields(detail, count);
+        _simulation.PrepareHeightFieldPipeline(detail);
         int grid = _simulation.GetHeightField(0).Width;
         if (_temporal && (_previousField == null || _previousField.Description.Width != (ulong)grid))
         {
@@ -173,11 +206,11 @@ internal sealed unsafe partial class SonicGpuEffect(AppSettings settings) : IGpu
         for (int i = 0; i < _buffers.Length; i++)
         {
             var buffer = _buffers[i];
-            GpuGraphics.DisposeResource(buffer.Field);
-            buffer.Field = null;
-            buffer.FieldOwner = null;
             if (i >= count)
             {
+                GpuGraphics.DisposeResource(buffer.Field);
+                buffer.Field = null;
+                buffer.FieldOwner = null;
                 buffer.ReleaseUpload();
                 continue;
             }
@@ -188,13 +221,18 @@ internal sealed unsafe partial class SonicGpuEffect(AppSettings settings) : IGpu
                 try { buffer.Mapped = buffer.Upload.Map<byte>(0); }
                 catch { buffer.ReleaseUpload(); throw; }
             }
-            buffer.FieldOwner = _simulation.GetHeightField(i);
-            Guid iid = new("696442BE-A72E-4059-BC79-5B5C98040FAD");
-            void* native = null;
-            InteropServices.GetID3D12Resource(buffer.FieldOwner, &iid, &native);
-            buffer.Field = new ID3D12Resource((nint)native);
             var descriptor = _srv.GetCPUDescriptorHandleForHeapStart() + i * 2 * _srvStride;
-            _device.CreateShaderResourceView(buffer.Field, null, descriptor);
+            var field = _simulation.GetHeightField(i);
+            if (!ReferenceEquals(buffer.FieldOwner, field))
+            {
+                Guid iid = new("696442BE-A72E-4059-BC79-5B5C98040FAD");
+                void* native = null;
+                InteropServices.GetID3D12Resource(field, &iid, &native);
+                GpuGraphics.DisposeResource(buffer.Field);
+                buffer.Field = new ID3D12Resource((nint)native);
+                buffer.FieldOwner = field;
+                _device.CreateShaderResourceView(buffer.Field, null, descriptor);
+            }
             _device.CreateShaderResourceView(_temporal ? _previousField! : buffer.Field, null, descriptor + _srvStride);
         }
         SelectFrame(0);
@@ -324,6 +362,10 @@ internal sealed unsafe partial class SonicGpuEffect(AppSettings settings) : IGpu
     {
         if (_disposed) return;
         _disposed = true;
+        // A constructor failure can reach here before Resize acquires the pipelines.
+        // Keep the borrowed D3D12 device and every completed PSO alive until the task exits.
+        try { FinishRasterPreparation(); }
+        catch (Exception error) { App.WriteCrashLog("Sonic raster pipeline preparation", error.Message, error); }
         foreach (var buffer in _buffers) GpuGraphics.DisposeResource(buffer);
         GpuGraphics.DisposeResource(_previousField);
         GpuGraphics.DisposeResource(_temporalTerrain);
