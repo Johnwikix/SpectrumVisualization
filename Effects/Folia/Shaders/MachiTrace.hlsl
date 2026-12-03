@@ -83,6 +83,13 @@ static const float CelestialRadius = .526 * Pi / 360;
 static const float DiskRadianceScale = 1 / (Pi * sin(CelestialRadius) * sin(CelestialRadius));
 static const float Epsilon = .001;
 static const uint OpticalLightSamples = 4;
+static const uint SolidGroup = 0, OpticalGroup = 1, OceanGroup = 2, AllGroups = 3;
+static const uint GlassMaterial = 1, OceanMaterial = 17, PoolMaterial = 18;
+
+bool IsOpticalMaterial(uint material)
+{
+    return material == GlassMaterial || material == PoolMaterial;
+}
 
 uint PathSeed(uint2 pixel, uint vertex, uint effect)
 {
@@ -90,7 +97,20 @@ uint PathSeed(uint2 pixel, uint vertex, uint effect)
 }
 float3 PathSample(uint3 path, uint vertex, uint effect)
 {
-    return burley_shuffled_scrambled_sobol_3D(path.z, PathSeed(path.xy, vertex, effect));
+    uint seed = PathSeed(path.xy, vertex, effect);
+    uint shuffled = bhos_owen_scramble(path.z, Hash32Combine(seed, 0));
+    uint x = bhos_reverse_bits(shuffled);
+    // Dimension 2 of the Sobol sequence is the binary Pascal matrix.
+    // Apply its five butterfly steps to reproduce the vendor direction numbers.
+    uint y = x;
+    y ^= (y & 0x55555555u) << 1;
+    y ^= (y & 0x33333333u) << 2;
+    y ^= (y & 0x0f0f0f0fu) << 4;
+    y ^= (y & 0x00ff00ffu) << 8;
+    y ^= y << 16;
+    uint z = bhos_sobol(shuffled, 2);
+    return Hash32ToFloat(uint3(bhos_owen_scramble(x, Hash32Combine(seed, 1)),
+        bhos_owen_scramble(y, Hash32Combine(seed, 2)), bhos_owen_scramble(z, Hash32Combine(seed, 3))));
 }
 
 // The 3x3 NRD hit-distance reconstruction needs both lobes nearby at 1 spp.
@@ -521,7 +541,7 @@ void EvaluatePoolWater(inout Surface s)
     s.roughness = 0.025;
 }
 
-Surface Evaluate(Hit hit, float3 rayOrigin)
+Surface Evaluate(Hit hit, float3 rayOrigin, uint group = AllGroups)
 {
     uint offset = TriangleOffset(hit);
     Vertex a = Vertices[Indices[offset]], b = Vertices[Indices[offset + 1]], c = Vertices[Indices[offset + 2]];
@@ -554,9 +574,17 @@ Surface Evaluate(Hit hit, float3 rayOrigin)
     uint materialParameters = (uint)a.v.w;
     s.roughness = materialParameters == 0 ? .72 : max(.03, (materialParameters >> 4) / 15.0);
     s.metal = (materialParameters & 15) / 15.0;
-    if (s.material == 1)
-        s.roughness = .035;
-    if (s.material == 17)
+    // Inline primary rays already classified the hit, so their shading pass
+    // can compile out material code for the other groups.
+    if (group == OpticalGroup || (group == AllGroups && IsOpticalMaterial(s.material)))
+    {
+        if (s.material == PoolMaterial)
+            EvaluatePoolWater(s);
+        else
+            s.roughness = .035;
+        return s;
+    }
+    if (group == OceanGroup || (group == AllGroups && s.material == OceanMaterial))
     {
         // The water instance is in world space. Its vertex history follows
         // the same barycentrics as the deformed triangle intersected by DXR.
@@ -573,8 +601,6 @@ Surface Evaluate(Hit hit, float3 rayOrigin)
         s.metal = 0;
         return s;
     }
-    if (s.material == 18)
-        EvaluatePoolWater(s);
     if (s.material == 2)
     {
         if (frontFace)
@@ -1382,7 +1408,6 @@ void CameraRay(uint2 pixel, out float3 origin, out float3 primary, out float lim
     limit = (SunRadianceFar.w - nearDistance) * rayLength;
 }
 
-static const uint SolidGroup = 0, OpticalGroup = 1, OceanGroup = 2, AllGroups = 3;
 #if MACHI_INLINE_TRACE
 RWStructuredBuffer<uint4> PrimaryHits : register(u27);
 
@@ -1398,7 +1423,7 @@ void TracePrimary(uint2 pixel : SV_DispatchThreadID)
     if (hit.primitive != 0xffffffff)
     {
         uint material = (uint)Vertices[Indices[TriangleOffset(hit)]].positionMaterial.w;
-        group = material == 17 ? OceanGroup : material == 1 || material == 18 ? OpticalGroup : SolidGroup;
+        group = material == OceanMaterial ? OceanGroup : IsOpticalMaterial(material) ? OpticalGroup : SolidGroup;
     }
     // DXR instance IDs occupy the lower 24 bits. Each pixel belongs to exactly one shading dispatch.
     PrimaryHits[pixel.y * (uint)SizeJitter.x + pixel.x] = uint4(hit.primitive, hit.instance | (group << 24), asuint(hit.bary));
@@ -1443,10 +1468,10 @@ void ShadeScene(uint2 pixel, uint group)
 #endif
     if (hit.primitive != 0xffffffff)
     {
-        Surface s = Evaluate(hit, origin);
+        Surface s = Evaluate(hit, origin, group);
         deterministic = s.emission;
         neonPeak = s.neonPeak;
-        bool opticalSurface = group == OpticalGroup || (group == AllGroups && (s.material == 1 || s.material == 18));
+        bool opticalSurface = group == OpticalGroup || (group == AllGroups && IsOpticalMaterial(s.material));
         if (needsGeometryGuides)
         {
             worldNormal = s.n;
@@ -1496,7 +1521,7 @@ void ShadeScene(uint2 pixel, uint group)
             ReflectPlane(s, reflection);
             sDistance = reflection.hitDistance;
         }
-        else if (group == OceanGroup || (group == AllGroups && s.material == 17))
+        else if (group == OceanGroup || (group == AllGroups && s.material == OceanMaterial))
         {
             float3 view = -primary;
             // Only conceal the end of the finite water or the camera's far
