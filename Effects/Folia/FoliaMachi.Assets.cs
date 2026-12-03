@@ -16,6 +16,7 @@ internal readonly record struct MachiCamera(Matrix4x4 ViewProjection, Matrix4x4 
 internal sealed partial class FoliaMachi
 {
     private const uint SceneMagic = 0x3448434D;
+    internal const byte CruiseWindowMaterial = 19;
     private const int MaximumIndices = 600_000 * 3;
     private const float HalfFrameHeightMm = 12;
     private static readonly float DefaultHalfFov = MathF.Atan(HalfFrameHeightMm / AppSettings.MachiDefaultFocalLengthMm);
@@ -322,7 +323,13 @@ internal sealed partial class FoliaMachi
                 for (int i = 0; i < vertices.Length; i++)
                 {
                     ref readonly PackedVertex source = ref vertices[i];
-                    bool fixture = source.Material == 11;
+                    bool fixture = source.Material is 11 or CruiseWindowMaterial;
+                    float auxiliaryV = source.Material switch
+                    {
+                        3 or 5 or 11 => FindNeonBand(sceneId, in source),
+                        CruiseWindowMaterial => source.OverlayV,
+                        _ => source.OverlayV / 16383.75f - 2
+                    };
                     result[start + i] = new Vertex(
                         new(source.X, source.Y, source.Z, source.Material),
                         new(linear[source.R], linear[source.G], linear[source.B], source.Gain / 16f),
@@ -331,8 +338,7 @@ internal sealed partial class FoliaMachi
                                 source.Material == 12 ? source.U : source.U / 65535f),
                         new(fixture ? (float)BitConverter.UInt16BitsToHalf(source.V) : source.V / 65535f,
                             fixture ? (float)BitConverter.UInt16BitsToHalf(source.OverlayU) : source.OverlayU / 16383.75f - 2,
-                            source.Material is 3 or 5 or 11 ? FindNeonBand(sceneId, in source) : source.OverlayV / 16383.75f - 2,
-                            source.Surface));
+                            auxiliaryV, source.Surface));
                 }
             }
             return result;

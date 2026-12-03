@@ -16,6 +16,8 @@ namespace WinExSpectrumTest.Services;
 /// <summary>Active-effect scoped player/cache/network lookup. I/O, parsing and cover decoding stay off render / UI threads.</summary>
 internal sealed class FoliaPlaybackService
 {
+    private static readonly TimeSpan LookupTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan NetworkRetryDelay = TimeSpan.FromSeconds(2);
     private readonly MediaInfoService _media;
     private readonly AppSettings _settings;
     private readonly OriginalSoundLyricsSource _playerLyrics;
@@ -224,11 +226,11 @@ internal sealed class FoliaPlaybackService
     }
 
     // Called with _gate held. Each lookup owns its cancellation source until its finally block.
-    private void StartLookup(LyricsTrack track, string sourceId, bool retry, long version)
+    private void StartLookup(LyricsTrack track, string sourceId, bool retry, long version, bool recovering = false)
     {
-        var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var cancellation = new CancellationTokenSource();
         _request = cancellation;
-        TrackOperation(Task.Run(() => ResolveAsync(track, sourceId, retry, version, cancellation)));
+        TrackOperation(Task.Run(() => ResolveAsync(track, sourceId, retry, version, cancellation, recovering)));
     }
 
     private bool RetryWithKnownDuration()
@@ -238,6 +240,7 @@ internal sealed class FoliaPlaybackService
         _missWithoutDuration = null;
         State.Publish(State.Song with { LyricsPending = true, Duration = duration });
         _status = "loading";
+        _request?.Cancel();
         StartLookup(track with { Duration = duration }, _trackIdentity.Source ?? "", false, _version);
         return true;
     }
@@ -337,23 +340,45 @@ internal sealed class FoliaPlaybackService
         }));
     }
 
-    private async Task ResolveAsync(LyricsTrack track, string sourceId, bool retry, long version, CancellationTokenSource cancellation)
+    private async Task ResolveAsync(LyricsTrack track, string sourceId, bool retry, long version,
+        CancellationTokenSource cancellation, bool recovering)
     {
         var token = cancellation.Token;
         bool published = false;
+        bool searchingOnline = false;
         try
         {
-            track = track with { Duration = State.Clock.Duration };
+            if (recovering) await Task.Delay(NetworkRetryDelay, token).ConfigureAwait(false);
+            cancellation.CancelAfter(LookupTimeout);
+            double knownDuration = State.Clock.Duration;
+            if (knownDuration > 0) track = track with { Duration = knownDuration };
             var player = await _playerLyrics.ReadAsync(track, sourceId, token).ConfigureAwait(false);
+            if (track.Duration <= 0 && player.AwaitingDuration)
+            {
+                // The media clock can identify the version while the fallback lookup is still in flight.
+                lock (_gate)
+                {
+                    if (!IsCurrentLookup(version, cancellation)) return;
+                    _missWithoutDuration = track;
+                    if (RetryWithKnownDuration()) return;
+                }
+            }
             var content = player.Content ?? ((!retry || !player.AllowOnline) && player.AllowCache
                 ? await LyricsDiskCache.ReadAsync(_settings, track, token).ConfigureAwait(false) : null);
             var status = LyricsSearchStatus.NoResult;
             if (content is null && player.AllowOnline)
             {
+                searchingOnline = true;
                 var online = await _onlineLyrics.SearchAsync(track, retry, App.IsChineseLanguage && player.ShowTranslation, token)
                     .ConfigureAwait(false);
+                searchingOnline = false;
                 content = online.Content;
                 status = online.Status;
+                if (status == LyricsSearchStatus.NetworkError)
+                {
+                    RecoverNetworkLookup(track, sourceId, version, cancellation, recovering);
+                    return;
+                }
             }
             token.ThrowIfCancellationRequested();
             var lines = content is null ? [] : FoliaSong.Parse(content.Original, content.Translation, track.Duration);
@@ -375,8 +400,8 @@ internal sealed class FoliaPlaybackService
             }
             lock (_gate)
             {
-                if (!_active || _stopped || version != _version) return;
-                if (content == null && player.AllowOnline && status == LyricsSearchStatus.NoResult && track.Duration <= 0)
+                if (!IsCurrentLookup(version, cancellation)) return;
+                if (track.Duration <= 0 && content is null && player.AllowOnline && status == LyricsSearchStatus.NoResult)
                 {
                     _missWithoutDuration = track;
                     if (RetryWithKnownDuration()) return;
@@ -385,7 +410,7 @@ internal sealed class FoliaPlaybackService
                 double duration = song.Duration > 0 ? song.Duration : State.Clock.Duration;
                 var resolved = song with { Lines = lines, LyricsPending = false, Duration = duration };
                 State.Publish(track.Duration <= 0 && duration > 0 ? CompleteDuration(resolved, duration) : resolved);
-                _status = lines.Length > 0 ? "ready" : status == LyricsSearchStatus.NetworkError ? "failed" : "missing";
+                _status = lines.Length > 0 ? "ready" : "missing";
                 published = true;
             }
             Changed?.Invoke();
@@ -396,13 +421,14 @@ internal sealed class FoliaPlaybackService
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            // A deadline is recoverable; an obsolete track never changes the new song's state.
-            if (!published) Publish(version, null, "failed");
+            // Only the current request can recover from a deadline. Replaced and stopped requests are retired.
+            if (searchingOnline) RecoverNetworkLookup(track, sourceId, version, cancellation, recovering);
+            else if (!published) PublishLookupFailure(version, cancellation);
         }
         catch (Exception ex)
         {
             App.WriteCrashLog("Folia lyrics", ex.Message, ex);
-            if (!published) Publish(version, null, "failed");
+            if (!published) PublishLookupFailure(version, cancellation);
         }
         finally
         {
@@ -411,14 +437,34 @@ internal sealed class FoliaPlaybackService
         }
     }
 
-    private void Publish(long version, FoliaSong? song, string status)
+    // Called with _gate held. A late-duration lookup can replace a request for the same song version.
+    private bool IsCurrentLookup(long version, CancellationTokenSource cancellation) =>
+        _active && !_stopped && version == _version && ReferenceEquals(_request, cancellation);
+
+    private void RecoverNetworkLookup(LyricsTrack track, string sourceId, long version,
+        CancellationTokenSource cancellation, bool recovering)
+    {
+        if (recovering)
+        {
+            PublishLookupFailure(version, cancellation);
+            return;
+        }
+        lock (_gate)
+        {
+            if (!IsCurrentLookup(version, cancellation)) return;
+            // Recheck the player's current preferences and honor provider cooling on the delayed attempt.
+            StartLookup(track, sourceId, retry: false, version, recovering: true);
+        }
+    }
+
+    private void PublishLookupFailure(long version, CancellationTokenSource cancellation)
     {
         lock (_gate)
         {
-            if (_stopped || !_active || version != _version) return;
-            var current = song ?? State.Song;
+            if (!IsCurrentLookup(version, cancellation)) return;
+            var current = State.Song;
             State.Publish(current with { LyricsPending = false, Duration = current.Duration > 0 ? current.Duration : State.Clock.Duration });
-            _status = status;
+            _status = "failed";
         }
         Changed?.Invoke();
     }

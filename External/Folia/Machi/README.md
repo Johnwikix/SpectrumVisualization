@@ -24,9 +24,11 @@ The donor extraction culls or decimates repeated hardware details in Blender. Cl
 | Convenience store | 380,271 | 272,734 | 2048 × 1215 | 0 | 10 | 3,414,885 |
 | Gas station | 486,235 | 361,738 | 2048 × 1626 | 2 | 4 | 4,265,142 |
 | Kowloon | 473,023 | 322,056 | 2048 × 1022 | 5 | 1 | 3,843,419 |
-| Ocean cruise | 580,260 | 598,564 | 2048 × 510 | 0 | 5 | 5,198,917 |
+| Ocean cruise | 580,836 | 598,852 | 2048 × 510 | 0 | 5 | 5,230,187 |
 
 The cruise water uses 131,072 triangles. The central 128 × 128 cells measure 0.22 scene units per side. Beyond the central patch, 96 concentric square rings of 512 vertices extend to ±188 scene units. Ocean UV.x encodes the local sampling interval divided by 64 so the displacement shader can filter wavelengths at each vertex.
+
+The cruise windows use material 19. It stores the same linear emission channels as material 11 and an unsigned window ID in the final two bytes of the packed vertex. The surfaces that light a single window share its ID.
 
 The 600,000-triangle limit includes static geometry and all actors in each packed scene. Street luminaires, occupied windows, under-awning diffusers and vehicle lights contribute through emissive mesh triangles.
 

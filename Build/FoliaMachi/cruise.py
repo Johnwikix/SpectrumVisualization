@@ -36,6 +36,17 @@ def lin(hex_rgb):
     return np.where(s <= .04045, s / 12.92, ((s + .055) / 1.055) ** 2.4).tolist()
 
 
+AUDIO_WINDOW_KIND = 19
+WINDOW_MATERIALS = {
+    "Cabin amber": ("edbf82", .48, (.66, .34, .13)),
+    "Cabin ivory": ("f3dec0", .48, (.70, .56, .34)),
+    "Cabin moon": ("bfd2de", .48, (.33, .45, .54)),
+    "Cabin curtain": ("b9ab91", .75, (.052, .035, .023)),
+    "Gallery dim": ("b78960", .51, (.060, .036, .020)),
+    "Porthole lamp": ("5e94a5", .48, (.033, .045, .062)),
+}
+
+
 def palette():
     materials = {}
 
@@ -96,9 +107,8 @@ def palette():
     add("Bar opal", "ffcc87", .23, kind=11, glow=(1.75, .83, .32), band=1)
     add("Ice neon", "a7ffff", .2, kind=11, glow=(.28, 2.3, 2.8), band=2)
     add("Landmark neon", "ffda94", .2, kind=11, glow=(2.3, 1.2, .38), band=7)
-    add("Cabin amber", "edbf82", .48, kind=11, glow=(.66, .34, .13))
-    add("Cabin ivory", "f3dec0", .48, kind=11, glow=(.70, .56, .34))
-    add("Cabin moon", "bfd2de", .48, kind=11, glow=(.33, .45, .54))
+    for name, (rgb, roughness, glow) in WINDOW_MATERIALS.items():
+        add(name, rgb, roughness, kind=AUDIO_WINDOW_KIND, glow=glow)
     add("Sidelight green", "18ee66", .16, kind=11, glow=(.05, 2.5, .35))
     add("Sidelight red", "ff2222", .16, kind=11, glow=(2.65, .035, .025))
     add("Opal lamp", "fff1ce", .2, kind=11, glow=(2.1, 1.72, .98))
@@ -178,6 +188,8 @@ class Geometry:
     def __init__(self, collection, materials):
         self.collection, self.materials = collection, materials
         self.transform = None
+        self.window_count = 0
+        self.window_id = None
         self.reset()
 
     def reset(self):
@@ -205,7 +217,22 @@ class Geometry:
         self.verts.extend(z_up(self.transform(p) if self.transform else p) for p in pts)
         return base
 
+    @contextmanager
+    def audio_window(self):
+        previous = self.window_id
+        self.window_count += 1
+        self.window_id = self.window_count
+        try:
+            yield
+        finally:
+            self.window_id = previous
+
     def face(self, ids, mat, smooth=False, uv=None):
+        if mat in WINDOW_MATERIALS:
+            if self.window_id is None:
+                raise ValueError(f"No fixture ID assigned to {mat}")
+            # Floating-point authoring UV transports the whole ID to the packer.
+            uv = [(self.window_id, 0)] * len(ids)
         if uv is not None:
             self.uv[len(self.faces)] = uv
         self.faces.append(tuple(ids))
@@ -420,6 +447,15 @@ def inset_port(g, x0,x1,y0,y1,side, mat, tunnel=False):
             h = sqrt(.09**2-d*d)
             a,b = (Vector(hull_point(x+d,y+v,side)) for v in (-h,h))
             g.rod(a,b,.011,STEEL,8)
+    else:
+        # Overlap the aperture behind the plating so oblique rays still see the diffuser.
+        lamp = []
+        for dx, dy in ((-.105,-.105),(.105,-.105),(.105,.105),(-.105,.105)):
+            xx,yy,zz = hull_point(x+dx,y+dy,side)
+            lamp.append((xx,yy,zz-side*.070))
+        a = g.points(lamp if side>0 else lamp[::-1])
+        with g.audio_window():
+            g.face(range(a,a+4),"Porthole lamp")
 
 
 def railing(g,path,height=.22,spacing=.38,metal=STEEL,closed=False):
@@ -645,13 +681,13 @@ def promenade(g):
     for side in (-1,1):
         for i in range(24):
             x = -9.79+i*.745
-            with g.frame((x,1.40,side*1.99),0 if side==1 else pi):
+            with g.frame((x,1.40,side*1.99),0 if side==1 else pi), g.audio_window():
                 g.box((0,.40,0),(.727,.78,.016),"Ocean glazing")
                 g.box((-.364,.40,.016),(.035,.82,.042),STEEL)
                 g.box((0,.795,.012),(.725,.036,.045),IVORY)
                 g.box((0,.40,-.56),(.751,.80,.037),"Cabin recess")
                 g.box((0,.48,-.534),(.61,.43,.013),
-                      ("Cabin amber","Cabin ivory","Honey teak")[i%3])
+                      ("Cabin amber","Cabin ivory","Gallery dim")[i%3])
                 g.rod((-.30,0,-.35),(-.30,.84,-.35),.040,WHITE,14)
                 g.box((0,.78,-.12),(.69,.030,.024),"Amber cove")
                 cafe_table(g,0,0,-.29,.135,.22,True)
@@ -674,7 +710,7 @@ def suite(g,w,lit,chair):
         g.box((a,.09,-.007),(.018,.18,.030),STEEL)
     g.box((-w*.493,.166,-.15),(.018,.325,.31),"Privacy glass")
     g.box((0,.224,-.55),(w,.444,.023),"Cabin recess")
-    panel = ("Cabin amber","Cabin ivory","Cabin moon","Curtain")[lit]
+    panel = ("Cabin amber","Cabin ivory","Cabin moon","Cabin curtain")[lit]
     g.box((.045,.217,-.530),(w*.73,.365,.015),panel)
     g.box((0,.429,-.438),(w*.93,.019,.208),panel)
     g.box((-.489*w,.217,-.448),(.020,.419,.213),"Cabin recess")
@@ -741,7 +777,7 @@ def balconies(g):
             for i in range(19):
                 x = start+(i+.5)*w
                 key = (i*37+level*19+side*7)%100
-                with g.frame((x,y+.001,side*(b-.045)),0 if side>0 else pi):
+                with g.frame((x,y+.001,side*(b-.045)),0 if side>0 else pi), g.audio_window():
                     suite(g,w,3 if key<28 else (i*7+level*3+side)%3,side>0)
         # Two aft-facing suites look directly over the cascading stern terraces.
         for aft in (True,False):
@@ -749,7 +785,7 @@ def balconies(g):
             for i in range(4):
                 w = (2*b-.92)/4
                 z = -b+.46+(i+.5)*w
-                with g.frame((x,y,z),-pi/2 if aft else pi/2):
+                with g.frame((x,y,z),-pi/2 if aft else pi/2), g.audio_window():
                     suite(g,w,(i+level)%4,aft)
         # Connect side and end glazing with curved quarter-circle windbreaks.
         for idx in range(4):
@@ -1257,7 +1293,7 @@ def gallery_ends(g):
             for i in range(8):
                 u = (i-3.5)*.44
                 z = .27-.088*u*u
-                with g.frame((u,0,z),atan2(.176*u,1)):
+                with g.frame((u,0,z),atan2(.176*u,1)), g.audio_window():
                     g.box((0,.40,-.052),(.45,.80,.030),"Cabin recess")
                     g.box((0,.37,-.030),(.39,.63,.014),
                           "Cabin ivory" if i%3 else "Cabin amber")

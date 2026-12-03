@@ -126,11 +126,27 @@ float3 NebbiaSky(float3 rgb,float lightness) {
 #define uSpotSrc vec2(.8*Screen.x/Screen.y,uSpotSourceY)
 #define uSpotSrc2 vec2(.2*Screen.x/Screen.y,uSpotSourceY)
 
-float hash(float2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+static const float2 NebbiaHashScale = float2(123.34, 456.21);
+
+float NebbiaHashScaled(float2 p) {
+  p = frac(p);
+  p += dot(p, p + 45.32);
+  return frac(p.x * p.y);
+}
+
+float hash(float2 p) { return NebbiaHashScaled(p * NebbiaHashScale); }
+
+float NebbiaNoiseCell(float2 cell) {
+  // Keep the corner offset and multiplication separate so adjacent cells hash their shared corner identically.
+  precise float2 scaled = cell * NebbiaHashScale;
+  return NebbiaHashScaled(scaled);
+}
+
 float h1(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }
 float vnoise(float2 p) {
   float2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  return mix(mix(NebbiaNoiseCell(i), NebbiaNoiseCell(i + float2(1, 0)), f.x),
+    mix(NebbiaNoiseCell(i + float2(0, 1)), NebbiaNoiseCell(i + float2(1, 1)), f.x), f.y);
 }
 float3 pick(float h) { return h < 0.34 ? uLa : (h < 0.67 ? uLb : uLc); }
 float glowPt(float2 d, float r, float b, float streak) {

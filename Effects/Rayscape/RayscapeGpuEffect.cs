@@ -97,6 +97,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     private float? _machiDoor;
     private double _machiCycleSeconds;
     private MachiNeonMotion _machiNeonMotion;
+    private MachiCruiseWindowMotion _cruiseWindowMotion;
     private int _machiDrips, _machiSteamCount;
 
     private bool _machiActive, _hardwareRaytracing, _vendorInitializationReady;
@@ -711,6 +712,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
 
             _actorTransforms = new Matrix4x4[asset.Actors.Length];
             _machiDoor = null;
+            _cruiseWindowMotion.Reset(_analyzer.PublicationCount);
             SetMachiWeatherLayout(asset);
             _installedMachiScene = _machiPlan!.SceneId;
             _machiEnvironment.SetPuddleScene(_installedMachiScene);
@@ -748,6 +750,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         _installedMachiScene = null;
         _machiStaticCameraKey = default;
         _machiNeonMotion = default;
+        _cruiseWindowMotion = default;
         _actorTransforms = [];
         GpuGraphics.DisposeResource(_stageRtv);
         _panelTexture = null;
@@ -842,6 +845,9 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         long audioPublication = _analyzer.PublicationCount;
         var neonColorShift = _machiNeonMotion.Update(features, _data[1].W, neonStrength,
             firstEnvironmentFrame, audioPublication);
+        var cruiseWindowAudio = isCruise
+            ? _cruiseWindowMotion.Update(features, _data[1].W, neonStrength, audioPublication)
+            : Vector4.Zero;
         bool neonPeakEnabled = MachiHdrOutput;
         if (isCruise)
         {
@@ -869,7 +875,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             NeonEnabled = neonStrength > 0, NeonPeakEnabled = neonPeakEnabled, NeonColorShift = neonColorShift,
             Headlights = environment.Headlights,
             OceanParams = isCruise ? new Vector4(environment.Haze, environment.Mist, FoliaMachi.CruiseSea.ShipSpeed, (float)_backgroundTime) : Vector4.Zero,
-            Sea = sea
+            Sea = sea, CruiseWindowAudio = cruiseWindowAudio
         };
         _machiStaticCameraKey = _machiMotionWeight == 0 ? cameraKey : default;
     }

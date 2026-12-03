@@ -2,6 +2,19 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-03 海上邮轮窗灯随音乐变化
+
+- `cruise.py`、`pack-cruise.mjs` 与邮轮模型为客舱、长廊和船壳舷窗分配独立灯光编号，闭帘客舱保留微光。
+- `RayscapeGpuEffect`、`MachiCruiseWindowMotion` 与 `MachiTrace.hlsl` 将低、中、高频映射为琥珀、珊瑚和冰蓝，按窗混合并平滑变色，亮度随响度最多提高 8%。
+- 双语设置说明补充现有霓虹灯动感强度对邮轮窗灯的作用。
+
+## 2026-12-03 修复雾笺雾层断边与辞曲新境歌词读取
+
+- `LyricMaterials.hlsl` 固定雾层噪声的格点坐标运算，消除格点边界造成的多边形断边。
+- `OriginalSoundLyricsSource` 与 `OriginalSoundPreferences` 兼容新旧原声曲库，按播放时长识别同名版本，并按播放器优先级读取可用歌词。
+- `ReadOnlyLyricsDatabase` 区分临时锁定和其他读取失败，原声曲库短暂锁定时在同一歌词请求中重试。
+- `FoliaPlaybackService` 在网络查询失败后延迟补查一次，保留同曲已有歌词，并在收到可区分版本的时长后重新读取。
+
 ## 2026-12-03 辞曲新境改用 C# 准备动画
 
 - `Effects/Folia` 用 C# 生成歌词排版、镜头、图形、封面配色和主题，覆盖辞曲新境及光迹万象共用的封面取色路径。

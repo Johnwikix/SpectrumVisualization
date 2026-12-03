@@ -434,6 +434,7 @@ float PanelDots(float2 uv, uint material, Vertex a, Vertex b, Vertex c, SceneIns
 
 static const uint NeonBandMask = 3;
 static const uint NeonCoreFlag = 4;
+static const uint CruiseWindowMaterial = 19;
 
 float3 TintNeon(float3 color, float amount)
 {
@@ -448,6 +449,31 @@ float3 TintNeon(float3 color, float amount)
     float red = min(.38 * peak * amount, min(peak - color.r, color.g / redToGreen));
     float cool = smoothstep(.75, .98, color.b / max(peak, 1e-6));
     return color + lerp(float3(0, -blueToGreen * blue, blue), float3(red, -redToGreen * red, 0), cool);
+}
+
+float3 CruiseWindowEmission(float3 color, uint fixture)
+{
+    if (!any(CruiseWindowAudio > 0)) return color;
+
+    // Neighboring windows favor different bands and retain a little of every band.
+    uint index = fixture - 1;
+    uint block = index / 3;
+    uint primary = (index + block) % 3;
+    uint neighbor = (primary + 1 + (block & 1)) % 3;
+    float neighborShare = .16 + (.14 / 511.0) * ((index * 53) & 511);
+    float3 affinity = .10;
+    affinity[primary] += .70 - neighborShare;
+    affinity[neighbor] += neighborShare;
+    float3 tint = CruiseWindowAudio.xyz * affinity;
+
+    // Linear amber, coral and ice blue normalized to unit Rec.709 luminance.
+    const float3 amber = float3(1.495457, .919903, .334510);
+    const float3 coral = float3(1.832292, .728867, 1.235025);
+    const float3 ice = float3(.438620, 1.060848, 2.050292);
+    float luminance = dot(color, float3(.2126, .7152, .0722));
+    float3 mixed = color * (1 - tint.x - tint.y - tint.z)
+        + luminance * (amber * tint.x + coral * tint.y + ice * tint.z);
+    return mixed * (1 + CruiseWindowAudio.w);
 }
 
 float CruiseReflectionWeight(float3 position, float3 direction)
@@ -555,11 +581,13 @@ Surface Evaluate(Hit hit, float3 rayOrigin)
         if (a.v.z >= 0)
             s.emission = TintNeon(s.emission, NeonColorShift[(uint)a.v.z]);
     }
-    if (s.material == 11 && frontFace)
+    if ((s.material == 11 || s.material == CruiseWindowMaterial) && frontFace)
     {
-        bool isHeadlight = a.v.z < -1.5;
+        bool isHeadlight = s.material == 11 && a.v.z < -1.5;
         s.emission = float3(a.normalU.w, a.v.xy) * (isHeadlight ? HeadlightIntensity : Lighting.z);
-        if (a.v.z >= 0)
+        if (s.material == CruiseWindowMaterial)
+            s.emission = CruiseWindowEmission(s.emission, (uint)a.v.z);
+        else if (a.v.z >= 0)
         {
             uint band = (uint)a.v.z;
             s.emission = TintNeon(s.emission, NeonColorShift[band & NeonBandMask]);

@@ -19,6 +19,7 @@ cbuffer Camera : register(b0)
     float HeadlightIntensity;
     float2 ShadingSize;
     float4 OceanParams; // Haze, mist, ship speed (zero on land), continuous wave time.
+    float4 CruiseWindowAudio; // Bass, mid, treble color envelopes and linear luminance lift.
 }
 
 // MachiDxrBackend.TraceGuides also controls which UAVs are allocated and transitioned.

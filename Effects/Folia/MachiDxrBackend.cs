@@ -34,6 +34,7 @@ internal readonly record struct MachiDxrFrame(MachiCamera Camera, Vector3 Sky, V
     internal float? Headlights { get; init; }
     internal Vector4 OceanParams { get; init; }
     internal FoliaMachi.CruiseSea Sea { get; init; }
+    internal Vector4 CruiseWindowAudio { get; init; }
 }
 
 /// <summary>Records Machi path tracing and reconstruction on the caller's ordered direct queue.</summary>
@@ -76,6 +77,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         public Vector2 ShadingSize;
         private float _padding;
         public Vector4 OceanParams;
+        public Vector4 CruiseWindowAudio;
     }
 
     private int _width, _height;
@@ -151,7 +153,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             {
                 RootSignature = _resolveRoot,
                 ComputeShader = ShaderCompiler.Compile(resolveShader, entry, "cs_6_0")
-            }, "Machi/Resolve/root-v4/" + entry));
+            }, "Machi/Resolve/root-v5/" + entry));
             _constantBuffer = Buffer(FrameSlots * 2 * ConstantsStride);
             _mapped = _constantBuffer.Map<byte>(0);
             ReplaceScene(vertices, indices, signPixels, signWidth, signHeight, staticIndexCount, actors, lights, dynamicLights);
@@ -469,7 +471,8 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             NeonPeakEnabled = frame.NeonPeakEnabled ? 1u : 0u,
             HeadlightIntensity = headlights,
             ShadingSize = shadingSize,
-            OceanParams = frame.OceanParams
+            OceanParams = frame.OceanParams,
+            CruiseWindowAudio = frame.CruiseWindowAudio
         };
 
         if (_lyrics[frameSlot] != lyrics.NativePointer)

@@ -38,7 +38,7 @@ float4 PreviewPS(PreviewPixel pixel) : SV_Target
     float3 ambient = lerp(Ground.rgb, Sky.rgb, 0.5 + 0.5 * normal.y);
     float3 sun = SunRadiance.rgb * (0.31831 * saturate(dot(normal, SunDirection.xyz)));
     float3 color = pixel.Color * (ambient + sun);
-    if (pixel.Material == 11)
+    if (pixel.Material == 11 || pixel.Material == 19)
         color += pixel.Emission;
     if (pixel.Material == 17)
     {

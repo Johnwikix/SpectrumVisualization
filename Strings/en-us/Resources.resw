@@ -457,7 +457,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaMachiBloom.Header" xml:space="preserve"><value>Bloom</value></data>
   <data name="FoliaMachiBloom.Description" xml:space="preserve"><value>Bloom and horizontal light streaks.</value></data>
   <data name="FoliaMachiNeonStrength.Header" xml:space="preserve"><value>Neon response strength</value></data>
-  <data name="FoliaMachiNeonStrength.Description" xml:space="preserve"><value>Adjusts how much neon colors shift with the music spectrum; 0 disables it.</value></data>
+  <data name="FoliaMachiNeonStrength.Description" xml:space="preserve"><value>Adjusts how much neon and ship window lights respond to music. Set to 0 to turn off the response.</value></data>
   <data name="MachiRawActive" xml:space="preserve"><value>Hardware path tracing without denoising is active.</value></data>
   <data name="MachiRawSuperResolutionActive" xml:space="preserve"><value>Hardware path tracing without denoising is using {0}.</value></data>
   <data name="MachiRawFallback" xml:space="preserve"><value>The selected reconstruction mode is unavailable. Using FXAA without denoising.</value></data>

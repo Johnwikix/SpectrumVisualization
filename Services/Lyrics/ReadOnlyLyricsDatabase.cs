@@ -23,6 +23,8 @@ internal sealed unsafe partial class ReadOnlyLyricsDatabase : IDisposable
     private static bool _registered;
     private nint _database;
 
+    internal sealed class BusyException(string message) : IOException(message);
+
     internal ReadOnlyLyricsDatabase(string path)
     {
         RegisterVfs();
@@ -30,7 +32,7 @@ internal sealed unsafe partial class ReadOnlyLyricsDatabase : IDisposable
         if (result != 0)
         {
             Dispose();
-            throw new IOException($"Cannot open the lyrics database read-only ({result}).");
+            throw DatabaseError("Cannot open the lyrics database read-only", result);
         }
         Native.BusyTimeout(_database, 100);
     }
@@ -72,7 +74,14 @@ internal sealed unsafe partial class ReadOnlyLyricsDatabase : IDisposable
 
     private static void Check(int result)
     {
-        if (result != 0) throw new IOException($"Read-only lyrics query failed ({result}).");
+        if (result != 0) throw DatabaseError("Read-only lyrics query failed", result);
+    }
+
+    private static IOException DatabaseError(string operation, int result)
+    {
+        string message = $"{operation} ({result}).";
+        // The low byte is the primary code, including when SQLite returns an extended result.
+        return (result & 0xff) is 5 or 6 ? new BusyException(message) : new IOException(message);
     }
 
     public void Dispose()

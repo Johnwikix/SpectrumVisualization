@@ -40,6 +40,7 @@ internal static class MediaSourceIdentity
 internal sealed class OriginalSoundPreferences
 {
     public string LocalLyricsFormatOrder { get; set; } = "krc,qrc,lrc,ttml";
+    public string? LyricsSourceOrder { get; set; }
     public bool PreferDatabaseLyrics { get; set; }
     public bool IsAutoLyricsEnabled { get; set; } = true;
     public bool IsLyricsTranslationEnabled { get; set; } = true;

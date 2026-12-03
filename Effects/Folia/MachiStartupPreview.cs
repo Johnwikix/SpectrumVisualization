@@ -51,7 +51,7 @@ internal sealed unsafe class MachiStartupPreview : IDisposable
                 SampleMask = uint.MaxValue,
                 RasterizerState = new() { CullMode = CullMode.None, FillMode = FillMode.Solid, DepthClipEnable = true },
                 DepthStencilState = new() { DepthEnable = true, DepthWriteMask = DepthWriteMask.All, DepthFunc = ComparisonFunction.Less }
-            }, "Machi/Startup/root-v1/mesh64");
+            }, "Machi/Startup/root-v1/mesh64-v2");
             _vertices = Upload<FoliaMachi.Vertex>(scene.Mesh);
             _indices = Upload<uint>(scene.Indices);
             _constants = Buffer(256);

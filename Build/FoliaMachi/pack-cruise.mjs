@@ -12,6 +12,7 @@ const atlasWidth = 2048;
 const panelHeight = 560;
 const stride = 32;
 const maxSceneTriangles = 600_000;
+const audioWindowKind = 19;
 
 const clamp01 = x => Math.min(1, Math.max(0, x));
 const unorm = x => Math.round(65535 * clamp01(x));
@@ -21,7 +22,7 @@ const srgbByte = x => {
     return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * (c ** (1 / 2.4)) - 0.055));
 };
 
-// IEEE-754 binary32 -> binary16 bit pattern (uint16) for material 11 linear emission channels.
+// IEEE-754 binary32 -> binary16 bit pattern (uint16) for linear emission channels.
 const f32Buf = new ArrayBuffer(4);
 const f32View = new DataView(f32Buf);
 function floatToHalfBits(value) {
@@ -400,11 +401,17 @@ for (let i = 0; i < vertexCount; i++) {
     view.setUint16(off + 28, unorm(overlayU * 0.25 + 0.5), true);
     view.setUint16(off + 30, unorm(overlayV * 0.25 + 0.5), true);
 
-    if (kind === 11) {
+    if (kind === 11 || kind === audioWindowKind) {
         const em = mat.emission ?? [0, 0, 0];
         view.setUint16(off + 18, floatToHalfBits(em[0]), true);
         view.setUint16(off + 20, floatToHalfBits(em[1]), true);
         view.setUint16(off + 28, floatToHalfBits(em[2]), true);
+    }
+    if (kind === audioWindowKind) {
+        if (!Number.isInteger(u0) || u0 < 1 || u0 > 0xffff) {
+            throw new Error(`Invalid ${mat.name} window ID: ${u0}`);
+        }
+        view.setUint16(off + 30, u0, true);
     }
 }
 
