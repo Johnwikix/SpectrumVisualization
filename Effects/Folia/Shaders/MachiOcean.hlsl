@@ -26,34 +26,88 @@ float BandLimit(float wavelength, float pitch)
     return 1 - smoothstep(.18, .48, pitch / wavelength);
 }
 
-float3 Swell(float2 p, float4 band, float pitch)
+struct Packet
 {
-    return band.z * BandLimit(Tau / length(band.xy), pitch)
-        * Crest(dot(band.xy, p) + band.w, band.xy);
+    float2 value;
+    float2 phaseGradient;
+    float2 envelopeGradient;
+};
+
+float2 PacketCorner(int2 cell, uint seed)
+{
+    uint hash = asuint(cell.x)*0x9e3779b9u + asuint(cell.y)*0x85ebca6bu + seed*0xc2b2ae35u;
+    hash = (hash ^ (hash >> 16))*0x7feb352du;
+    hash = (hash ^ (hash >> 15))*0x846ca68bu;
+    hash ^= hash >> 16;
+    return float2(hash >> 16, hash & 0xffffu)*(2.0/65535.0) - 1;
 }
 
-float4 WindSea(float2 p, float2 dir, float wavelength, float amplitude, float seed, float pitch)
+Packet MovingPacket(float2 sea, float2 dir, float k, float omega, uint seed)
 {
-    float weight = BandLimit(wavelength, pitch);
+    // Local variations in phase and amplitude travel with the group, which
+    // moves at half the crest speed in deep water.
+    float2 across = float2(-dir.y, dir.x);
+    float2 alongAxis = (dir + .23*across)*(k/Tau*.48);
+    float2 crossAxis = (across - .17*dir)*(k/Tau*.88);
+    float2 groupPosition = sea - (.5*omega*Time/k)*dir;
+    float2 uv = float2(dot(groupPosition, alongAxis), dot(groupPosition, crossAxis));
+    int2 cell = int2(floor(uv));
+    float2 f = uv - cell;
+    // Quintic interpolation keeps wave slopes continuous across packet cells.
+    float2 blend = f*f*f*(10 + f*(-15 + 6*f));
+    float2 slope = 30*f*f*(f-1)*(f-1);
+    float2 a = PacketCorner(cell, seed);
+    float2 b = PacketCorner(cell + int2(1,0), seed);
+    float2 c = PacketCorner(cell + int2(0,1), seed);
+    float2 d = PacketCorner(cell + 1, seed);
+    float2 bottom = lerp(a, b, blend.x);
+    float2 top = lerp(c, d, blend.x);
+    float2 dx = lerp(b-a, d-c, blend.y)*slope.x;
+    float2 dy = (top-bottom)*slope.y;
+    Packet packet;
+    packet.value = lerp(bottom, top, blend.y);
+    packet.phaseGradient = dx.x*alongAxis + dy.x*crossAxis;
+    packet.envelopeGradient = dx.y*alongAxis + dy.y*crossAxis;
+    return packet;
+}
+
+float3 PacketCrest(float phase, float2 k, Packet packet, float phaseSpread, float envelopeBase,
+    float envelopeSpread, float3 offshore)
+{
+    float3 wave = Crest(phase + phaseSpread*offshore.x*packet.value.x,
+        k + phaseSpread*(offshore.x*packet.phaseGradient + packet.value.x*offshore.yz));
+    float envelope = envelopeBase + envelopeSpread*offshore.x*packet.value.y;
+    float2 envelopeSlope = envelopeSpread*(offshore.x*packet.envelopeGradient + packet.value.y*offshore.yz);
+    return float3(wave.x*envelope, wave.yz*envelope + wave.x*envelopeSlope);
+}
+
+float3 Swell(float2 p, float2 sea, float4 band, float pitch, float3 offshore, uint seed)
+{
+    float k = length(band.xy);
+    float wavelength = Tau/k;
+    float weight = BandLimit(wavelength*(1-.12*offshore.x), pitch)*band.z;
+    float phase = dot(band.xy, p) + band.w;
+    // The CPU fits the hull to these exact two swell bands. Preserve the
+    // modeled waterline and add directional spread only outside the hull area.
+    if (offshore.x <= 0) return weight*Crest(phase, band.xy);
+    Packet packet = MovingPacket(sea, band.xy/k, k, sqrt(Gravity*k), seed);
+    return weight*PacketCrest(phase, band.xy, packet, 4.2, 1, .22, offshore);
+}
+
+float4 WindSea(float2 sea, float2 dir, float wavelength, float amplitude, float phaseOffset, uint seed, float pitch)
+{
+    float weight = BandLimit(.86*wavelength, pitch);
     float k = Tau / wavelength;
-    // Preserve filtered slope energy in the optical roughness. The mean of
-    // envelope^2 * crestDerivative^2 over the two phases is about .264.
+    // Recover the average mean-square slope of filtered wave packets as roughness.
     float slope = amplitude*SeaState*k;
-    float variance = .264*slope*slope*(1 - weight*weight);
+    float variance = .29*slope*slope*(1 - weight*weight);
     if (weight <= 0) return float4(0,0,0,variance);
     float omega = sqrt(Gravity*k);
-    float2 across = float2(-dir.y, dir.x);
-    float along = k * dot(p, dir), lateral = k * dot(p, across);
-    // Bend finite crests across wind and let packets travel at group velocity.
-    float bend, dBend, group, dGroup;
-    sincos(.24*lateral + .12*along - .09*omega*Time + seed, bend, dBend);
-    sincos(.23*along - .115*omega*Time + .19*lateral + 1.7*seed, group, dGroup);
-    float phase = along - omega*Time + seed + .85*bend;
-    float2 gradient = k*(dir + .85*dBend*(.24*across + .12*dir));
-    float3 wave = Crest(phase, gradient);
-    float envelope = .67 + .33*group;
-    float3 resolved = amplitude * SeaState * weight * float3(wave.x*envelope,
-        wave.yz*envelope + wave.x*(.33*dGroup*k)*(.23*dir + .19*across));
+    float2 waveVector = k*dir;
+    float phase = dot(sea, waveVector) - omega*Time + phaseOffset;
+    Packet packet = MovingPacket(sea, dir, k, omega, seed);
+    float3 resolved = amplitude*SeaState*weight
+        * PacketCrest(phase, waveVector, packet, 3.6, .68, .28, float3(1,0,0));
     return float4(resolved,variance);
 }
 
@@ -103,13 +157,17 @@ void Displace(uint id : SV_DispatchThreadID)
     float2 p = v.positionMaterial.xz;
     float pitch = 64*v.normalU.w;
     float2 sea = p + float2(ShipSpeed*Time, 0);
-    float4 wind = WindSea(sea,float2(-.74,-.673),8.1,.145,1.7,pitch)
-        + WindSea(sea,float2(-.957,-.290),4.65,.104,4.1,pitch)
-        + WindSea(sea,float2(-.57,-.822),2.68,.073,2.2,pitch)
-        + WindSea(sea,float2(-.982,.189),1.59,.044,5.3,pitch)
-        + WindSea(sea,float2(-.848,-.530),1.04,.029,.52,pitch)
-        + WindSea(sea,float2(-.48,-.877),.76,.018,3.2,pitch);
-    float3 wave = Swell(p,PrimarySwell,pitch) + Swell(p,SecondarySwell,pitch) + wind.xyz;
+    float4 wind = WindSea(sea,float2(-.74,-.673),8.1,.145,1.7,1,pitch)
+        + WindSea(sea,float2(-.957,-.290),4.65,.104,4.1,2,pitch)
+        + WindSea(sea,float2(-.57,-.822),2.68,.073,2.2,3,pitch)
+        + WindSea(sea,float2(-.982,.189),1.59,.044,5.3,4,pitch)
+        + WindSea(sea,float2(-.848,-.530),1.04,.029,.52,5,pitch)
+        + WindSea(sea,float2(-.48,-.877),.76,.018,3.2,6,pitch);
+    float radius = length(p);
+    float edge = saturate((radius - 14)/24);
+    // Carry the blend and its spatial gradient into the swell normal.
+    float3 offshore = float3(edge*edge*(3-2*edge), (6.0/24.0)*edge*(1-edge)*p/max(1,radius));
+    float3 wave = Swell(p,sea,PrimarySwell,pitch,offshore,7) + Swell(p,sea,SecondarySwell,pitch,offshore,8) + wind.xyz;
     if (p.x < 13.9 && abs(p.y) < 5.4 + .52*(12.75-p.x) && ShipSpeed > 0)
     {
         const float h = .035;

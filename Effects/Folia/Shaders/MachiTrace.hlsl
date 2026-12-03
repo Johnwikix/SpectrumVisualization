@@ -1502,9 +1502,8 @@ void ShadeScene(uint2 pixel, uint group)
             // Only conceal the end of the finite water or the camera's far
             // plane. Slant range alone fades the corners of a wide lens even
             // when both the wave mesh and depth buffer still resolve them.
-            float meshEdge = max(abs(s.p.x),abs(s.p.z))/188.0;
             float farPlane = length(s.p-origin)/limit;
-            float horizonMix = smoothstep(.84,1,max(meshEdge,farPlane));
+            float horizonMix = OceanHorizonBlend(s.p.xz, farPlane);
             if (writeDenoiser)
                 NRD_MaterialFactors(s.n, view, 0, rawSpecular, roughness, dFactor, sFactor);
             float nv = saturate(dot(s.n, view));

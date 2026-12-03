@@ -46,50 +46,59 @@ float SurfaceDepth(float2 position) {
     int2 texel=int2(floor((position/Screen.xy+DepthUvOffset)*size));
     return BackgroundHistoryTexture.Load(int3(clamp(texel,0,int2(size)-1),0)).x;
 }
+float3 SkyAtmosphere(float3 rgb,float2 uv) {
+    // DXR supplies the sky gradient and the finite solar or lunar disk.
+    float2 p=float2(uv.x*Screen.x/Screen.y,1-uv.y)*2.4+float2(Scene.y*.012,0);
+    float overcast=max(Weather.x,max(Weather.y,Weather.z));
+    float cloud=smoothstep(lerp(.62,.38,overcast),.85,Fbm(p))*smoothstep(0,.55,1-uv.y)*(.35+.65*overcast);
+    float wisp=smoothstep(.55,.9,Fbm(p*2.3+float2(Scene.y*.02,3.1)))*(.5+.5*overcast);
+    rgb+=HorizonMist.rgb*(cloud*.55+wisp*.18)+float3(.58,.69,1)*Scene.z*(.18+1.1*cloud+.4*wisp);
+    return lerp(rgb,HorizonMist.rgb,Weather.z*.7);
+}
 float4 AtmospherePS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
-    float3 rgb=BackdropTexture.SampleLevel(LinearClamp,uv,0).rgb;
+    float3 background=BackdropTexture.SampleLevel(LinearClamp,uv,0).rgb;
     float depth=SampleDeviceDepth(uv);
+    if (depth>=1) return float4(SkyAtmosphere(background,uv),1);
+
+    float distance=ViewDistance(depth);
+    float3 world=RayBasis[3].xyz+CameraRay(uv)*distance;
+    bool isCruise=SteamSunRadiance.w>.5;
+    // The ray-traced water already fades to the sky at the end of the mesh.
+    // Applying atmospheric colour by a depth threshold would put its edge back.
+    float nearDistance=RayBasis[2].w;
+    float horizon=isCruise ? OceanHorizonBlend(world.xz,(distance-nearDistance)/(ViewDistance(1)-nearDistance)) : 0;
+    if (horizon>=1) return float4(SkyAtmosphere(background,uv),1);
+
+    float2 wind=float2(.04,.024)*Scene.y;
+    float drift=.65*Fbm(world.xz*.32+wind)+.35*Fbm(world.xz*.9-wind*1.7);
+    float h=max(world.y,0);
+    float3 mist=HorizonMist.rgb*(1.35-.4*Weather.w);
+    float weatherFog=isCruise?saturate((Weather.z-.28)*2.5):1;
+    float groundFog=saturate((.65*Weather.z+.025*Weather.x)*exp(-h/.55)*(.35+.9*drift));
+    if (isCruise) {
+        // Integrate a layer of sea mist along the view ray. Sampling density
+        // only at the final triangle imprints wave slopes into the fog.
+        float eye=max(RayBasis[3].y,0), scaleHeight=2.8;
+        float altitude=(eye-h)/scaleHeight;
+        float meanDensity=abs(altitude)<.01 ? exp(-.5*(eye+h)/scaleHeight)
+            : (exp(-h/scaleHeight)-exp(-eye/scaleHeight))/altitude;
+        float extinction=(.18*weatherFog+.008*Weather.x)*(.65+.55*drift);
+        groundFog=1-exp(-extinction*meanDensity*length(world-RayBasis[3].xyz));
+    }
+    float offset=distance-FocusDistance;
+    float farRange=isCruise
+        ? lerp(smoothstep(18,155,offset),smoothstep(-10,10,offset),weatherFog)
+        : (.3+.7*smoothstep(-10,10,offset));
+    float distanceFog=Weather.z*farRange;
+    float3 rgb=lerp(lerp(background,mist,groundFog),mist,distanceFog)*(1+.18*Scene.z);
+    [branch] if (horizon>0) rgb=lerp(rgb,SkyAtmosphere(background,uv),horizon);
     float neonPeak=0;
-    if (depth>=1) {
-        // DXR supplies the sky gradient and the finite solar or lunar disk.
-        float2 p=float2(uv.x*Screen.x/Screen.y,1-uv.y)*2.4+float2(Scene.y*.012,0);
-        float overcast=max(Weather.x,max(Weather.y,Weather.z));
-        float cloud=smoothstep(lerp(.62,.38,overcast),.85,Fbm(p))*smoothstep(0,.55,1-uv.y)*(.35+.65*overcast);
-        float wisp=smoothstep(.55,.9,Fbm(p*2.3+float2(Scene.y*.02,3.1)))*(.5+.5*overcast);
-        rgb+=HorizonMist.rgb*(cloud*.55+wisp*.18)+float3(.58,.69,1)*Scene.z*(.18+1.1*cloud+.4*wisp);
-        rgb=lerp(rgb,HorizonMist.rgb,Weather.z*.7);
-    } else {
-        float3 world=RayBasis[3].xyz+CameraRay(uv)*ViewDistance(depth);
-        float2 wind=float2(.04,.024)*Scene.y;
-        float drift=.65*Fbm(world.xz*.32+wind)+.35*Fbm(world.xz*.9-wind*1.7);
-        float h=max(world.y,0);
-        float3 mist=HorizonMist.rgb*(1.35-.4*Weather.w);
-        bool isCruise=SteamSunRadiance.w>.5;
-        float weatherFog=isCruise?saturate((Weather.z-.28)*2.5):1;
-        float groundFog=saturate((.65*Weather.z+.025*Weather.x)*exp(-h/.55)*(.35+.9*drift));
-        if (isCruise) {
-            // Integrate a layer of sea mist along the view ray. Sampling density
-            // only at the final triangle imprints wave slopes into the fog.
-            float eye=max(RayBasis[3].y,0), scaleHeight=2.8;
-            float altitude=(eye-h)/scaleHeight;
-            float meanDensity=abs(altitude)<.01 ? exp(-.5*(eye+h)/scaleHeight)
-                : (exp(-h/scaleHeight)-exp(-eye/scaleHeight))/altitude;
-            float extinction=(.18*weatherFog+.008*Weather.x)*(.65+.55*drift);
-            groundFog=1-exp(-extinction*meanDensity*length(world-RayBasis[3].xyz));
-        }
-        float farRange=isCruise
-            ? lerp(smoothstep(18,155,ViewDistance(depth)-FocusDistance),smoothstep(-10,10,ViewDistance(depth)-FocusDistance),weatherFog)
-            : (.3+.7*smoothstep(-10,10,ViewDistance(depth)-FocusDistance));
-        float distanceFog=Weather.z*farRange;
-        rgb=lerp(rgb,mist,groundFog);
-        rgb=lerp(rgb,mist,distanceFog)*(1+.18*Scene.z);
-        [branch] if (Scene.w>1.5) {
-            float transmittance=(1-groundFog)*(1-distanceFog);
-            // Preserve the exposed HDR cores through light and moderate fog.
-            // Dense fog can still obscure them; geometric edge coverage remains independent.
-            float visibleCore=smoothstep(.15,.70,transmittance);
-            neonPeak=PreviousStageTexture.SampleLevel(LinearClamp,uv+DepthUvOffset,0).x*visibleCore;
-        }
+    [branch] if (Scene.w>1.5) {
+        float transmittance=(1-groundFog)*(1-distanceFog);
+        // Preserve the exposed HDR cores through light and moderate fog.
+        // Dense fog can still obscure them; geometric edge coverage remains independent.
+        float visibleCore=smoothstep(.15,.70,transmittance);
+        neonPeak=PreviousStageTexture.SampleLevel(LinearClamp,uv+DepthUvOffset,0).x*visibleCore;
     }
     // Source-over steam, weather and subtitles attenuate peak coverage in this alpha encoding.
     return float4(rgb,1-neonPeak);

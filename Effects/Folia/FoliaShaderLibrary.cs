@@ -9,6 +9,7 @@ internal static class FoliaShaderLibrary
     internal static string Load(string name)
     {
         if (name == "GlyphGenerator") return Read(name) + "\n" + Read("GlyphCorrection");
+        if (name is "Machi" or "MachiTrace" or "MachiStartup") return Read("MachiOceanHorizon") + "\n" + Read(name);
         return Read(name);
     }
 

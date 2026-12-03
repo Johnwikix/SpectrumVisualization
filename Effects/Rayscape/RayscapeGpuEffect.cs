@@ -91,6 +91,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     private bool _machiPreviewPresented, _machiDxrPresented, _machiStartupBackendFailed;
     private MachiDxrFrame _machiFrame;
     private (FoliaMachi? Asset, float Aspect, int FocalLengthMm) _machiStaticCameraKey;
+    private MachiCamera _machiStaticCamera;
     private Matrix4x4[] _actorTransforms = [];
     private FoliaMachi.EnvironmentState _machiEnvironment;
     private float _machiChorus, _machiVacancyChorus, _machiMotionWeight;
@@ -289,6 +290,11 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         _backgroundTime += delta;
         if (ambientPlaying)
             _animation += delta;
+        if (_machiActive || request.Mode == "machi")
+        {
+            float motionDelta = (float)delta * .25f;
+            _machiMotionWeight = Math.Clamp(_machiMotionWeight + (_settings.FoliaMachiMotion ? motionDelta : -motionDelta), 0, 1);
+        }
         PrepareMachiPreview(request, delta);
 
         bool needsBloom = _machiActive && _settings.FoliaMachiBloom;
@@ -608,7 +614,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
                 _machiPreview = new(_device, asset);
             }
             _machiPreview!.Resize(_size.Width, _size.Height);
-            _previewCamera = asset.CreateCamera((float)_size.Width / _size.Height, focalLengthMm: _settings.FoliaMachiFocalLengthMm);
+            _previewCamera = MachiCameraFor(asset);
             _previewFrame = FoliaMachi.UpdateEnvironment(ref _previewEnvironment, _settings.FoliaMachiTimeOfDay,
                 _settings.FoliaMachiWeather, request.Song, DateTime.Now, (float)delta, _previewEnvironment.TimeOfDay == null,
                 asset.SceneId, cycleSeconds: 0);
@@ -623,9 +629,30 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
 
     private void ReleaseMachiPreview()
     {
+        if (_machiPreview is { } preview && ReferenceEquals(_machiStaticCameraKey.Asset, preview.Scene))
+            _machiStaticCameraKey = default;
         GpuGraphics.DisposeResource(_machiPreview);
         _machiPreview = null;
         _previewEnvironment = default;
+    }
+
+    private MachiCamera MachiCameraFor(FoliaMachi asset)
+    {
+        // Trace dimensions can be rounded for the upscaler. Frame the presented viewport.
+        var key = (Asset: asset, Aspect: (float)_size.OutputWidth / _size.OutputHeight,
+            FocalLengthMm: _settings.FoliaMachiFocalLengthMm);
+        if (_machiMotionWeight != 0)
+        {
+            _machiStaticCameraKey = default;
+            return asset.CreateCamera(key.Aspect, _backgroundTime, _machiMotionWeight, key.FocalLengthMm);
+        }
+
+        if (key != _machiStaticCameraKey)
+        {
+            _machiStaticCamera = asset.CreateCamera(key.Aspect, focalLengthMm: key.FocalLengthMm);
+            _machiStaticCameraKey = key;
+        }
+        return _machiStaticCamera;
     }
 
     private void DisposeMachiPipeline()
@@ -811,14 +838,10 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             _machiCycleSeconds = startCycle ? 0 : (_machiCycleSeconds + delta) % FoliaMachi.CycleDurationSeconds;
         var environment = FoliaMachi.UpdateEnvironment(ref _machiEnvironment, timeOfDay,
             _settings.FoliaMachiWeather, song, DateTime.Now, delta, firstEnvironmentFrame, _machiPlan!.SceneId, _machiCycleSeconds);
-        _machiMotionWeight = Math.Clamp(_machiMotionWeight + (_settings.FoliaMachiMotion ? delta : -delta) * .25f, 0, 1);
 
         var asset = _machi!;
-        var cameraKey = (Asset: asset, Aspect: (float)_size.Width / _size.Height, FocalLengthMm: _settings.FoliaMachiFocalLengthMm);
-        var camera = _machiMotionWeight == 0 && cameraKey == _machiStaticCameraKey
-            ? _machiFrame.Camera
-            : asset.CreateCamera(cameraKey.Aspect, _backgroundTime, _machiMotionWeight, cameraKey.FocalLengthMm);
-        bool focalLengthChanged = camera.VerticalFieldOfView != _machiFrame.Camera.VerticalFieldOfView;
+        var camera = MachiCameraFor(asset);
+        bool projectionChanged = camera.Projection != _machiFrame.Camera.Projection;
         bool isCruise = _machiPlan!.SceneId == "cruise";
         var sea = isCruise ? FoliaMachi.CruiseSea.At(_backgroundTime, environment.Haze, environment.Rain, environment.SnowCover) : default;
         var swell = isCruise ? sea.HullTransform() : Matrix4x4.Identity;
@@ -866,7 +889,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         _lightData[10] = new(asset.SceneHalf, weatherTime, flash, neonPeakEnabled ? 2 : 0);
 
         _machiFrame = new(camera, environment.SkyTop, environment.SunDirection, environment.SunRadiance,
-            environment.Wetness, (float)_data[1].W, firstEnvironmentFrame || startCycle || focalLengthChanged, MachiRayReconstructionRequested)
+            environment.Wetness, (float)_data[1].W, firstEnvironmentFrame || startCycle || projectionChanged, MachiRayReconstructionRequested)
         {
             SamplesPerPixel = _settings.FoliaMachiSamplesPerPixel, MaxBounces = _settings.FoliaMachiMaxBounces,
             HemiSky = environment.HemiSky, HemiGround = environment.HemiGround, CityGlow = environment.CityGlow,
@@ -881,7 +904,6 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             OceanParams = isCruise ? new Vector4(environment.Haze, environment.Mist, FoliaMachi.CruiseSea.ShipSpeed, (float)_backgroundTime) : Vector4.Zero,
             Sea = sea, CruiseWindowAudio = cruiseWindowAudio, CruiseSpectrum = cruiseSpectrum
         };
-        _machiStaticCameraKey = _machiMotionWeight == 0 ? cameraKey : default;
     }
 
     private void RecordMachi(ID3D12GraphicsCommandList commands)
@@ -999,7 +1021,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     private ID3D12PipelineState Pipeline(string file, string vs, string ps, bool sprites = false)
     {
         string shader = FoliaShaderLibrary.Background(file);
-        int pipelineVersion = file == "Machi" ? 16 : ps is "MachiPanelPS" or "CopyPS" ? 12 : 10;
+        int pipelineVersion = ps == "AtmospherePS" ? 17 : file == "Machi" ? 16 : ps is "MachiPanelPS" or "CopyPS" ? 12 : 10;
         return GpuPipelineCache.Create(_device, new GraphicsPipelineStateDescription
         {
             RootSignature = _root,
