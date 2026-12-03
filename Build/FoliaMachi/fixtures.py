@@ -109,8 +109,11 @@ def _konbini_utility_lines(kit):
     # Match the pole and crossarms kept from the pinned upstream model.
     x, z, top = -5.30, 1.96, 7.72
     center = pole("Konbini/Main utility pole", x, z, top, existing=True)
-    for label, neighbor_z, neighbor_top, sag in (("Front", 6.35, 7.25, .26), ("Rear", -10.48, 7.52, .63)):
-        neighbor = pole(f"Konbini/{label} utility pole", x, neighbor_z, neighbor_top)
+    # Put the near-side terminal beyond the delivery shop on the side lane.
+    # Both spans end on a real crossarm and keep their lowest wire above traffic.
+    neighbors = (("Front", -5.95, 15.55, 7.66, .58), ("Rear", -5.30, -10.48, 7.52, .63))
+    for label, neighbor_x, neighbor_z, neighbor_top, sag in neighbors:
+        neighbor = pole(f"Konbini/{label} utility pole", neighbor_x, neighbor_z, neighbor_top)
         for index, (start, end) in enumerate(zip(center, neighbor), 1):
             span(f"Konbini/{label} utility span {index}", start, end, sag)
 
@@ -126,6 +129,7 @@ def _konbini_utility_lines(kit):
     kit.box("Konbini/Service entrance enclosure", (-5.433, 1.79, store_z), (.095, .27, .22), steel, bevel=.016)
     for y in (2.18, 2.85, 3.03):
         kit.box("Konbini/Service conduit clamp", (-5.418, y, store_z), (.115, .031, .086), steel, bevel=.007)
+    kit.box("Konbini/Parapet service anchor", (-5.506, 3.49, store_z), (.31, .074, .12), steel, bevel=.009)
     end = terminal("Konbini/Store service insulator", -5.646, 3.58, store_z)
     service_path = [start, *_bezier(start, (start[0] - .04, start[1], start[2] - .47),
                                     (end[0] - .04, end[1] - .035, end[2] + .42), end, 24)]

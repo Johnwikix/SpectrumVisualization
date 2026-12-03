@@ -27,7 +27,6 @@ internal sealed partial class FoliaMachi
         private readonly float _translationWidth;
         private readonly double _duration;
         internal string SceneId { get; }
-        internal uint TrafficSeed { get; }
         internal float DoorInterval { get; }
         internal float DoorPhase { get; }
         internal float FanSpeed { get; }
@@ -54,8 +53,6 @@ internal sealed partial class FoliaMachi
             _duration = song.Duration > 0 ? song.Duration : song.Lines.Length == 0 ? 0 : BoardEnd(song.Lines[^1]);
             _atlas = atlas;
             SceneId = sceneId;
-            // Ambient actors keep the same trajectories while the track changes.
-            TrafficSeed = Hash("car:", sceneId, "");
             uint fanSeed = Hash("machi-fan:", sceneId, "");
             FanSpeed = 1.6f + 1.6f * NextRandom(ref fanSeed);
             uint actorSeed = Hash("machi:", song.Title, song.Artist);

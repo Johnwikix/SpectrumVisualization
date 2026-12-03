@@ -8,9 +8,9 @@ the path tracer.
 from math import cos, pi, sin, sqrt
 from random import Random
 
+from wide_streets import build_streets, paving, surface as _surface
 
-SET_EDGE = 6.0
-STREET_EXTENT = 180.0
+
 KOWLOON_SHOP_HEIGHT = 2.34
 KOWLOON_STOREY_HEIGHT = 2.28
 
@@ -61,74 +61,6 @@ class Facade:
         rear, front = d - depth / 2, d + depth / 2
         self.mesh("Ceiling diffuser", [(left, y, rear), (right, y, rear), (right, y, front), (left, y, front)],
                   [(0, 1, 2, 3)], emitter)
-
-
-def _surface(kit, label, x0, x1, z0, z1, y, material):
-    vertices = [(x0, y, z0), (x0, y, z1), (x1, y, z1), (x1, y, z0)]
-    kit.mesh(label, vertices, [(0, 1, 2, 3)], material)
-
-
-def _curbs(kit, label, x0, x1, z0, z1, y, material):
-    along_x = x1 - x0 > z1 - z0
-    length = x1 - x0 if along_x else z1 - z0
-    count = max(1, round(length / .86))
-    for i in range(count):
-        t = (i + .5) / count
-        x = x0 + (x1 - x0) * (t if along_x else .5)
-        z = z0 + (z1 - z0) * (.5 if along_x else t)
-        size = (length / count - .012, .125, z1 - z0) if along_x else (x1 - x0, .125, length / count - .012)
-        kit.box(label, (x, y - .0625, z), size, material, .013, segments=1)
-
-
-def _street(kit, district):
-    # Match the exported road and lot at the boundary. The miniature's slightly
-    # rounded corners remain covered by a 3 cm overlap below the existing surface.
-    asphalt = kit.mat("Existing asphalt continuation", "#2a303c", .733, kind=4)
-    concrete = kit.mat("Existing concrete continuation", "#4b5363", .733, kind=9)
-    curb = kit.mat("Curb stones", "#626976", .83, kind=15)
-    paint = kit.mat("Worn road paint", "#9aa3a9", .7)
-    seal = kit.mat("Asphalt repairs", "#262b34", .83, kind=4)
-    edge, end = SET_EDGE, STREET_EXTENT
-    is_alley = district == "kowloon"
-    # Leave a square opening beneath the original static streets.
-    for limits in [(-end, -edge + .03, -end, end), (edge - .03, end, -end, end),
-                   (-edge + .03, edge - .03, -end, -edge + .03),
-                   (-edge + .03, edge - .03, edge - .03, end)]:
-        _surface(kit, "Continuous district street", *limits, .0215 if is_alley else .0015,
-                 concrete if is_alley else asphalt)
-
-    if district == "konbini":
-        for limits in [(-end, -6, -end, 2.2), (-6, 2.2, -end, -6), (5.5, end, -end, -6),
-                       (5.97, end, -6, 2.2), (-end, -6, 5.5, end),
-                       (-6, 2.2, 5.97, end), (5.97, end, 5.5, end), (5.5, 5.97, 5.97, end)]:
-            _surface(kit, "Raised neighborhood pavement", *limits, .1215, concrete)
-        for limits in [(-14.5, -6, 2.04, 2.2), (-14.5, -6, 5.5, 5.66),
-                       (2.04, 2.2, -14.5, -6), (5.5, 5.66, -14.5, -6),
-                       (2.04, 2.2, 6, 15.5), (5.5, 5.66, 6, 15.5),
-                       (6, 15.5, 2.04, 2.2), (6, 15.5, 5.5, 5.66)]:
-            _curbs(kit, "Neighborhood curb", *limits, .133, curb)
-        for shift in (-1, 1):
-            start, stop = sorted((6 * shift, 14.2 * shift))
-            for lane in (2.44, 5.26):
-                _surface(kit, "Continuing edge stripe", start, stop, lane - .042, lane + .042, .006, paint)
-                _surface(kit, "Continuing edge stripe", lane - .042, lane + .042, start, stop, .006, paint)
-    elif district == "station":
-        for limits in [(-19, -6, -17, 2.19), (-6, 18, -17, -6), (6, 18, -6, 2.19),
-                       (-18, 18, 6.8, 7.65)]:
-            _surface(kit, "Slightly raised parking pavement", *limits, .02, concrete)
-        _curbs(kit, "Parking edge", -18, -6, 2.19, 2.35, .121, curb)
-        _curbs(kit, "Parking edge", 6, 18, 2.19, 2.35, .121, curb)
-        _curbs(kit, "Far roadside curb", -18, 18, 6.8, 6.98, .12, curb)
-        _surface(kit, "Far roadside walk", -18, 18, 6.98, 7.65, .12, concrete)
-        for shift in (-1, 1):
-            start, stop = sorted((6 * shift, 18 * shift))
-            for line in (2.57, 5.80):
-                _surface(kit, "Highway edge stripe", start, stop, line - .04, line + .04, .005, paint)
-            for i in range(8):
-                x = (7.3 if shift == 1 else -6.7) + shift * i * 1.4
-                _surface(kit, "Highway lane dash", x - .40, x + .40, 4.125, 4.225, .005, paint)
-        _surface(kit, "Highway patched seam", -17, 17, 6.48, 6.59, .004, seal)
-    return curb, paint
 
 
 def _window(front, u, y, width, height, frame, sill, pane, curtains=None, divisions=2, depth=0):
@@ -298,7 +230,7 @@ def _bollard(kit, label, x, y, z, paint, metal):
 
 
 def _parking_pocket(kit, label, x0, x1, z0, z1, y, stalls, slab, curb, paint):
-    _surface(kit, f"{label}/Paved parking pocket", x0, x1, z0, z1, y, slab)
+    paving(kit, f"{label}/Paved parking pocket", x0, x1, z0, z1, y, slab)
     # Keep the street end open and delineate the stalls at the rear of the lot.
     dx = (x1 - x0 - .64) / stalls
     for index in range(stalls + 1):
@@ -465,6 +397,11 @@ def _konbini(kit, curb, paint):
         ("North lane corner house", -3.62, -12.91, "front", 4.46, 3.74, 4.94, .76, "plaster"),
         ("Shop across the north lane", 8.09, -12.52, "front", 4.23, 4.15, 4.78, .72, "tile"),
         ("East lane repair shop", 14.39, -6.96, "front", 4.52, 4.35, 4.67, .63, "cedar"),
+        ("South lane clinic", -14.24, 15.85, "front", 5.38, 3.40, 4.25, .62, "plaster"),
+        ("South lane row house", -8.54, 15.75, "front", 3.62, 2.92, 3.78, .64, "cedar"),
+        ("Locksmith by the east junction", 19.35, 12.68, "right", 4.20, 3.64, 4.02, .70, "tile"),
+        ("Back lane post office", 16.20, -12.48, "front", 4.12, 3.46, 4.11, .63, "plaster"),
+        ("West lane bathhouse annex", -15.12, -16.03, "front", 4.60, 2.52, 4.10, .73, "tile"),
     ]
     for label, x, z, facing, width, depth, eave, rise, material in houses:
         front = Facade(kit, f"Konbini/{label}", x, .122, z, facing)
@@ -508,6 +445,17 @@ def _konbini(kit, curb, paint):
                     4.12, 3.59, m, tinted=True)
     _japanese_annex(Facade(kit, "Konbini/Neighborhood delivery shop", 10.48, .122, 10.76, "rear"),
                     4.61, 3.81, m)
+    _japanese_annex(Facade(kit, "Konbini/East turn bicycle shed", 19.31, .122, 7.92, "right"),
+                    3.30, 2.65, m | {"edge": denim, "porch": mint}, fascia=mint)
+    _japanese_annex(Facade(kit, "Konbini/North back lane workshop", .05, .122, -17.71),
+                    3.25, 1.08, m | {"linen": denim, "warmWindow": blue_window}, tinted=True)
+    # A public pocket garden separates the two wings of the south block.
+    paving(kit, "Konbini/Side lane stone threshold", -12.5, -6.6, 11.15, 11.83, .126, m["plinth"])
+    for index, x in enumerate((-16.3, -12.1, 15.63)):
+        z = 11.57 if x < 0 else 15.47
+        _planter(kit, "Konbini/Side street planting bed", x, z, 1.91, .86, .122, curb, m["soil"], foliage, 20 + index)
+    _japanese_annex(Facade(kit, "Konbini/East lane stationers", 14.66, .122, 8.38, "rear"),
+                    2.63, 2.48, m | {"edge": jade, "porch": apricot}, tinted=True)
     _outer_blocks(kit, "Konbini", .122, 2.50, (2, 2, 3, 2),
                   (m["plaster"], m["tile"], m["cedar"]), m["gutter"], m["roofBlue"],
                   m["glass"], m["curtains"], (m["warmWindow"], blue_window), "gable")
@@ -765,6 +713,9 @@ def _kowloon(kit, curb, paint):
     _outer_blocks(kit, "Kowloon", .022, 2.52, (4, 6, 5, 4, 7),
                   (m["dust"], m["blue"], m["ochre"], m["salt"]), m["slab"], m["tar"],
                   m["dark"], m["cloth"], (m["window"], m["shop"]), "flat")
+    from kowloon_depth import build as build_kowloon_depth
+
+    build_kowloon_depth(kit)
 
 
 def _motel_stair(front, u, y, base_depth, concrete, rail):
@@ -929,14 +880,18 @@ def _station(kit, curb, paint):
         ("East station offices", 9.54, -13.09, "front", 8.52, 4.82, 4, 1),
         ("Interchange maintenance rooms", 16.46, -8.35, "front", 7.74, 4.21, 3, 1),
         ("Rooms by the east lay-by", 18.38, -1.72, "front", 5.52, 3.51, 2, 2),
+        ("Rear loop dispatch office", -19.48, -12.86, "front", 4.50, 3.70, 2, 1),
+        ("Rear electrical workshop", 17.28, -17.08, "front", 4.48, 1.72, 2, 1),
     ]
     for name, x, z, facing, width, depth, rooms, floors in roadside_wings:
         _motel_wing(Facade(kit, f"Station/{name}", x, .021, z, facing), width, depth, rooms, floors, m)
-    _parking_pocket(kit, "Station/West roadside parking pocket", -13.73, -9.42, 7.27, 10.21, .123, 2,
+    # Both driveways start below the curb and meet the supported forecourt.
+    # The stalls sit nearly flush with the surrounding grade.
+    paving(kit, "Station/Supported opposite forecourt", -16.55, 18.35, 7.65, 17.54, .039, m["walk"])
+    _parking_pocket(kit, "Station/West roadside parking pocket", -13.73, -9.42, 7.65, 10.34, .043, 2,
                     m["walk"], curb, paint)
-    _parking_pocket(kit, "Station/East lay-by", 8.67, 14.51, 7.20, 10.17, .123, 3,
+    _parking_pocket(kit, "Station/East lay-by", 8.67, 14.51, 7.65, 10.17, .043, 3,
                     m["walk"], curb, paint)
-    _surface(kit, "Station/Opposite service road pavement", -12.2, 18.6, 10.21, 17.5, .037, m["walk"])
     ticket_office = Facade(kit, "Station/Opposite ticket office", -6.01, .037, 11.42, "rear")
     _motel_wing(ticket_office, 4.48, 3.35, 2, 1, m)
     _service_return(Facade(kit, ticket_office.name + " service return",
@@ -945,6 +900,9 @@ def _station(kit, curb, paint):
         ("Road maintenance garage", .76, 11.10, 4.88, 3.97, "saltbox", m["window"]),
         ("Roadside electrical workshop", 7.86, 11.34, 5.30, 4.36, "gable", m["coolWindow"]),
         ("Highway delivery depot", 14.86, 12.51, 5.20, 4.27, "hip", m["window"]),
+        ("Service turn caretaker", -20.03, 10.95, 4.12, 3.15, "hip", m["coolWindow"]),
+        ("Forecourt corner diner", -14.62, 12.72, 5.43, 3.07, "saltbox", pink_window),
+        ("East frontage dispatch shed", 19.78, 12.94, 3.25, 3.71, "gable", m["window"]),
     ]:
         shed = Facade(kit, f"Station/{name}", x, .037, z, "rear")
         _service_shed(shed, width, depth, m["stucco"], m["rail"], m["walk"], m["teal"], m["dark"],
@@ -959,6 +917,16 @@ def _station(kit, curb, paint):
     foliage = _foliage(kit, ("#384534", "#52653e", "#6f784e"))
     _planter(kit, "Station/Roadside gravel pocket", -5.76, 7.36, 2.95, .52, .120, curb, m["soil"], foliage, 7)
     _planter(kit, "Station/Rear wing planting", 5.88, -6.51, 1.41, .63, .021, curb, m["soil"], foliage, 1)
+    _planter(kit, "Station/Opposite service walk planting", -10.88, 11.17, 2.36, .58, .039, curb, m["soil"], foliage, 12)
+    _service_shed(Facade(kit, "Station/Forecourt ticket kiosk", -15.55, .039, 8.55, "rear"), 1.78, 1.57,
+                  m["stucco"], m["rail"], m["walk"], m["teal"], m["dark"], m["coolWindow"], m["office"])
+    shelter = Facade(kit, "Station/East roadside waiting shelter", 18.85, .037, 8.91, "rear")
+    shelter.span("Paved shelter landing", -1.54, 1.54, 0, .075, -1.47, .26, m["walk"])
+    shelter.span("Flashed shelter roof", -1.58, 1.58, 2.10, 2.23, -1.48, .25, navy, .035)
+    shelter.span("Shelter bench", -1.27, 1.26, .45, .51, -1.14, -.77, m["teal"], .020)
+    for u in (-1.42, 1.42):
+        shelter.box("Shelter post", u, 1.1, -.96, .086, 2.20, .085, m["rail"], .012)
+    shelter.panel("Shelter rear glass", 0, 1.37, -.97, 2.76, 1.12, m["dark"])
     for x, z in [(-6.76, -.97), (-6.76, -2.16), (7.15, -2.23), (7.13, -5.20)]:
         _bollard(kit, "Station/Apron corner bollard", x, .021, z, m["aluminum"], m["rail"])
     _outer_blocks(kit, "Station", .021, 2.62, (2, 1, 3, 2, 2),
@@ -1033,4 +1001,4 @@ def _outer_blocks(kit, district, ground, pitch, storeys, walls, trim, roofing, g
 def build(scene_id, kit):
     """Add the district matching an upstream Machi scene."""
     district = {"konbini": _konbini, "kowloon": _kowloon, "station": _station}[scene_id]
-    district(kit, *_street(kit, scene_id))
+    district(kit, *build_streets(kit, scene_id))

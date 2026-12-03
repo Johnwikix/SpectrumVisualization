@@ -322,13 +322,18 @@ internal sealed unsafe partial class MachiDxrBackend
         {
             var mesh = _instances[i];
             Matrix4x4 transform = i > 0 && !actorTransforms.IsEmpty ? actorTransforms[i - 1] : Matrix4x4.Identity;
-            // TrafficPose returns identity between passes. Its headlights must
-            // disappear from direct-light samples as well as intersection rays.
-            bool visible = mesh.Kind != 5 || transform != Matrix4x4.Identity;
+            bool visible = FoliaMachi.IsActorVisible(mesh.Kind, transform);
+            const float maxTrafficStep = FoliaMachi.TrafficSpeed * .25f + .001f;
+            // A skipped gap can place the actor in the opposite lane near its last position.
+            bool usePrevious = _sceneBuilt && (mesh.Kind != FoliaMachi.TrafficActorKind ||
+                visible && FoliaMachi.IsActorVisible(mesh.Kind, mesh.Current) && !frame.ResetHistory
+                && frame.DeltaSeconds is > 0 and <= .25f
+                && mesh.Current.M11 == transform.M11 && mesh.Current.M13 == transform.M13
+                && Vector3.DistanceSquared(mesh.Current.Translation, transform.Translation) <= maxTrafficStep * maxTrafficStep);
             changed |= mesh.Current != transform;
             data[i] = new InstanceData
             {
-                Current = transform, Previous = _sceneBuilt ? mesh.Current : transform,
+                Current = transform, Previous = usePrevious ? mesh.Current : transform,
                 FirstIndex = mesh.FirstIndex, Visible = visible ? 1u : 0u
             };
             mesh.Current = transform;

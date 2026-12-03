@@ -7,6 +7,8 @@ namespace WinExSpectrumTest.Effects.Folia;
 internal sealed partial class FoliaMachi
 {
     private const double DoorCycle = 4.35;
+    internal const uint TrafficActorKind = 5;
+    internal const float TrafficSpeed = 8;
 
     internal void WriteActorTransforms(Span<Matrix4x4> output, Plan plan, double position, double ambientTime,
         float delta, ref float? previousDoor, in Matrix4x4 swell)
@@ -31,7 +33,7 @@ internal sealed partial class FoliaMachi
                 2 => Matrix4x4.CreateTranslation(.86f * door, 0, 0),
                 3 => RotateAt(actor.Pivot, actor.Axis, (float)(-ambientTime * (plan.FanSpeed + fan++ * .37) * (Math.PI * 2) % (Math.PI * 2))) * swell,
                 4 => RotateAt(actor.Pivot, Vector3.UnitY, (isCruise ? .06f : .12f) * Wave(ambientTime, 1.7, flag++ * 1.9)) * swell,
-                5 => TrafficPose(plan, ambientTime),
+                TrafficActorKind => TrafficPose(ambientTime),
                 7 => swell,
                 _ => Matrix4x4.Identity,
             };
@@ -41,34 +43,35 @@ internal sealed partial class FoliaMachi
     private static Matrix4x4 RotateAt(Vector3 pivot, Vector3 axis, float angle) =>
         Matrix4x4.CreateTranslation(-pivot) * Matrix4x4.CreateFromAxisAngle(axis, angle) * Matrix4x4.CreateTranslation(pivot);
 
-    private static Matrix4x4 TrafficPose(Plan plan, double ambientTime)
+    internal static bool IsActorVisible(uint kind, in Matrix4x4 transform) =>
+        kind != TrafficActorKind || transform != Matrix4x4.Identity;
+
+    internal Matrix4x4 TrafficPose(double ambientTime)
     {
-        const double Window = 15;
-        const double Speed = 6.5;
-        // Enter and leave beyond the extended streets, even during a wide camera sweep.
-        const float Reach = 34;
-        const double StartSlack = Window - 2 * Reach / Speed;
-        bool station = plan.SceneId == "station";
-        int latest = (int)Math.Floor(ambientTime / Window);
-        for (int window = latest; window >= latest - 1; window--)
+        const double Window = 26;
+        // The covered approaches span 54 to 128 m. Leave enough road to both
+        // openings for the full headlight cone and vehicle bounds.
+        const float Reach = 100;
+        const double StartSlack = Window - 2 * Reach / TrafficSpeed;
+        int window = (int)Math.Floor(ambientTime / Window);
+        if (Hash01(_trafficSeed, window, 0x11) > .86) return Matrix4x4.Identity;
+        double start = window * Window + Hash01(_trafficSeed, window, 0x22) * StartSlack;
+        double distance = (ambientTime - start) * TrafficSpeed;
+        if (distance < 0 || distance >= Reach * 2) return Matrix4x4.Identity;
+
+        bool station = SceneId == "station";
+        int lane = (int)(Hash01(_trafficSeed, window, 0x33) * (station ? 2 : 4));
+        float along = (float)(distance - Reach);
+        // The source vehicle is baked below the street at Y=-30.
+        Vector3 position = lane switch
         {
-            if (Hash01(plan.TrafficSeed, window, 0x11) > .62) continue;
-            double start = window * Window + Hash01(plan.TrafficSeed, window, 0x22) * StartSlack;
-            float distance = (float)((ambientTime - start) * Speed);
-            if (distance < 0 || distance > Reach * 2) continue;
-            int lane = (int)(Hash01(plan.TrafficSeed, window, 0x33) * (station ? 2 : 4));
-            float along = distance - Reach;
-            Vector3 position = lane switch
-            {
-                0 => new(along, 30, station ? 3.36f : 3.12f),
-                1 => new(-along, 30, station ? 4.99f : 4.38f),
-                2 => new(3.12f, 30, -along),
-                _ => new(4.38f, 30, along)
-            };
-            float yaw = lane switch { 1 => MathF.PI, 2 => MathF.PI / 2, 3 => -MathF.PI / 2, _ => 0 };
-            return Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(position);
-        }
-        return Matrix4x4.Identity;
+            0 => new(along, 30, station ? 3.36f : 3.12f),
+            1 => new(-along, 30, station ? 4.99f : 4.38f),
+            2 => new(3.12f, 30, -along),
+            _ => new(4.38f, 30, along)
+        };
+        float yaw = lane switch { 1 => MathF.PI, 2 => MathF.PI / 2, 3 => -MathF.PI / 2, _ => 0 };
+        return Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(position);
     }
 
     private static double[] BuildDoorEvents(FoliaLine[] lines, float interval, float phase)

@@ -93,7 +93,7 @@ internal sealed unsafe partial class MachiDxrBackend
                 ref readonly var dyn = ref _dynamicLights[i];
                 if ((uint)dyn.ActorIndex >= (uint)actorTransforms.Length) continue;
                 Matrix4x4 transform = actorTransforms[dyn.ActorIndex];
-                if (_instances[dyn.ActorIndex + 1].Kind == 5 && transform == Matrix4x4.Identity) continue;
+                if (!FoliaMachi.IsActorVisible(_instances[dyn.ActorIndex + 1].Kind, transform)) continue;
 
                 float luminance = Vector3.Dot(dyn.Color, luma);
                 float solidAngle = dyn.CosOuter < 0 ? 4f : 2f * (1f - dyn.CosOuter);

@@ -394,7 +394,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
             if (_machiPreview is { } preview)
             {
-                preview.Record(commands, Rtv(0), in _previewCamera, in _previewFrame);
+                preview.Record(commands, Rtv(0), in _previewCamera, in _previewFrame, _backgroundTime);
                 SetStageState(commands);
             }
             else commands.ClearRenderTargetView(Rtv(0), new Color4(0.055f, 0.067f, 0.094f, 1f));

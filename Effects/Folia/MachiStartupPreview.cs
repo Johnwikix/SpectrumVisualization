@@ -12,7 +12,7 @@ namespace WinExSpectrumTest.Effects.Folia;
 internal sealed unsafe class MachiStartupPreview : IDisposable
 {
     private readonly record struct Frame(Matrix4x4 ViewProjection, Vector4 Sky, Vector4 Ground,
-        Vector4 SunDirection, Vector4 SunRadiance, Vector4 Horizon);
+        Vector4 SunDirection, Vector4 SunRadiance, Vector4 HorizonHeadlights);
 
     private readonly ID3D12Device _device;
     private ID3D12RootSignature? _root;
@@ -31,7 +31,8 @@ internal sealed unsafe class MachiStartupPreview : IDisposable
         try
         {
             _root = device.CreateRootSignature(new RootSignatureDescription1(RootSignatureFlags.AllowInputAssemblerInputLayout,
-                [new RootParameter1(RootParameterType.ConstantBufferView, new RootDescriptor1(0, 0), ShaderVisibility.All)]));
+                [new RootParameter1(RootParameterType.ConstantBufferView, new RootDescriptor1(0, 0), ShaderVisibility.All),
+                 new RootParameter1(new RootConstants(1, 0, 16), ShaderVisibility.Vertex)]));
             string shader = FoliaShaderLibrary.Load("MachiStartup");
             _pipeline = GpuPipelineCache.Create(device, new GraphicsPipelineStateDescription
             {
@@ -51,7 +52,7 @@ internal sealed unsafe class MachiStartupPreview : IDisposable
                 SampleMask = uint.MaxValue,
                 RasterizerState = new() { CullMode = CullMode.None, FillMode = FillMode.Solid, DepthClipEnable = true },
                 DepthStencilState = new() { DepthEnable = true, DepthWriteMask = DepthWriteMask.All, DepthFunc = ComparisonFunction.Less }
-            }, "Machi/Startup/root-v1/mesh64-v2");
+            }, "Machi/Startup/root-v2/mesh64");
             _vertices = Upload<FoliaMachi.Vertex>(scene.Mesh);
             _indices = Upload<uint>(scene.Indices);
             _constants = Buffer(256);
@@ -79,11 +80,12 @@ internal sealed unsafe class MachiStartupPreview : IDisposable
     }
 
     internal void Record(ID3D12GraphicsCommandList commands, CpuDescriptorHandle target,
-        in MachiCamera camera, in FoliaMachi.EnvironmentFrame environment)
+        in MachiCamera camera, in FoliaMachi.EnvironmentFrame environment, double ambientTime)
     {
         // 每帧只写已映射的常量，复用预览网格和深度缓冲。
         *_frame = new(camera.ViewProjection, new(environment.HemiSky, 0), new(environment.HemiGround, 0),
-            new(environment.SunDirection, 0), new(environment.SunRadiance, 0), new(environment.SkyBottom, 0));
+            new(environment.SunDirection, 0), new(environment.SunRadiance, 0),
+            new(environment.SkyBottom, environment.Artificial > 0 ? environment.Headlights : 0));
         var depth = _depthView!.GetCPUDescriptorHandleForHeapStart();
         commands.ClearDepthStencilView(depth, ClearFlags.Depth, 1, 0, 0, null);
         var sky = Vector3.Lerp(environment.SkyTop, environment.SkyBottom, .42f);
@@ -99,10 +101,20 @@ internal sealed unsafe class MachiStartupPreview : IDisposable
         var indices = new IndexBufferView(_indices!.GPUVirtualAddress, (uint)(Scene.Indices.Length * sizeof(uint)), Format.R32_UInt);
         commands.IASetVertexBuffers(0, 1, &vertices);
         commands.IASetIndexBuffer(&indices);
+        var world = Matrix4x4.Identity;
+        commands.SetGraphicsRoot32BitConstants(1, 16, &world, 0);
         commands.DrawIndexedInstanced((uint)Scene.StaticIndexCount, 1, 0, 0, 0);
         foreach (ref readonly var actor in Scene.Actors.AsSpan())
-            if (actor.Kind != 5)
+            if (actor.Kind != FoliaMachi.TrafficActorKind)
                 commands.DrawIndexedInstanced(actor.IndexCount, 1, actor.FirstIndex, 0, 0);
+        foreach (ref readonly var actor in Scene.Actors.AsSpan())
+        {
+            if (actor.Kind != FoliaMachi.TrafficActorKind) continue;
+            world = Scene.TrafficPose(ambientTime);
+            if (!FoliaMachi.IsActorVisible(actor.Kind, world)) continue;
+            commands.SetGraphicsRoot32BitConstants(1, 16, &world, 0);
+            commands.DrawIndexedInstanced(actor.IndexCount, 1, actor.FirstIndex, 0, 0);
+        }
     }
 
     private ID3D12Resource Upload<T>(ReadOnlySpan<T> values) where T : unmanaged

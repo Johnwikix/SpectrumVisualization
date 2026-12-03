@@ -1,7 +1,12 @@
 cbuffer PreviewFrame : register(b0)
 {
     row_major float4x4 ViewProjection;
-    float4 Sky, Ground, SunDirection, SunRadiance, Horizon;
+    float4 Sky, Ground, SunDirection, SunRadiance, HorizonHeadlights;
+};
+
+cbuffer PreviewActor : register(b1)
+{
+    row_major float4x4 World;
 };
 
 struct PreviewVertex
@@ -19,16 +24,18 @@ struct PreviewPixel
     float3 Color : COLOR;
     float3 Emission : TEXCOORD;
     nointerpolation uint Material : TEXCOORD1;
+    nointerpolation uint Headlight : TEXCOORD2;
 };
 
 PreviewPixel PreviewVS(PreviewVertex vertex)
 {
     PreviewPixel pixel;
-    pixel.Position = mul(float4(vertex.PositionMaterial.xyz, 1.0), ViewProjection);
-    pixel.Normal = vertex.NormalUv.xyz;
+    pixel.Position = mul(mul(float4(vertex.PositionMaterial.xyz, 1.0), World), ViewProjection);
+    pixel.Normal = mul(vertex.NormalUv.xyz, (float3x3)World);
     pixel.Color = vertex.Color.rgb;
     pixel.Emission = float3(vertex.NormalUv.w, vertex.Uv.xy);
     pixel.Material = (uint)vertex.PositionMaterial.w;
+    pixel.Headlight = pixel.Material == 11 && vertex.Uv.z < -1.5 ? 1 : 0;
     return pixel;
 }
 
@@ -39,11 +46,11 @@ float4 PreviewPS(PreviewPixel pixel) : SV_Target
     float3 sun = SunRadiance.rgb * (0.31831 * saturate(dot(normal, SunDirection.xyz)));
     float3 color = pixel.Color * (ambient + sun);
     if (pixel.Material == 11 || pixel.Material == 19)
-        color += pixel.Emission;
+        color += pixel.Emission * (pixel.Headlight != 0 ? HorizonHeadlights.w : 1.0);
     if (pixel.Material == 17)
     {
         // Give the actual ocean mesh its blue sky reflection before ray tracing becomes available.
-        color = float3(0.007, 0.035, 0.072) * (Sky.rgb + 0.16 * SunRadiance.rgb) + Horizon.rgb * 0.055;
+        color = float3(0.007, 0.035, 0.072) * (Sky.rgb + 0.16 * SunRadiance.rgb) + HorizonHeadlights.rgb * 0.055;
     }
     return float4(color, 1.0);
 }

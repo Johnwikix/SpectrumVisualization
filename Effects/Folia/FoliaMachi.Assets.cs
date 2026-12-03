@@ -37,6 +37,7 @@ internal sealed partial class FoliaMachi
     private readonly Vector3 _fitCenter;
     private readonly FramingPoint[] _framingPoints;
     private readonly float _azimuth, _elevation, _zoom;
+    private readonly uint _trafficSeed;
 
     internal readonly record struct Actor(uint FirstIndex, uint IndexCount, uint Kind, Vector3 Pivot, Vector3 Axis);
     internal readonly record struct Light(Vector3 Position, Vector3 Direction, Vector3 Color, float Intensity, float Range,
@@ -60,6 +61,8 @@ internal sealed partial class FoliaMachi
         string sceneId)
     {
         SceneId = sceneId;
+        // Keep the schedule stable across song changes and share it with the startup preview.
+        _trafficSeed = Hash("car:", sceneId, "");
         Weather = weather;
         Steam = steam;
         if (reader.ReadUInt32() != SceneMagic)

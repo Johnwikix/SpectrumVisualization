@@ -2,7 +2,9 @@
 
 The central sets, framing points, sign artwork and original light fixtures come from Folia Major [847bb51dd80316b4d94461d9d838db50d31da2c8](https://github.com/chthollyphile/folia-major/tree/847bb51dd80316b4d94461d9d838db50d31da2c8/src/components/visualizer/machi). The offline export preserves the central roof boundaries, drainage and wind. The upstream AGPL-3.0 license is in [../LICENSE](../LICENSE). Geometry selection uses the fixed seed 20261119. Live text and actor timings use Spectrum's song metadata and glyph atlas.
 
-Spectrum's Blender sources in `Build/FoliaMachi` add the surrounding streets and buildings, their light fixtures, the central service equipment and the replacement vehicles. The service station contains two taxis, a parked sedan, a passing car and the advertising truck. The exporter also supports the upstream kei pickup variant. Kowloon has two scooters. The moving vehicles use the original lane orientations, with longer routes across the adjoining streets.
+Spectrum's Blender sources in `Build/FoliaMachi` add the surrounding streets and buildings, their light fixtures, the central service equipment and the replacement vehicles. The service station contains two taxis, a parked sedan, a passing car and the advertising truck. The exporter also supports the upstream kei pickup variant. Kowloon has two scooters. Its mid-distance walk-ups, market workshops and service alleys continue the lanes of the original set.
+
+The convenience-store and service-station traffic follows the same lanes in the raster preview and the path tracer. The route endpoints lie 100 m from the center, inside covered road sections spanning 54–128 m. Both openings are beyond headlight range when a vehicle enters or leaves the scene. The path tracer uses the same active interval for the vehicle body, its shadows and reflections, and the headlights.
 
 The convenience store incorporates props from the original RainyCorner scene in the companion DXRDemo workspace, revision `7e3b814778133ebf86876e6a281062e0908b41cb`, source `Samples/RainyCorner/RainyCorner.blend`. The selector verifies SHA-256 `c5855948c62434784deb3c7bf817a6ade98f81815093b79b00b0862ef4f4e01b`. It exports the useful silhouette and surface details from the source meshes, fits them against the upstream prop positions and applies the upstream palette. Folia supplies the container structures, product layout and animation timing. The condenser housing locates the rebuilt fan shroud, rotating blades and guard.
 
@@ -21,9 +23,9 @@ The donor extraction culls or decimates repeated hardware details in Blender. Cl
 
 | Scene | Indexed vertices | Triangles | Sign and surface atlas | Analytic lights | Actors | Brotli bytes |
 | --- | ---: | ---: | --- | ---: | ---: | ---: |
-| Convenience store | 380,271 | 272,734 | 2048 × 1215 | 0 | 10 | 3,414,885 |
-| Gas station | 487,163 | 361,290 | 2048 × 1626 | 2 | 4 | 4,268,937 |
-| Kowloon | 472,867 | 321,754 | 2048 × 1022 | 5 | 1 | 3,841,176 |
+| Convenience store | 486,359 | 333,642 | 2048 × 1215 | 0 | 10 | 4,181,407 |
+| Gas station | 531,905 | 387,638 | 2048 × 1626 | 2 | 4 | 4,623,371 |
+| Kowloon | 499,755 | 336,034 | 2048 × 1022 | 5 | 1 | 3,949,778 |
 | Ocean cruise | 580,836 | 598,852 | 2048 × 510 | 0 | 5 | 5,232,327 |
 
 The cruise water uses 131,072 triangles. The central 128 × 128 cells measure 0.22 scene units per side. Beyond the central patch, 96 concentric square rings of 512 vertices extend to ±188 scene units. Ocean UV.x encodes the local sampling interval divided by 64 so the displacement shader can filter wavelengths at each vertex.
