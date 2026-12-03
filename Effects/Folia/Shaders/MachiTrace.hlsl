@@ -17,6 +17,7 @@ struct Plane
     float3 albedo, specularAlbedo;
     float hitDistance, roughness;
 };
+struct FollowResult { float3 color; float hitDistance; };
 
 RaytracingAccelerationStructure Scene : register(t0);
 StructuredBuffer<Vertex> Vertices : register(t1);
@@ -176,6 +177,15 @@ bool IsTransparentLyric(uint instanceId, uint primitive, float2 bary)
     return Lyrics.SampleLevel(LinearClamp, uv, 0).a < .04;
 }
 
+#if MACHI_INLINE_TRACE
+#if MACHI_OPAQUE_TRAVERSAL
+// The backend selects this variant only when every BLAS is built as opaque.
+static const uint TriangleRayFlags = RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_FORCE_OPAQUE;
+#else
+static const uint TriangleRayFlags = RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES;
+#endif
+#endif
+
 Hit Trace(float3 origin, float3 direction, float limit, uint instanceMask = 0xff)
 {
     RayDesc ray;
@@ -186,13 +196,17 @@ Hit Trace(float3 origin, float3 direction, float limit, uint instanceMask = 0xff
     Hit hit = {0, 0xffffffff, float2(0, 0), 0};
 #if MACHI_INLINE_TRACE
     // Keep the path state in ray generation while the hardware traverses triangles.
-    RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> query;
+    RayQuery<TriangleRayFlags> query;
     query.TraceRayInline(Scene, RAY_FLAG_NONE, instanceMask, ray);
+#if MACHI_OPAQUE_TRAVERSAL
+    query.Proceed();
+#else
     while (query.Proceed())
     {
         if (!IsTransparentLyric(query.CandidateInstanceID(), query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics()))
             query.CommitNonOpaqueTriangleHit();
     }
+#endif
     if (query.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
     {
         hit.t = query.CommittedRayT();
@@ -213,14 +227,18 @@ bool Occluded(float3 origin, float3 direction, float limit)
     ray.TMin = Epsilon;
     ray.TMax = limit;
 #if MACHI_INLINE_TRACE
-    // The first accepted blocker is sufficient. Reject transparent lyrics before committing it.
-    RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
+    // The first accepted blocker is sufficient.
+    RayQuery<TriangleRayFlags | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
     query.TraceRayInline(Scene, RAY_FLAG_NONE, 0xff, ray);
+#if MACHI_OPAQUE_TRAVERSAL
+    query.Proceed();
+#else
     while (query.Proceed())
     {
         if (!IsTransparentLyric(query.CandidateInstanceID(), query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics()))
             query.CommitNonOpaqueTriangleHit();
     }
+#endif
     return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
 #else
     Hit hit = {0, 0, float2(0, 0), 0};
@@ -887,9 +905,8 @@ float3 SampleSpecular(Surface s, float3 view, float2 sample, float layerSample)
     return reflect(-view, micro);
 }
 
-float3 AnalyticVisibility(Surface s, float3 direction, float limit, uint instanceMask = 0xff)
+float3 TraceAnalyticVisibility(float3 origin, float3 direction, float limit, uint instanceMask)
 {
-    float3 origin = Offset(s, direction);
     float3 transmission = 1;
     [loop]
     for (uint i = 0; i < 5 && limit > Epsilon; i++)
@@ -906,6 +923,29 @@ float3 AnalyticVisibility(Surface s, float3 direction, float limit, uint instanc
         transmission *= mat == 18 ? float3(0.95, 0.99, 1.0) : .96 * GlassTint(saturate(blocker.color.rgb));
     }
     return limit <= Epsilon ? transmission : 0;
+}
+
+#if MACHI_INLINE_TRACE
+[noinline] void AnalyticVisibilityCore(float ox, float oy, float oz, float dx, float dy, float dz,
+    float limit, uint instanceMask, out float r, out float g, out float b)
+{
+    float3 transmission = TraceAnalyticVisibility(float3(ox, oy, oz), float3(dx, dy, dz), limit, instanceMask);
+    r = transmission.r;
+    g = transmission.g;
+    b = transmission.b;
+}
+#endif
+
+float3 AnalyticVisibility(Surface s, float3 direction, float limit, uint instanceMask = 0xff)
+{
+    float3 origin = Offset(s, direction);
+#if MACHI_INLINE_TRACE
+    float r, g, b;
+    AnalyticVisibilityCore(origin.x, origin.y, origin.z, direction.x, direction.y, direction.z, limit, instanceMask, r, g, b);
+    return float3(r, g, b);
+#else
+    return TraceAnalyticVisibility(origin, direction, limit, instanceMask);
+#endif
 }
 
 float3 OceanVolumeRadiance(Surface s, float3 view)
@@ -1209,13 +1249,23 @@ bool Scatter(Surface s, float3 samples, inout float3 direction, inout float3 thr
     return true;
 }
 
-Plane Follow(float3 origin, float3 direction, float3 throughput, float bsdfPdf,
-    uint3 path, uint stream, uint remaining, uint firstLightSamples, bool oceanReflect = false)
+// Keep the bounce shader shared by every caller. A non-inlined DXIL call
+// uses scalar arguments and results, so unpack them at the two ends.
+#if MACHI_INLINE_TRACE
+[noinline]
+#endif
+void FollowCore(float originX, float originY, float originZ,
+    float directionX, float directionY, float directionZ,
+    float throughputR, float throughputG, float throughputB, float bsdfPdf,
+    uint pixelX, uint pixelY, uint sampleIndex, uint stream, uint remaining,
+    uint firstLightSamples, bool oceanReflect, out float red, out float green, out float blue, out float hitDistance)
 {
-    Plane result = (Plane)0;
-    result.roughness = 1;
-    result.normal = -direction;
-    result.hitDistance = SunRadianceFar.w;
+    float3 origin = float3(originX, originY, originZ);
+    float3 direction = float3(directionX, directionY, directionZ);
+    float3 throughput = float3(throughputR, throughputG, throughputB);
+    uint3 path = uint3(pixelX, pixelY, sampleIndex);
+    float3 radiance = 0;
+    hitDistance = SunRadianceFar.w;
     bool priorAnalytic = true;
     [loop]
     for (uint step = 0; step <= remaining; step++)
@@ -1224,22 +1274,14 @@ Plane Follow(float3 origin, float3 direction, float3 throughput, float bsdfPdf,
         if (hit.primitive == 0xffffffff)
         {
             float3 env = (oceanReflect && step == 0) ? OceanSkyRadiance(direction) : EnvironmentRadiance(direction);
-            result.color += throughput * env;
+            radiance += throughput * env;
             // Non-delta vertices already integrate the disk by direct light sampling.
-            if (bsdfPdf == 0) result.color += throughput * CelestialDisk(direction);
+            if (bsdfPdf == 0) radiance += throughput * CelestialDisk(direction);
             break;
         }
         Surface s = Evaluate(hit, origin);
-        bool firstSurface = result.hitDistance == SunRadianceFar.w;
         uint vertex = stream * 64 + step;
-        if (firstSurface)
-        {
-            result.hitDistance = hit.t;
-            result.position = s.p;
-            result.previousPosition = s.previousP;
-            result.normal = s.n;
-            result.roughness = GuideRoughness(s);
-        }
+        if (hitDistance == SunRadianceFar.w) hitDistance = hit.t;
         if (any(s.emission > 0))
         {
             float analyticChance = priorAnalytic ? 0 : AnalyticLightControl.y;
@@ -1247,10 +1289,10 @@ Plane Follow(float3 origin, float3 direction, float3 throughput, float bsdfPdf,
                 * hit.t * hit.t / max(abs(dot(s.face, direction)), 1e-6);
             uint lightSamples = step == 0 ? firstLightSamples : 1;
             float weight = bsdfPdf > 0 ? PowerHeuristic(bsdfPdf, emitterPdf * lightSamples) : 1;
-            result.color += throughput * s.emission * weight;
+            radiance += throughput * s.emission * weight;
         }
         if (s.material == 17 && s.entering)
-            result.color += throughput * OceanVolumeRadiance(s, -direction);
+            radiance += throughput * OceanVolumeRadiance(s, -direction);
         // At the budget boundary the last ray may still see a light or the sky.
         if (step == remaining) break;
         bool isOptical = s.material == 1 || s.material == 18;
@@ -1259,7 +1301,7 @@ Plane Follow(float3 origin, float3 direction, float3 throughput, float bsdfPdf,
             float3 d, r, sunD, sunR, unusedDirection;
             DirectEmitters(s, -direction, PathSample(path, vertex, 3), false, 0, false, d, r, unusedDirection);
             DirectSun(s, -direction, PathSample(path, vertex, 4).xy, sunD, sunR, unusedDirection);
-            result.color += throughput * (d + r + sunD + sunR);
+            radiance += throughput * (d + r + sunD + sunR);
         }
         priorAnalytic = false;
         if (!Scatter(s, PathSample(path, vertex, 1), direction, throughput, bsdfPdf)) break;
@@ -1273,7 +1315,20 @@ Plane Follow(float3 origin, float3 direction, float3 throughput, float bsdfPdf,
         }
         origin = Offset(s, direction);
     }
-    result.color = min(max(result.color, 0), 320);
+    radiance = min(max(radiance, 0), 320);
+    red = radiance.r;
+    green = radiance.g;
+    blue = radiance.b;
+}
+
+FollowResult Follow(float3 origin, float3 direction, float3 throughput, float bsdfPdf,
+    uint3 path, uint stream, uint remaining, uint firstLightSamples, bool oceanReflect = false)
+{
+    float red, green, blue, hitDistance;
+    FollowCore(origin.x, origin.y, origin.z, direction.x, direction.y, direction.z,
+        throughput.x, throughput.y, throughput.z, bsdfPdf, path.x, path.y, path.z,
+        stream, remaining, firstLightSamples, oceanReflect, red, green, blue, hitDistance);
+    FollowResult result = {float3(red, green, blue), hitDistance};
     return result;
 }
 Plane FollowOptical(float3 origin, float3 direction, float3 throughput, uint3 path, uint stream, bool inWater = false)
@@ -1308,7 +1363,7 @@ Plane FollowOptical(float3 origin, float3 direction, float3 throughput, uint3 pa
             if (fresnel < 1 && PathSample(path, vertex, 7).x < fresnel)
             {
                 float3 reflected = reflect(direction, s.n);
-                Plane side = Follow(Offset(s, reflected), reflected, throughput, 0, path, stream * 64 + depth,
+                FollowResult side = Follow(Offset(s, reflected), reflected, throughput, 0, path, stream * 64 + depth,
                     MaxBounces - depth - 1, 1);
                 result.color += side.color;
             }
@@ -1361,7 +1416,7 @@ Plane FollowOptical(float3 origin, float3 direction, float3 throughput, uint3 pa
             if (probability <= 0) continue;
             float3 bsdf = lobe == 0 ? diffuse : specular;
             float3 weight = throughput * bsdf * (saturate(dot(s.n, outgoing)) / probability);
-            Plane samplePath = Follow(Offset(s, outgoing), outgoing, weight, probability, path,
+            FollowResult samplePath = Follow(Offset(s, outgoing), outgoing, weight, probability, path,
                 stream * 2 + lobe + 9, MaxBounces - depth - 1, OpticalLightSamples);
             result.color += samplePath.color;
         }
@@ -1569,7 +1624,7 @@ void ShadeScene(uint2 pixel, uint group)
                     if (conditionalPdf.y > 0)
                     {
                         float3 weight = sampledSpecular * saturate(dot(s.n, direction)) / conditionalPdf.y;
-                        Plane sample = Follow(Offset(s, direction), direction, weight, conditionalPdf.y, path, 4,
+                        FollowResult sample = Follow(Offset(s, direction), direction, weight, conditionalPdf.y, path, 4,
                             min(MaxBounces - 1, 3u), 1, true);
                         tracedReflection = sample.color;
                         AddSpecularHitDistance(sDistance, sample.hitDistance, writeDenoiser);
@@ -1677,7 +1732,7 @@ void ShadeScene(uint2 pixel, uint group)
                     if (pdf <= 0) continue;
                     float3 value = specular ? sampledSpecular : sampledDiffuse;
                     float3 weight = value * saturate(dot(s.n, direction)) / pdf;
-                    Plane sample = Follow(Offset(s, direction), direction, weight, pdf, path, specular ? 4 : 3, MaxBounces - 1, 1);
+                    FollowResult sample = Follow(Offset(s, direction), direction, weight, pdf, path, specular ? 4 : 3, MaxBounces - 1, 1);
                     if (specular)
                     {
                         sampleS += sample.color;

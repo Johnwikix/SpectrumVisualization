@@ -565,7 +565,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         list.SetComputeRootShaderResourceView(7, _emitters.GPUVirtualAddress);
         list.SetComputeRootShaderResourceView(8, _emitterPdf.GPUVirtualAddress);
         list.SetComputeRootShaderResourceView(9, _analyticLights.GPUVirtualAddress + (ulong)(frameSlot * _analyticSlotBytes));
-        if (tracePipeline.InlineTrace is { } inline)
+        if (tracePipeline.GetInlinePasses(_hasNonOpaqueGeometry) is { } inline)
         {
             uint x = (uint)(_width + 7) / 8, y = (uint)(_height + 7) / 8;
             list.SetComputeRootUnorderedAccessView(10, _primaryHits!.GPUVirtualAddress);

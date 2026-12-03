@@ -18,9 +18,12 @@ internal sealed unsafe partial class MachiDxrBackend
         private readonly List<IDisposable> _owned = [];
         internal readonly ID3D12RootSignature TraceRoot;
         internal readonly ID3D12StateObject? Trace;
-        internal readonly ID3D12PipelineState[]? InlineTrace;
+        private readonly ID3D12PipelineState[]? _inlineTrace, _opaqueInlineTrace;
         internal readonly DispatchRaysDescription Dispatch;
-        internal bool UsesInlineTraversal => InlineTrace != null;
+        internal bool UsesInlineTraversal => _inlineTrace != null;
+
+        internal ID3D12PipelineState[]? GetInlinePasses(bool hasNonOpaqueGeometry) =>
+            hasNonOpaqueGeometry ? _inlineTrace : _opaqueInlineTrace ?? _inlineTrace;
 
         internal TracePipeline(ID3D12Device5 device, long? cacheGeneration = null)
         {
@@ -47,8 +50,8 @@ internal sealed unsafe partial class MachiDxrBackend
                 if (options.RaytracingTier >= RaytracingTier.Tier1_1 &&
                     device.CheckHighestShaderModel(ShaderModel.Model6_5) >= ShaderModel.Model6_5)
                 {
-                    InlineTrace = TryCreateInlinePasses(device, cacheGeneration ?? GpuPipelineCache.Generation);
-                    if (InlineTrace != null) return;
+                    (_inlineTrace, _opaqueInlineTrace) = TryCreateInlinePasses(device, cacheGeneration ?? GpuPipelineCache.Generation);
+                    if (_inlineTrace != null) return;
                 }
                 Trace = Keep(CreateStateObject(device, ShaderCompiler.Compile(MachiDxrShaders.Trace, "", "lib_6_3")));
                 var shaderTable = Keep(device.CreateCommittedResource(new HeapProperties(HeapType.Upload), HeapFlags.None,
@@ -81,37 +84,52 @@ internal sealed unsafe partial class MachiDxrBackend
             }
         }
 
-        private ID3D12PipelineState[]? TryCreateInlinePasses(ID3D12Device5 device, long cacheGeneration)
+        private (ID3D12PipelineState[]? General, ID3D12PipelineState[]? Opaque) TryCreateInlinePasses(
+            ID3D12Device5 device, long cacheGeneration)
         {
-            var passes = new ID3D12PipelineState[MachiDxrShaders.InlinePasses.Length];
-            bool complete = false;
+            int count = MachiDxrShaders.InlinePasses.Length;
+            var general = new ID3D12PipelineState[count];
+            var opaque = new ID3D12PipelineState[count];
+            bool keepGeneral = false, keepOpaque = false;
             try
             {
-                Parallel.For(0, passes.Length, i =>
+                Parallel.For(0, count * 2, i =>
                 {
-                    string pass = MachiDxrShaders.InlinePasses[i];
-                    var description = new ComputePipelineStateDescription
+                    bool opaqueVariant = i >= count;
+                    int passIndex = opaqueVariant ? i - count : i;
+                    string pass = MachiDxrShaders.InlinePasses[passIndex];
+                    string source = opaqueVariant ? MachiDxrShaders.OpaqueInlineTrace : MachiDxrShaders.InlineTrace;
+                    string cacheKey = "Machi/Trace/root-v6/" + (opaqueVariant ? "opaque/" : "") + pass;
+                    try
                     {
-                        RootSignature = TraceRoot,
-                        ComputeShader = ShaderCompiler.Compile(MachiDxrShaders.InlineTrace, pass, "cs_6_5")
-                    };
-                    passes[i] = GpuPipelineCache.CreateBackgroundCompute(device, description, "Machi/Trace/root-v6/" + pass, cacheGeneration);
+                        var description = new ComputePipelineStateDescription
+                        {
+                            RootSignature = TraceRoot,
+                            ComputeShader = ShaderCompiler.Compile(source, pass, "cs_6_5")
+                        };
+                        (opaqueVariant ? opaque : general)[passIndex] =
+                            GpuPipelineCache.CreateBackgroundCompute(device, description, cacheKey, cacheGeneration);
+                    }
+                    catch (SharpGenException error) when (error.HResult is unchecked((int)0x80070057) or unchecked((int)0x80004001) or unchecked((int)0x887A0004))
+                    {
+                        AppLog.Caught(error);
+                    }
                 });
-                _owned.AddRange(passes);
-                complete = true;
-                return passes;
-            }
-            catch (AggregateException error) when (error.Flatten().InnerExceptions.All(static e =>
-                e is SharpGenException && e.HResult is unchecked((int)0x80070057) or unchecked((int)0x80004001) or unchecked((int)0x887A0004)))
-            {
-                AppLog.Caught(error);
-                return null;
+                if (general.Any(static pass => pass == null)) return (null, null);
+                _owned.AddRange(general);
+                keepGeneral = true;
+                if (opaque.Any(static pass => pass == null)) return (general, null);
+                _owned.AddRange(opaque);
+                keepOpaque = true;
+                return (general, opaque);
             }
             finally
             {
                 // Parallel.For joins every worker even when only some PSOs succeeded.
-                if (!complete)
-                    foreach (var pass in passes) pass?.Dispose();
+                if (!keepGeneral)
+                    foreach (var pass in general) pass?.Dispose();
+                if (!keepOpaque)
+                    foreach (var pass in opaque) pass?.Dispose();
             }
         }
 

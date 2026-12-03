@@ -31,7 +31,10 @@ internal static class ShaderCatalog
         Pair(FoliaShaderLibrary.Background("LyricMaterials"), "Fullscreen", "HanabiSkyPS", "InkDevelopPS", "NebbiaFogPS", "NebbiaPS");
         compile(MachiDxrShaders.Trace, "", "lib_6_3");
         foreach (string pass in MachiDxrShaders.InlinePasses)
+        {
             compile(MachiDxrShaders.InlineTrace, pass, "cs_6_5");
+            compile(MachiDxrShaders.OpaqueInlineTrace, pass, "cs_6_5");
+        }
         string resolve = MachiDxrShaders.Resolve;
         compile(resolve, "Resolve", "cs_6_0");
         compile(resolve, "ResolveRaw", "cs_6_0");
