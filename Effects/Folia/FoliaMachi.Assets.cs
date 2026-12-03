@@ -17,6 +17,7 @@ internal sealed partial class FoliaMachi
 {
     private const uint SceneMagic = 0x3448434D;
     internal const byte CruiseWindowMaterial = 19;
+    internal const int CruiseWindowIdBits = 9;
     private const int MaximumIndices = 600_000 * 3;
     private const float HalfFrameHeightMm = 12;
     private static readonly float DefaultHalfFov = MathF.Atan(HalfFrameHeightMm / AppSettings.MachiDefaultFocalLengthMm);

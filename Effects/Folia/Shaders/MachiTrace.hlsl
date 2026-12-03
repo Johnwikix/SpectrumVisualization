@@ -435,6 +435,12 @@ float PanelDots(float2 uv, uint material, Vertex a, Vertex b, Vertex c, SceneIns
 static const uint NeonBandMask = 3;
 static const uint NeonCoreFlag = 4;
 static const uint CruiseWindowMaterial = 19;
+static const uint CruiseWindowIdBits = 9;
+static const uint CruiseSpectrumColumns = 19;
+// Linear colors normalized to unit Rec.709 luminance.
+static const float3 CruiseAmber = float3(1.495457, .919903, .334510);
+static const float3 CruiseCoral = float3(1.832292, .728867, 1.235025);
+static const float3 CruiseIce = float3(.438620, 1.060848, 2.050292);
 
 float3 TintNeon(float3 color, float amount)
 {
@@ -466,14 +472,28 @@ float3 CruiseWindowEmission(float3 color, uint fixture)
     affinity[neighbor] += neighborShare;
     float3 tint = CruiseWindowAudio.xyz * affinity;
 
-    // Linear amber, coral and ice blue normalized to unit Rec.709 luminance.
-    const float3 amber = float3(1.495457, .919903, .334510);
-    const float3 coral = float3(1.832292, .728867, 1.235025);
-    const float3 ice = float3(.438620, 1.060848, 2.050292);
     float luminance = dot(color, float3(.2126, .7152, .0722));
     float3 mixed = color * (1 - tint.x - tint.y - tint.z)
-        + luminance * (amber * tint.x + coral * tint.y + ice * tint.z);
+        + luminance * (CruiseAmber * tint.x + CruiseCoral * tint.y + CruiseIce * tint.z);
     return mixed * (1 + CruiseWindowAudio.w);
+}
+
+float3 CruiseSpectrumEmission(float3 color, uint cell)
+{
+    float activity = CruiseSpectrum[4].w;
+    if (activity <= 0) return color;
+
+    uint column = cell % CruiseSpectrumColumns;
+    uint deck = cell / CruiseSpectrumColumns;
+    float height = CruiseSpectrum[column / 4][column % 4];
+    float fill = smoothstep(0, .70, height - deck);
+    float hue = column / float(CruiseSpectrumColumns - 1);
+    float3 palette = hue <= .5 ? lerp(CruiseAmber, CruiseCoral, hue * 2)
+        : lerp(CruiseCoral, CruiseIce, hue * 2 - 1);
+
+    // A lit cell has the same luminance on every deck, including behind closed curtains.
+    float3 display = lerp(.08 * color, (.95 * Lighting.z) * palette, fill);
+    return lerp(color, display, activity);
 }
 
 float CruiseReflectionWeight(float3 position, float3 direction)
@@ -586,7 +606,12 @@ Surface Evaluate(Hit hit, float3 rayOrigin)
         bool isHeadlight = s.material == 11 && a.v.z < -1.5;
         s.emission = float3(a.normalU.w, a.v.xy) * (isHeadlight ? HeadlightIntensity : Lighting.z);
         if (s.material == CruiseWindowMaterial)
-            s.emission = CruiseWindowEmission(s.emission, (uint)a.v.z);
+        {
+            uint fixture = (uint)a.v.z;
+            uint cell = fixture >> CruiseWindowIdBits;
+            s.emission = cell == 0 ? CruiseWindowEmission(s.emission, fixture)
+                : CruiseSpectrumEmission(s.emission, cell - 1);
+        }
         else if (a.v.z >= 0)
         {
             uint band = (uint)a.v.z;

@@ -37,6 +37,7 @@ def lin(hex_rgb):
 
 
 AUDIO_WINDOW_KIND = 19
+SPECTRUM_COLUMNS = 19
 WINDOW_MATERIALS = {
     "Cabin amber": ("edbf82", .48, (.66, .34, .13)),
     "Cabin ivory": ("f3dec0", .48, (.70, .56, .34)),
@@ -190,6 +191,7 @@ class Geometry:
         self.transform = None
         self.window_count = 0
         self.window_id = None
+        self.window_cell = 0
         self.reset()
 
     def reset(self):
@@ -218,21 +220,22 @@ class Geometry:
         return base
 
     @contextmanager
-    def audio_window(self):
-        previous = self.window_id
+    def audio_window(self, cell=0):
+        previous_id, previous_cell = self.window_id, self.window_cell
         self.window_count += 1
         self.window_id = self.window_count
+        self.window_cell = cell
         try:
             yield
         finally:
-            self.window_id = previous
+            self.window_id, self.window_cell = previous_id, previous_cell
 
     def face(self, ids, mat, smooth=False, uv=None):
         if mat in WINDOW_MATERIALS:
             if self.window_id is None:
                 raise ValueError(f"No fixture ID assigned to {mat}")
-            # Floating-point authoring UV transports the whole ID to the packer.
-            uv = [(self.window_id, 0)] * len(ids)
+            # Authoring UV transports the window ID and optional spectrum cell to the packer.
+            uv = [(self.window_id, self.window_cell)] * len(ids)
         if uv is not None:
             self.uv[len(self.faces)] = uv
         self.faces.append(tuple(ids))
@@ -773,11 +776,12 @@ def balconies(g):
              y-.105,y-.086,NAVY)
         for side in (-1,1):
             start,end = x0+.77,x1-.77
-            w = (end-start)/19
-            for i in range(19):
+            w = (end-start)/SPECTRUM_COLUMNS
+            for i in range(SPECTRUM_COLUMNS):
                 x = start+(i+.5)*w
                 key = (i*37+level*19+side*7)%100
-                with g.frame((x,y+.001,side*(b-.045)),0 if side>0 else pi), g.audio_window():
+                cell = 1+level*SPECTRUM_COLUMNS+i
+                with g.frame((x,y+.001,side*(b-.045)),0 if side>0 else pi), g.audio_window(cell):
                     suite(g,w,3 if key<28 else (i*7+level*3+side)%3,side>0)
         # Two aft-facing suites look directly over the cascading stern terraces.
         for aft in (True,False):

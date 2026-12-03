@@ -13,6 +13,8 @@ const panelHeight = 560;
 const stride = 32;
 const maxSceneTriangles = 600_000;
 const audioWindowKind = 19;
+const windowIdBits = 9;
+const spectrumCells = 5 * 19;
 
 const clamp01 = x => Math.min(1, Math.max(0, x));
 const unorm = x => Math.round(65535 * clamp01(x));
@@ -408,10 +410,13 @@ for (let i = 0; i < vertexCount; i++) {
         view.setUint16(off + 28, floatToHalfBits(em[2]), true);
     }
     if (kind === audioWindowKind) {
-        if (!Number.isInteger(u0) || u0 < 1 || u0 > 0xffff) {
+        if (!Number.isInteger(u0) || u0 < 1 || u0 >= (1 << windowIdBits)) {
             throw new Error(`Invalid ${mat.name} window ID: ${u0}`);
         }
-        view.setUint16(off + 30, u0, true);
+        if (!Number.isInteger(v0) || v0 < 0 || v0 > spectrumCells) {
+            throw new Error(`Invalid ${mat.name} spectrum cell: ${v0}`);
+        }
+        view.setUint16(off + 30, (v0 << windowIdBits) | u0, true);
     }
 }
 

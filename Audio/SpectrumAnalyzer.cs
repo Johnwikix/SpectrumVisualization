@@ -36,7 +36,9 @@ namespace WinExSpectrumTest.Audio
         internal const int MotionBass = 15;
         internal const int MotionMid = 16;
         internal const int MotionTreble = 17;
-        public const int Count = 18;
+        internal const int CruiseSpectrumStart = MotionTreble + 1;
+        internal const int CruiseSpectrumCount = 19;
+        public const int Count = CruiseSpectrumStart + CruiseSpectrumCount;
     }
 
     /// <summary>
@@ -113,6 +115,10 @@ namespace WinExSpectrumTest.Audio
         }
         private readonly FftProcessor _fft = new(FftSize, FftWindowType.Hann);
         private readonly Complex[] _spectrum = new Complex[SpectrumLength];
+        private static ReadOnlySpan<ushort> CruiseFrequencyEdges =>
+            [24, 60, 95, 135, 185, 245, 320, 420, 550, 720, 940, 1250, 1650, 2200, 2950, 3900, 5200, 7000, 9400, 14000];
+        private readonly int[] _cruiseBinEdges = new int[FeatureIndex.CruiseSpectrumCount + 1];
+        private int _cruiseSampleRate;
         private readonly float[] _mono = new float[FftSize];
         private readonly float[] _left = new float[FftSize];
         private readonly float[] _right = new float[FftSize];
@@ -400,6 +406,7 @@ namespace WinExSpectrumTest.Audio
             try
             {
                 Vector3 motionEnergy = TransformBands(_mono, next.Bands, sampleRate);
+                AnalyzeCruiseSpectrum(next.Features.AsSpan(FeatureIndex.CruiseSpectrumStart), sampleRate);
                 TransformBands(_left, next.Left);
                 TransformBands(_right, next.Right);
                 Analyze(next.Bands, previous.Features, next.Features, motionEnergy, seconds);
@@ -414,6 +421,39 @@ namespace WinExSpectrumTest.Audio
             }
             Volatile.Write(ref _published, next);
             Interlocked.Increment(ref _publicationCount);
+        }
+
+        private void AnalyzeCruiseSpectrum(Span<float> columns, int sampleRate)
+        {
+            if (_cruiseSampleRate != sampleRate)
+            {
+                var frequencies = CruiseFrequencyEdges;
+                const int nyquistBin = FftSize / 2;
+                float binsPerHz = FftSize / (float)sampleRate;
+                float rangeScale = Math.Min(1f, sampleRate * .5f / frequencies[^1]);
+                int previous = 0;
+                for (int i = 0; i < _cruiseBinEdges.Length; i++)
+                {
+                    int preferred = (int)MathF.Ceiling(frequencies[i] * binsPerHz * rangeScale);
+                    int remaining = _cruiseBinEdges.Length - 1 - i;
+                    // At coarse resolutions, give each low-frequency column its own bin.
+                    previous = Math.Clamp(preferred, previous + 1, nyquistBin - remaining);
+                    _cruiseBinEdges[i] = previous;
+                }
+                _cruiseSampleRate = sampleRate;
+            }
+
+            for (int i = 0; i < columns.Length; i++)
+            {
+                float power = 0;
+                for (int bin = _cruiseBinEdges[i]; bin < _cruiseBinEdges[i + 1]; bin++)
+                {
+                    float re = _spectrum[bin].X;
+                    float im = _spectrum[bin].Y;
+                    power += re * re + im * im;
+                }
+                columns[i] = MathF.Sqrt(power);
+            }
         }
 
         /// <summary>RealForward 带 1/N 缩放（满幅正弦峰值 0.5），聚合到 512 段取段内峰值。</summary>

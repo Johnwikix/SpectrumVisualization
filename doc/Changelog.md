@@ -2,6 +2,11 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-03 海上邮轮两舷显示频谱
+
+- `cruise.py`、`pack-cruise.mjs` 和邮轮模型将两舷的客舱窗格各编为 19 列 × 5 层，沿原有船身线条从船尾排到船头。
+- `SpectrumAnalyzer`、`MachiCruiseWindowMotion` 和 `MachiTrace.hlsl` 将低到高的 19 段 FFT 能量映射为逐列向上点亮的频谱，静音后恢复夜景灯光，首尾和其他窗灯保留柔和的音乐响应。
+
 ## 2026-12-03 海上邮轮窗灯随音乐变化
 
 - `cruise.py`、`pack-cruise.mjs` 与邮轮模型为客舱、长廊和船壳舷窗分配独立灯光编号，闭帘客舱保留微光。

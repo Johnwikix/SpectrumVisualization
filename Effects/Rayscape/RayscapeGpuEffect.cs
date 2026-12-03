@@ -845,8 +845,9 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         long audioPublication = _analyzer.PublicationCount;
         var neonColorShift = _machiNeonMotion.Update(features, _data[1].W, neonStrength,
             firstEnvironmentFrame, audioPublication);
+        MachiCruiseSpectrum cruiseSpectrum = default;
         var cruiseWindowAudio = isCruise
-            ? _cruiseWindowMotion.Update(features, _data[1].W, neonStrength, audioPublication)
+            ? _cruiseWindowMotion.Update(features, _data[1].W, neonStrength, audioPublication, out cruiseSpectrum)
             : Vector4.Zero;
         bool neonPeakEnabled = MachiHdrOutput;
         if (isCruise)
@@ -875,7 +876,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             NeonEnabled = neonStrength > 0, NeonPeakEnabled = neonPeakEnabled, NeonColorShift = neonColorShift,
             Headlights = environment.Headlights,
             OceanParams = isCruise ? new Vector4(environment.Haze, environment.Mist, FoliaMachi.CruiseSea.ShipSpeed, (float)_backgroundTime) : Vector4.Zero,
-            Sea = sea, CruiseWindowAudio = cruiseWindowAudio
+            Sea = sea, CruiseWindowAudio = cruiseWindowAudio, CruiseSpectrum = cruiseSpectrum
         };
         _machiStaticCameraKey = _machiMotionWeight == 0 ? cameraKey : default;
     }
