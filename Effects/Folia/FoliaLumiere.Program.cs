@@ -1,8 +1,6 @@
 using System;
 using System.Threading;
-using System.Collections.Generic;
 using System.Numerics;
-using System.Text.Json;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
@@ -19,73 +17,93 @@ internal sealed partial class FoliaLumiere
 
     internal void Prepare(FoliaTextAtlas atlas, float width, float height, float scale, string family, int weight, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         if (_atlasIdentity == atlas.Identity && width == _width && height == _height && scale == _fontScale)
             return;
-        string output = FoliaSourcePlanner.Compile(FoliaSourcePlanner.CreateInput(atlas, width, height, scale, family, weight, token: token), "compileLumiere", token);
-        using var document = JsonDocument.Parse(output);
-        var root = document.RootElement;
-        var shots = new List<Shot>();
-        foreach (var shot in root.GetProperty("shots").EnumerateArray())
-            shots.Add(new(ReadProfile(shot.GetProperty("profile")), shot.GetProperty("startTime").GetDouble(), shot.GetProperty("endTime").GetDouble()));
-        var window = new FoliaLumiereGeometry(root.GetProperty("window"), atlas.Lines, width, height);
-        var camera = root.GetProperty("camera");
-        var sections = new List<Vector2>();
-        foreach (var section in camera.GetProperty("sections").EnumerateArray())
-            sections.Add(new(F(section, "startTime"), F(section, "endTime")));
-        _shots = shots.ToArray();
-        _lead = _shots[root.GetProperty("lead").GetInt32()].Profile;
+        var program = FoliaLumiereShotPlanner.Compile(atlas.Lines, atlas.Seed, token);
+        string seed = atlas.Seed + ":" + program.Id;
+        double aspect = FoliaPlanNumber.FromSingle(width) / FoliaPlanNumber.FromSingle(height);
+        var shots = new Shot[program.Shots.Length];
+        for (int i = 0; i < shots.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var shot = program.Shots[i];
+            string shotSeed = FormattableString.Invariant($"{seed}:{i}:{shot.Profile.Kind}");
+            shots[i] = new(BuildProfile(shot.Profile, shotSeed, aspect), shot.Start, shot.End);
+        }
+        var window = FoliaLumiereGeometry.Compile(atlas, program, width, height, scale, token, out var decorInput);
+        var decor = PlanDecor(program, decorInput, seed, aspect, token);
+        var sections = new Vector2[program.Sections.Length];
+        for (int i = 0; i < sections.Length; i++)
+            sections[i] = new(Single(program.Sections[i].Start), Single(program.Sections[i].End));
+
+        token.ThrowIfCancellationRequested();
+        _shots = shots;
+        _lead = shots[program.Lead].Profile;
         _window = window;
-        _sections = sections.ToArray();
-        _span = new(F(camera, "start"), F(camera, "end"));
+        _sections = sections;
+        _span = new(Single(program.Start), Single(program.End));
+        _motes = decor.Motes;
+        _front = decor.Front;
+        _echoes = decor.Echoes;
+        _echoSize = decor.EchoSize;
+        _hasOpening = decor.HasOpening;
+        _opening = decor.Opening;
+        _starBrightness = decor.Brightness;
+        _stars = decor.Stars;
+        _drops = decor.Drops;
+        _bursts = decor.Bursts;
         _atlasIdentity = atlas.Identity;
         _width = width;
         _height = height;
         _fontScale = scale;
-        ReadDecor(root);
-        ReadBursts(root);
         GraphicsCount = TextCount = 0;
     }
 
-    private static Profile ReadProfile(JsonElement p)
+    private static Profile BuildProfile(FoliaLumiereProfiles.Descriptor profile, string seed, double aspect)
     {
-        var beams = new List<Vector4[]>();
-        foreach (var beam in p.GetProperty("beams").EnumerateArray())
+        var lights = FoliaLumiereLightCatalog.Build(profile.Kind, seed + ":light", aspect);
+        var beams = new Vector4[lights.Beams.Length][];
+        var heads = new FoliaLumiereArt.BeamPosition[beams.Length];
+        for (int i = 0; i < beams.Length; i++)
         {
-            var values = new Vector4[7];
-            for (int i = 0; i < values.Length; i++)
-                values[i] = V(beam[i]);
-            beams.Add(values);
+            var beam = lights.Beams[i];
+            beams[i] = [Vector(beam.Origin), Vector(beam.Spread), Vector(beam.Streak), Vector(beam.Tint), Vector(beam.Gobo), Vector(beam.Sway), Vector(beam.Pulse)];
+            heads[i] = new(beam.Origin.X, beam.Origin.Y, beam.Origin.Z);
         }
-        var paths = new List<Path>();
-        foreach (var path in p.GetProperty("paths").EnumerateArray())
+        var rng = FoliaLumiereShotPlanner.Random(seed + ":art");
+        var art = FoliaLumiereArt.Build(profile.Kind, new(aspect, () => rng.Next()), heads);
+        var paths = new Path[art.Paths.Length];
+        for (int i = 0; i < paths.Length; i++)
         {
-            var points = new List<Vector2>();
-            foreach (var point in path.GetProperty("points").EnumerateArray())
-                points.Add(new(point[0].GetSingle(), point[1].GetSingle()));
-            Vector2 dash = default;
-            if (path.TryGetProperty("dash", out var d))
-                dash = new(d[0].GetSingle(), d[1].GetSingle());
-            paths.Add(new(new(F(path, "width"), F(path, "alpha"), F(path, "delay"), F(path, "span")), dash, points.ToArray()));
+            var source = art.Paths[i];
+            var points = new Vector2[source.Points.Length];
+            for (int j = 0; j < points.Length; j++)
+                points[j] = new(Single(source.Points[j][0]), Single(source.Points[j][1]));
+            Vector2 dash = source.Dash is { } d ? new(Single(d[0]), Single(d[1])) : default;
+            paths[i] = new(new(Single(source.Width), Single(source.Alpha), Single(source.Delay), Single(source.Span)), dash, points);
         }
-        var nodes = new List<float[]>();
-        foreach (var node in p.GetProperty("nodes").EnumerateArray())
+        var nodes = new float[art.Nodes.Length][];
+        for (int i = 0; i < nodes.Length; i++)
         {
-            var at = node.GetProperty("at");
-            nodes.Add([at[0].GetSingle(), at[1].GetSingle(), F(node, "size"), F(node, "delay"), F(node, "twinklePhase")]);
+            var node = art.Nodes[i];
+            nodes[i] = [Single(node.At[0]), Single(node.At[1]), Single(node.Size), Single(node.Delay), Single(node.TwinklePhase)];
         }
-        return new(p.GetProperty("kind").GetString()!, p.GetProperty("family").GetString()!, p.GetProperty("mood").GetString()!, p.GetProperty("typography").GetString()!,
-            Floats(p.GetProperty("layout")), beams.ToArray(), V(p.GetProperty("fogA")), V(p.GetProperty("fogB")), V(p.GetProperty("glare")), F(p, "glareStreak"),
-            V(p.GetProperty("caustic")), V(p.GetProperty("floor")), F(p, "floorStrength"), V(p.GetProperty("wave")), V(p.GetProperty("waveArea")), F(p, "shield"), Floats(p.GetProperty("motes")), paths.ToArray(), nodes.ToArray());
+
+        var region = profile.Region;
+        var camera = profile.Camera;
+        var decay = profile.Decay;
+        float[] layout = [Single(region.Cx), Single(region.Cy), Single(region.Width), Single(region.Height), Single(profile.HeroSize),
+            Single(camera.X), Single(camera.Y), Single(camera.Z), Single(lights.ArtGain), Single(decay.Strength), Single(decay.Delay)];
+        var motes = profile.Motes;
+        float[] moteValues = [Single(motes.Count), Single(motes.Min), Single(motes.Max), Single(motes.DriftX), Single(motes.DriftY),
+            Single(motes.Swirl), Single(motes.Period), Single(motes.Twinkle), Single(motes.Ambient), Single(motes.Gain)];
+        return new(profile.Kind, profile.Family, profile.Mood, profile.Typography, layout, beams, Vector(lights.FogA), Vector(lights.FogB),
+            Vector(lights.Glare), Single(lights.GlareStreak), Vector(lights.Caustic), Vector(lights.Floor), Single(lights.FloorStrength),
+            Vector(lights.Wave), Vector(lights.WaveArea), Single(lights.Shield), moteValues, paths, nodes);
     }
-    private static float F(JsonElement value, string key) => value.GetProperty(key).GetSingle();
-    private static Vector4 V(JsonElement value) => new(value[0].GetSingle(), value[1].GetSingle(), value[2].GetSingle(), value[3].GetSingle());
-    private static float[] Floats(JsonElement value)
-    {
-        var result = new float[value.GetArrayLength()];
-        for (int i = 0; i < result.Length; i++)
-            result[i] = value[i].GetSingle();
-        return result;
-    }
+
+    private static Vector4 Vector(in FoliaLumiereLightCatalog.Quad value) => new(Single(value.X), Single(value.Y), Single(value.Z), Single(value.W));
 
     private Vector4 ResolveCamera(double time)
     {

@@ -34,48 +34,31 @@ Lyricify.Lyrics.Helper is copied from the user-designated music_player/External
 directory, including its source-generated JSON and cancellation adaptations.
 Its Apache 2.0 license is preserved alongside its sources.
 
-The embedded native-layout.js contains the bundled original pure
-Sonnet, Tempera, Diorama, Fume, Tilt, Pendolo, Cadenza, Partita and Lumiere
-planners, plus the original population-weighted cover palette. It executes only at song, font
-or viewport changes through Jint 4.17.0 (BSD-2-Clause), using Acornima 1.7.0
-(BSD-3-Clause). Per-frame playback uses immutable C# plans and D3D12 shaders.
-There is no browser or WebView renderer. Lyric content is passed as JSON data;
-CLR reflection interop is not exposed to scripts.
+The production C# planners implement the Folia song, glyph layout, camera,
+geometry and cover palette algorithms. The application prepares immutable plans
+on its scene worker at song, font and viewport changes. The four JavaScript
+bundles in the source repository preserve the original algorithms for upstream
+synchronization and comparisons against the frozen Jint 4.17.0 implementation.
 
-The embedded themes.js preserves Folia's original non-AI cover palette analysis,
-harmonious light/dark theme generator. Regenerate it
-with `node Build/FoliaThemes/sync.mjs <folia-major checkout> [upstream revision]`.
-Spectrum seeds the original random source per song for repeatable preparation;
-the user can regenerate the pair, select the original midnight/daylight presets,
-and follow the system light/dark preference. Spectrum selects emphasis from
-prolonged timed syllables, using song/local median durations and estimated syllable
-counts rather than manual keyword rules or semantic inference. Emphasis colors
-use OKLCH hue/chroma generation, gamut reduction and displayed-contrast correction.
-Oklab matrices follow Björn Ottosson’s public-domain reference implementation:
-https://bottosson.github.io/posts/oklab/ . No AI theme service or emotion inference
-is included. Pendolo and Tempera receive the
-selected theme in their cold planner input. Sonnet preserves keyword glow targets,
-and native Diorama keyword adaptation follows dioramaKeywordColor.ts, including
-linear/sRGB conversion and the original displayed-contrast correction.
+The C# cover analysis preserves both the population-weighted representative colors
+and the separate vibrant-color analysis used by the light/dark theme generator.
+Spectrum seeds the theme pair per song and supports regeneration, the midnight and
+daylight presets and the system preference. Prolonged timed syllables select
+emphasis colors using local and song-wide duration medians. The OKLCH generator
+uses gamut reduction and displayed-contrast correction. Its Oklab matrices follow
+[Björn Ottosson’s reference implementation](https://bottosson.github.io/posts/oklab/).
+The original theme reference can be regenerated with
+`node Build/FoliaThemes/sync.mjs <folia-major checkout> [upstream revision]`.
 
-Pendolo optionally hands its original numeric array directly to a native cold
-callback with Float32 rounding, avoiding interpreter typed-array and JSON copies. Its complete JSON path remains
-available for reference comparisons. The reusable clockwork mesh cache is keyed
-only by the viewport and colors the original builder actually reads. Diorama rounds
-its positions in place and omits unused normal conversion. Fume’s original font-fit
-search runs natively without constructing trial layout graphs; its final layout and
-20 Hz camera samples remain unchanged. Large immutable layout JSON cache entries
-are compressed and bounded; no interpreter engines are retained across songs.
-Tempera uses optional native cold callbacks for the original Earcut first pass on
-small polygons without holes, and for child-to-parent double transforms. Larger
-polygons, holes and filtering/repair retain the full original Earcut path. The
-original JavaScript expansion remains available for parity checks.
+The clockwork builder caches viewport- and palette-dependent meshes. Diorama
+builds instanced surfaces, Fume prepares its font fit and camera samples, and
+Sonnet and Tempera share the C# Earcut port for holes and polygon repair.
 
 Hanabi, Metaphor and Nebbia use the 0.7.29 sources at
-commit 6ee9404f7957b8ea841a46bad8b085a5a604a3cf. The embedded
-`native-stages.js` contains the original song/shot planners, Hanabi collage
-and firework parameters, Metaphor camera and ink-shape plans, and Nebbia's
-nine compositions. Regenerate from that checkout using
+commit 6ee9404f7957b8ea841a46bad8b085a5a604a3cf. Their reference
+`native-stages.js` contains the song and shot planners, Hanabi collage and
+firework parameters, Metaphor camera and ink shapes, and Nebbia’s nine
+compositions. Regenerate it from that checkout with
 `node Build/FoliaNative/sync.mjs <folia-major-checkout>` on Node 24 or newer.
 The Nebbia stroke medians, original Arphic license and Lucide doodle icon license are in `Nebbia/`.
 The native renderers use Folia's lyric clock and Spectrum's live mixed-band

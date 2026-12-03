@@ -1,8 +1,9 @@
 using System;
+using System.Buffers;
 using System.Threading;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Numerics;
-using System.Text.Json;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
@@ -18,41 +19,133 @@ internal sealed class FoliaPartita
 
     internal void Prepare(FoliaTextAtlas atlas, float width, float height, float scale, string family, int weight, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         if (atlas.Identity == _atlasIdentity && width == _width && height == _height && scale == _scale)
             return;
-        using var document = JsonDocument.Parse(FoliaSourcePlanner.Compile(FoliaSourcePlanner.CreateInput(atlas, width, height, scale, family, weight, token: token), "compilePartita", token));
-        var layouts = new List<Line>();
-        int li = 0;
-        foreach (var row in document.RootElement.EnumerateArray())
+        double rowLimit = Math.Max(1, Math.Floor(FoliaPlanNumber.FromSingle(height) * .65 / 100));
+        var layouts = new Line[atlas.Lines.Length];
+        for (int li = 0; li < layouts.Length; li++)
         {
-            var chunks = new List<Chunk>();
-            var glyphs = atlas.Lines[li++].Glyphs;
-            foreach (var chunk in row.GetProperty("chunks").EnumerateArray())
-            {
-                var words = new List<Word>();
-                foreach (var word in chunk.GetProperty("words").EnumerateArray())
-                {
-                    int firstWord = word.GetProperty("first").GetInt32(), endWord = word.GetProperty("end").GetInt32();
-                    int first = 0;
-                    while (first < glyphs.Length && glyphs[first].Word < firstWord)
-                        first++;
-                    int end = first;
-                    while (end < glyphs.Length && glyphs[end].Word < endWord)
-                        end++;
-                    if (end > first)
-                        words.Add(new(first, end, firstWord, word.GetProperty("start").GetDouble(), word.GetProperty("finish").GetDouble()));
-                }
-                var config = chunk.GetProperty("config");
-                chunks.Add(new(new(config.GetProperty("x").GetSingle(), config.GetProperty("y").GetSingle()), config.GetProperty("scale").GetSingle(), words.ToArray()));
-            }
-            layouts.Add(new(row.GetProperty("graphemes").GetInt32() > 40 ? .8f : 1, chunks.ToArray()));
+            token.ThrowIfCancellationRequested();
+            layouts[li] = BuildLine(atlas.Lines[li], rowLimit, token);
         }
-        _lines = layouts.ToArray();
+        token.ThrowIfCancellationRequested();
+        _lines = layouts;
         _atlasIdentity = atlas.Identity;
         _width = width;
         _height = height;
         _scale = scale;
     }
+
+    private static Line BuildLine(FoliaPreparedLine line, double rowLimit, CancellationToken token)
+    {
+        var units = FoliaLyricLayoutWords.Build(line, token);
+        int rowCount = (int)Math.Min(units.Count, rowLimit);
+        var chunks = new Chunk[rowCount];
+        var parserWords = line.Source.Words.AsSpan();
+        float density = parserWords.Length > 40 || CountVisibleGraphemes(line.Source.Text) > 40 ? .8f : 1;
+        if (rowCount == 0)
+            return new(density, chunks);
+
+        using var rowEnds = MemoryPool<int>.Shared.Rent(rowCount);
+        var ends = rowEnds.Memory.Span[..rowCount];
+        int unitIndex = 0;
+        double seed = line.Source.Start;
+        // Finish all split draws before drawing the stagger and scale for each row.
+        for (int row = 0; row < rowCount; row++)
+        {
+            int remaining = units.Count - unitIndex;
+            int remainingRows = rowCount - row;
+            int length = remaining;
+            if (remainingRows > 1)
+            {
+                double average = (double)remaining / remainingRows;
+                double value = average + (Next(ref seed) - .5) * average;
+                double floor = Math.Floor(value);
+                double rounded = value - floor < .5 ? floor : floor + 1;
+                length = (int)Math.Clamp(rounded, 1, Math.Ceiling(average * 1.5));
+                length = Math.Clamp(length, 1, remaining - (remainingRows - 1));
+            }
+            unitIndex += length;
+            ends[row] = unitIndex;
+        }
+
+        int glyph = 0;
+        unitIndex = 0;
+        for (int row = 0; row < rowCount; row++)
+        {
+            token.ThrowIfCancellationRequested();
+            int endUnit = ends[row], endWord = units[endUnit - 1].End;
+            int cursor = units[unitIndex].First;
+            var words = new List<Word>(endWord - cursor);
+            for (; unitIndex < endUnit; unitIndex++)
+            {
+                var unit = units[unitIndex];
+                if (unit.JoinForDisplay)
+                {
+                    AddWord(words, line.Glyphs, parserWords[..endWord], FoliaLyricLayoutWords.Join(unit, parserWords), ref cursor, ref glyph);
+                }
+                else
+                {
+                    for (int wi = unit.First; wi < unit.End; wi++)
+                        AddWord(words, line.Glyphs, parserWords[..endWord], parserWords[wi], ref cursor, ref glyph);
+                }
+            }
+            double stagger = 20 + Next(ref seed) * 80;
+            double x = row % 2 == 0 ? -stagger : stagger;
+            double y = (row - (rowCount - 1) / 2d) * 2.5;
+            double scale = .8 + Next(ref seed) * .9;
+            chunks[row] = new(new(FoliaPlanNumber.ToSingle(x), FoliaPlanNumber.ToSingle(y)), FoliaPlanNumber.ToSingle(scale), words.ToArray());
+        }
+        return new(density, chunks);
+    }
+
+    private static void AddWord(List<Word> words, ReadOnlySpan<FoliaPreparedGlyph> glyphs, ReadOnlySpan<FoliaWord> parserWords,
+        FoliaWord word, ref int cursor, ref int glyph)
+    {
+        int firstWord = cursor;
+        cursor = FoliaLyricLayoutWords.ConsumeParserWords(parserWords, cursor, word.Text.Length);
+        while (glyph < glyphs.Length && glyphs[glyph].Word < firstWord)
+            glyph++;
+        int first = glyph;
+        while (glyph < glyphs.Length && glyphs[glyph].Word < cursor)
+            glyph++;
+        if (glyph > first)
+            words.Add(new(first, glyph, firstWord, word.Start, word.End));
+    }
+
+    private static double Next(ref double seed)
+    {
+        double value = Math.Sin(seed++) * 10000;
+        return value - Math.Floor(value);
+    }
+
+    private static int CountVisibleGraphemes(ReadOnlySpan<char> text)
+    {
+        char[]? rented = null;
+        Span<char> visible = text.Length <= 256 ? stackalloc char[text.Length] : (rented = ArrayPool<char>.Shared.Rent(text.Length));
+        try
+        {
+            int length = 0;
+            foreach (char character in text)
+                if (!FoliaLyricLayoutWords.IsWhitespace(character))
+                    visible[length++] = character;
+            var remaining = visible[..length];
+            int count = 0;
+            while (!remaining.IsEmpty && count <= 40)
+            {
+                remaining = remaining[StringInfo.GetNextTextElementLength(remaining)..];
+                count++;
+            }
+            return count;
+        }
+        finally
+        {
+            if (rented != null)
+                ArrayPool<char>.Shared.Return(rented);
+        }
+    }
+
     internal void Write(ref FoliaPainter p, FoliaPreparedLine line, int index, double time, float animation, float scale, Vector3 primary, Vector3 accent, FoliaGlowWords motion)
     {
         var layout = _lines[index];

@@ -1,8 +1,7 @@
 using System;
 using System.Threading;
-using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Numerics;
-using System.Text.Json;
 using WinExSpectrumTest.Model;
 
 namespace WinExSpectrumTest.Effects.Folia;
@@ -16,7 +15,6 @@ internal sealed partial class FoliaTempera
         Vector2 Enter, float EnterRotation, float EnterScale, string Style, Vector2 Tracking, Vector3? ActiveColor);
     private sealed record Shot(double Start, double End, double LyricEnd, float Flow, Vector4 Camera, Vector4 CameraEnd, Node[] Nodes, Glyph[] Glyphs, float PostSeed,
         int Paragraph, double ParagraphStart, Transition? Enter, Transition? Exit);
-    private static readonly FoliaSourcePlanner.ParsedPlanCache<Shot[]> Plans = new("compileTempera");
     internal static readonly Vector3 Ink = new(184 / 255f, 214 / 255f, 204 / 255f), Paper = new(14 / 255f, 17 / 255f, 24 / 255f);
     internal Vector3 InkColor { get; private set; } = Ink;
     internal Vector3 PaperColor { get; private set; } = Paper;
@@ -35,8 +33,8 @@ internal sealed partial class FoliaTempera
         GraphicsCount = 0;
         if (atlas.Identity == _atlasIdentity && width == _width && height == _height && scale == _scale && ReferenceEquals(_palette, palette) && _decor == decor)
             return;
-        string input = FoliaSourcePlanner.CreateInput(atlas, width, height, scale, family, weight, palette, token: token, temperaDecor: decor);
-        _shots = Plans.Read(atlas, input, token, ReadShots);
+        var key = new PlanKey(width, height, scale, ResolveArtPalette(palette), decor);
+        _shots = FoliaPlanCache.Read(atlas, key, token, PrepareShots, RetainedBytes);
         _atlasIdentity = atlas.Identity;
         _width = width;
         _height = height;
@@ -47,45 +45,36 @@ internal sealed partial class FoliaTempera
         PaperColor = palette is null ? Paper : palette[0];
     }
 
-    private static Shot[] ReadShots(FoliaTextAtlas atlas, JsonElement root, CancellationToken token)
+    private readonly record struct PlanKey(float Width, float Height, float Scale, ArtPalette Palette, bool Decor);
+
+    private static Shot[] PrepareShots(FoliaTextAtlas atlas, PlanKey key, CancellationToken token)
     {
-        var shots = new List<Shot>();
-        foreach (var item in root.EnumerateArray())
+        var plans = PlanShots(atlas.Lines, atlas.Seed, token);
+        var shots = new Shot[plans.Length];
+        double w = FoliaPlanNumber.FromSingle(key.Width), h = FoliaPlanNumber.FromSingle(key.Height);
+        double scale = FoliaPlanNumber.FromSingle(key.Scale);
+        for (int i = 0; i < shots.Length; i++)
         {
             token.ThrowIfCancellationRequested();
-            var nodes = new List<Node>();
-            foreach (var n in item.GetProperty("nodes").EnumerateArray())
-            {
-                var options = n.GetProperty("options");
-                var center = n.GetProperty("center");
-                var primitives = new List<Primitive>();
-                foreach (var v in n.GetProperty("primitives").EnumerateArray())
-                {
-                    int color = v[1].GetInt32();
-                    primitives.Add(new(v[0].GetInt32(), new((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f),
-                        v[2].GetSingle(), v[3].GetSingle(), new(v[4].GetSingle(), v[5].GetSingle()), new(v[6].GetSingle(), v[7].GetSingle()), new(v[8].GetSingle(), v[9].GetSingle())));
-                }
-                nodes.Add(new(new(center[0].GetSingle(), center[1].GetSingle()), F(n, "rotation"), F(options, "alpha", 1), new(F(options, "enterDX"), F(options, "enterDY")),
-                    F(options, "delay"), F(options, "span", .45f), B(options, "drift"), B(options, "grow"), F(n, "phase"), primitives.ToArray()));
-            }
-            var glyphs = new List<Glyph>();
-            foreach (var g in item.GetProperty("glyphs").EnumerateArray())
-            {
-                string character = g.GetProperty("char").GetString()!;
-                if (!atlas.CharacterGlyphs.TryGetValue(character, out var shape))
-                    continue;
-                glyphs.Add(new(shape, new(F(g, "x"), F(g, "y")), F(g, "fontSize"), F(g, "rotation"), F(g, "startTime"), F(g, "endTime"), F(g, "settleTime"), F(g, "releaseTime"),
-                    new(F(g, "enterX"), F(g, "enterY")), F(g, "enterRotation"), F(g, "enterScale", 1), g.GetProperty("enterStyle").GetString()!, new(F(g, "trackingX"), F(g, "trackingY")),
-                    g.TryGetProperty("color", out var keyword) && keyword.ValueKind == JsonValueKind.String ? FoliaThemePlanner.Rgb(keyword.GetString()!) : null));
-            }
-            shots.Add(new(F(item, "startTime"), F(item, "endTime"), F(item, "lyricEndTime"), F(item, "flowAngle"), Camera(item.GetProperty("camera")), Camera(item.GetProperty("cameraEnd")), nodes.ToArray(), glyphs.ToArray(), F(item, "postSeed"),
-                item.GetProperty("paragraph").GetInt32(), item.GetProperty("paragraphStart").GetDouble(), ReadTransition(item.GetProperty("transitionIn")), ReadTransition(item.GetProperty("transitionOut"))));
+            var p = plans[i];
+            var scene = new Composition(w, h, p.Seed, p.Flow, key.Palette, p.Decor, key.Decor, token);
+            shots[i] = new(S(p.Start), S(p.End), S(p.LyricEnd), S(p.Flow), p.Camera, p.CameraEnd,
+                scene.Draw(p.Profile.Kind, p.Profile.SharedDecor), LayoutGlyphs(atlas, p.Segments, p.Profile, w, h, scale, p.Seed, token),
+                p.PostSeed, p.Paragraph, p.ParagraphStart, p.Enter, p.Exit);
         }
-        return shots.ToArray();
+        return shots;
     }
-    private static float F(JsonElement value, string name, float fallback = 0) => value.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.Number ? field.GetSingle() : fallback;
-    private static bool B(JsonElement value, string name) => value.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.True;
-    private static Vector4 Camera(JsonElement value) => new(F(value, "x"), F(value, "y"), F(value, "zoom", 1), F(value, "rotation"));
+
+    private static long RetainedBytes(Shot[] shots)
+    {
+        long bytes = 128 + shots.Length * 8L;
+        foreach (var shot in shots)
+        {
+            bytes += 320 + shot.Nodes.Length * 8L + shot.Glyphs.Length * (long)Unsafe.SizeOf<Glyph>();
+            foreach (var n in shot.Nodes) bytes += 128 + n.Primitives.Length * (long)Unsafe.SizeOf<Primitive>();
+        }
+        return bytes;
+    }
     internal void Write(AppSettings settings, ref FoliaPainter p, FoliaTextAtlas atlas, int index, double time, float scale, bool showLyrics = true)
     {
         GraphicsCount = 0;

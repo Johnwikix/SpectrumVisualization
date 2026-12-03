@@ -1,13 +1,11 @@
 using System;
 using System.Threading;
-using System.Collections.Generic;
 using System.Numerics;
-using System.Text.Json;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
 /// <summary>Original Mindscape placement plans with a preallocated native animation state per fragment.</summary>
-internal sealed class FoliaCadenza
+internal sealed partial class FoliaCadenza
 {
     private sealed record Placement(int First, int Count, int Word, Vector2 Position, Vector2 Size,
         float Scale, float Rotation, Vector2 Drift);
@@ -27,31 +25,17 @@ internal sealed class FoliaCadenza
 
     internal void Prepare(FoliaTextAtlas atlas, float width, float height, float scale, string family, int weight, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         if (_atlasIdentity == atlas.Identity && _width == width && _height == height && _scale == scale)
             return;
-        string json = FoliaSourcePlanner.Compile(FoliaSourcePlanner.CreateInput(atlas, width, height, scale, family, weight, token: token), "compileCadenza", token);
-        using var document = JsonDocument.Parse(json);
+        if (atlas.Lines.Length > 0 && (width <= 0 || height <= 0))
+            throw new InvalidOperationException("Cadenza requires a positive viewport.");
         var layouts = new LineLayout[atlas.Lines.Length];
-        int lineIndex = 0;
-        foreach (var line in document.RootElement.EnumerateArray())
-        {
-            var glyphs = atlas.Lines[lineIndex].Glyphs;
-            var placements = new List<Placement>();
-            foreach (var p in line.GetProperty("placements").EnumerateArray())
-            {
-                int word = p.GetProperty("wordIndex").GetInt32(), first = 0;
-                while (first < glyphs.Length && glyphs[first].Word != word)
-                    first++;
-                first += p.GetProperty("fragmentStartInWord").GetInt32();
-                int count = p.GetProperty("fragmentEndInWord").GetInt32() - p.GetProperty("fragmentStartInWord").GetInt32();
-                count = Math.Min(count, glyphs.Length - first);
-                if (count <= 0)
-                    continue;
-                placements.Add(new(first, count, word, new(F(p, "x"), F(p, "y")), new(F(p, "width"), F(p, "height")),
-                    F(p, "scale"), F(p, "passedRotate") * MathF.PI / 180, new(F(p, "passedDriftX"), F(p, "passedDriftY"))));
-            }
-            layouts[lineIndex++] = new(F(line, "font"), placements.ToArray(), new Motion[placements.Count]);
-        }
+        var search = new FoliaCadenzaSearch(token);
+        double viewportWidth = FoliaPlanNumber.FromSingle(width), fontScale = FoliaPlanNumber.FromSingle(scale);
+        for (int li = 0; li < layouts.Length; li++)
+            layouts[li] = BuildLayout(atlas.Lines[li], atlas.CharacterGlyphs, viewportWidth, fontScale, search, token);
+        token.ThrowIfCancellationRequested();
         _layouts = layouts;
         _atlasIdentity = atlas.Identity;
         _width = width;
@@ -60,8 +44,6 @@ internal sealed class FoliaCadenza
         _lastLine = -1;
         _lastTime = double.NaN;
     }
-    private static float F(JsonElement value, string field) => value.GetProperty(field).GetSingle();
-
     internal void Write(ref FoliaPainter p, FoliaPreparedLine line, int index, double time, Vector3 primary, Vector3 accent)
     {
         var layout = _layouts[index];

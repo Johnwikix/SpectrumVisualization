@@ -3,10 +3,9 @@ using System.Threading;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
-using System.Text.Json;
 namespace WinExSpectrumTest.Effects.Folia;
 
-internal sealed class FoliaTilt
+internal sealed partial class FoliaTilt
 {
     private readonly record struct Segment(int First, int End, bool Tilt, bool Short);
     private sealed record Layout(float Scale, Segment[] Segments);
@@ -38,28 +37,34 @@ internal sealed class FoliaTilt
     }
     internal void Prepare(FoliaTextAtlas atlas, float width, float height, float scale, string family, int weight, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         if (atlas.Identity == _atlasIdentity && _width == width && _height == height && _scale == scale)
             return;
-        using var document = JsonDocument.Parse(FoliaSourcePlanner.Compile(FoliaSourcePlanner.CreateInput(atlas, width, height, scale, family, weight, token: token), "compileTilt", token));
-        var layouts = new List<Layout>();
-        int li = 0;
-        foreach (var item in document.RootElement.EnumerateArray())
+        var layouts = new Layout[atlas.Lines.Length];
+        double viewportWidth = FoliaPlanNumber.FromSingle(width), fontScale = FoliaPlanNumber.FromSingle(scale);
+        for (int li = 0; li < layouts.Length; li++)
         {
-            var segments = new List<Segment>();
-            int[] offsets = StringInfo.ParseCombiningCharacters(atlas.Lines[li].Source.Text);
-            foreach (var segment in item.GetProperty("segments").EnumerateArray())
+            token.ThrowIfCancellationRequested();
+            var line = atlas.Lines[li];
+            var planned = PlanSegments(line.Source, atlas.CharacterGlyphs, viewportWidth, fontScale, token, out double multiplier);
+            var segments = new Segment[planned.Length];
+            int[] offsets = StringInfo.ParseCombiningCharacters(line.Source.Text);
+            for (int i = 0; i < segments.Length; i++)
             {
-                int offset = segment.GetProperty("charOffset").GetInt32();
-                int first = Array.BinarySearch(offsets, offset);
+                var segment = planned[i];
+                // The reference JSON consumer rejects a midpoint split inside a surrogate pair.
+                if (segment.Text.Length > 0 && (char.IsLowSurrogate(segment.Text[0]) || char.IsHighSurrogate(segment.Text[^1])))
+                    throw new InvalidOperationException("Tilt layout split a UTF-16 surrogate pair.");
+                int first = Array.BinarySearch(offsets, segment.Offset);
                 if (first < 0)
                     first = ~first;
-                int count = StringInfo.ParseCombiningCharacters(segment.GetProperty("text").GetString()!).Length;
-                segments.Add(new(first, Math.Min(first + count, atlas.Lines[li].Glyphs.Length), segment.GetProperty("isTilt").GetBoolean(), segment.GetProperty("isShortLastLine").GetBoolean()));
+                int count = StringInfo.ParseCombiningCharacters(segment.Text).Length;
+                segments[i] = new(first, Math.Min(first + count, line.Glyphs.Length), segment.Tilt, segment.Short);
             }
-            layouts.Add(new(item.GetProperty("scaleMultiplier").GetSingle(), segments.ToArray()));
-            li++;
+            layouts[li] = new(FoliaPlanNumber.ToSingle(multiplier), segments);
         }
-        _layouts = layouts.ToArray();
+        token.ThrowIfCancellationRequested();
+        _layouts = layouts;
         _atlasIdentity = atlas.Identity;
         _width = width;
         _height = height;

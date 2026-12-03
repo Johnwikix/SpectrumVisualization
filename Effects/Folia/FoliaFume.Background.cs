@@ -1,8 +1,6 @@
 using WinExSpectrumTest.Model;
 using System;
-using System.Collections.Generic;
 using System.Numerics;
-using System.Text.Json;
 using WinExSpectrumTest.Audio;
 
 namespace WinExSpectrumTest.Effects.Folia;
@@ -26,23 +24,86 @@ internal sealed partial class FoliaFume
     private static readonly Vector2[] Cross = [new(-.3f,-.5f),new(.3f,-.5f),new(.3f,-.3f),new(.5f,-.3f),new(.5f,.3f),new(.3f,.3f),new(.3f,.5f),new(-.3f,.5f),new(-.3f,.3f),new(-.5f,.3f),new(-.5f,-.3f),new(-.3f,-.3f)];
     private static readonly Vector2[] Spark = [new(0,-.5f),new(.13f,-.13f),new(.5f,0),new(.13f,.13f),new(0,.5f),new(-.13f,.13f),new(-.5f,0),new(-.13f,-.13f)];
     private static readonly Vector2[] Square = [new(-.5f,-.5f),new(.5f,-.5f),new(.5f,.5f),new(-.5f,.5f)];
-    private void ReadBackground(JsonElement root)
+    private static (Vector2 World, BackgroundShape[] Shapes) PlanBackground(Article article, double viewportWidth, double viewportHeight, string seed)
     {
-        _shapes = [];
-        if (!root.TryGetProperty("background", out var scene))
-            return;
-        var shapes = new List<BackgroundShape>();
-        _world = new(F(scene, "width"), F(scene, "height"));
-        foreach (var shape in scene.GetProperty("shapes").EnumerateArray())
+        double width = Math.Max(article.Width, viewportWidth * 1.2), height = Math.Max(article.Height, viewportHeight * 1.2);
+        double unit = Math.Clamp(Math.Min(viewportWidth, viewportHeight) * .72, 320, 760);
+        var bounds = article.Bounds;
+        var paper = new PaperBounds(Math.Clamp(Math.Min(bounds.Left, bounds.Right), 0, width), Math.Clamp(Math.Min(bounds.Top, bounds.Bottom), 0, height),
+            Math.Clamp(Math.Max(bounds.Left, bounds.Right), 0, width), Math.Clamp(Math.Max(bounds.Top, bounds.Bottom), 0, height));
+        int baseCount = width > height ? 8 : 7, sparkCount = width > height ? 12 : 9;
+        var ordered = new (int Order, BackgroundShape Shape)[baseCount + sparkCount];
+        string key = FormattableString.Invariant($"{seed}:{width:R}:{height:R}");
+        for (int i = 0; i < baseCount; i++)
         {
-            float gap = shape.TryGetProperty("ringGapStart", out var gs) ? gs.GetSingle() : -.18f * MathF.PI;
-            float size = shape.TryGetProperty("ringGapSize", out var gz) ? gz.GetSingle() : .2f * MathF.PI;
-            shapes.Add(new(shape.GetProperty("kind").GetString()!, new(F(shape, "x"), F(shape, "y")), F(shape, "width"),
-                F(shape, "rotation"), F(shape, "rotationSpeed"), F(shape, "strokeWidth"), F(shape, "opacity"),
-                shape.GetProperty("color").GetString() == "accent", F(shape, "depth"), shape.TryGetProperty("audioBand", out var band) ? band.GetString() switch { "bass" => 0, "lowMid" => 1, "mid" => 2, "vocal" => 3, "treble" => 4, _ => -1 } : -1, gap, size));
+            string local = FormattableString.Invariant($"{key}:{i}");
+            string kind = (i % 3) switch { 0 => "ring", 1 => "square", _ => "cross" };
+            double size = unit * Mix(.82, 1.36, Seeded(local + ":size"));
+            var position = HaloAnchor(paper, width, height, size, local);
+            float gap = kind == "ring" ? (float)Mix(-Math.PI, Math.PI, Seeded(local + ":gap-start")) : -.18f * MathF.PI;
+            float gapSize = kind == "ring" ? (float)Mix(Math.PI * .12, Math.PI * .24, Seeded(local + ":gap-size")) : .2f * MathF.PI;
+            ordered[i] = (i, new(kind, position, (float)size,
+                (float)Mix(-Math.PI * .2, Math.PI * .2, Seeded(local + ":rotation")), (float)Mix(-.045, .045, Seeded(local + ":rotation-speed")),
+                (float)Mix(.25, 2.1, Seeded(local + ":stroke-width")), (float)Mix(.01, .16, Seeded(local + ":opacity")),
+                Seeded(local + ":color") > .5, (float)Seeded(local + ":depth"), -1, gap, gapSize));
         }
-        _shapes = shapes.ToArray();
+
+        double left = width * .2, right = width * .8, top = height * .18, bottom = height * .82;
+        int columns = (int)Math.Ceiling(Math.Sqrt(sparkCount * (width / Math.Max(height, 1))));
+        double cellWidth = (right - left) / columns, cellHeight = (bottom - top) / Math.Ceiling((double)sparkCount / columns);
+        ReadOnlySpan<int> bands = [4, 3, 2, 4, 1];
+        for (int i = 0; i < sparkCount; i++)
+        {
+            string local = FormattableString.Invariant($"{key}:spark:{i}");
+            double size = unit * Mix(.1, .24, Seeded(local + ":size"));
+            double jitterX = Mix(-.32, .32, Seeded(local + ":jitter-x")) * cellWidth;
+            double jitterY = Mix(-.32, .32, Seeded(local + ":jitter-y")) * cellHeight;
+            double x = Math.Clamp(left + (i % columns + .5) * cellWidth + jitterX, left, right);
+            double y = Math.Clamp(top + (i / columns + .5) * cellHeight + jitterY, top, bottom);
+            int order = baseCount + i;
+            ordered[order] = (order, new("spark", new((float)x, (float)y), (float)size,
+                (float)Mix(-Math.PI, Math.PI, Seeded(local + ":rotation")), (float)Mix(-.18, .18, Seeded(local + ":rotation-speed")),
+                (float)Mix(.75, 1.7, Seeded(local + ":stroke-width")), (float)Mix(.08, .22, Seeded(local + ":opacity")),
+                Seeded(local + ":color") > .5, (float)Seeded(local + ":depth"), bands[i % bands.Length], -.18f * MathF.PI, .2f * MathF.PI));
+        }
+        Array.Sort(ordered, static (a, b) => a.Shape.Depth == b.Shape.Depth ? a.Order.CompareTo(b.Order) : a.Shape.Depth.CompareTo(b.Shape.Depth));
+        var shapes = new BackgroundShape[ordered.Length];
+        for (int i = 0; i < ordered.Length; i++)
+            shapes[i] = ordered[i].Shape;
+        return (new((float)width, (float)height), shapes);
     }
+
+    private static Vector2 HaloAnchor(in PaperBounds bounds, double width, double height, double size, string key)
+    {
+        double x, y;
+        if (Seeded(key + ":inside-chance") < .22)
+        {
+            x = Mix(bounds.Left + size * .12, bounds.Right - size * .12, Seeded(key + ":inside-x"));
+            y = Mix(bounds.Top + size * .12, bounds.Bottom - size * .12, Seeded(key + ":inside-y"));
+        }
+        else
+        {
+            int side = (int)Math.Floor(Seeded(key + ":side") * 4) % 4;
+            if (side < 2)
+            {
+                double overflow = size * Mix(.16, .24, Seeded(key + ":overflow-x"));
+                double jitter = size * Mix(-.18, .18, Seeded(key + ":span-jitter-y"));
+                x = side == 0 ? bounds.Left - overflow : bounds.Right + overflow;
+                y = Mix(bounds.Top - size * .12, bounds.Bottom + size * .12, Seeded(key + ":y")) + jitter;
+            }
+            else
+            {
+                double overflow = size * Mix(.16, .24, Seeded(key + ":overflow-y"));
+                double jitter = size * Mix(-.18, .18, Seeded(key + ":span-jitter-x"));
+                x = Mix(bounds.Left - size * .12, bounds.Right + size * .12, Seeded(key + ":x")) + jitter;
+                y = side == 2 ? bounds.Top - overflow : bounds.Bottom + overflow;
+            }
+        }
+        return new((float)Math.Clamp(x, 0, width), (float)Math.Clamp(y, 0, height));
+    }
+
+    private static double Mix(double a, double b, double amount) => a + (b - a) * amount;
+
     private void WriteBackground(AppSettings settings, ref FoliaPainter p, Vector3 camera, double time, Vector3 secondary, Vector3 accent)
     {
         var center = _world * .5f;

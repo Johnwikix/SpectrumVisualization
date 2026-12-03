@@ -1,10 +1,6 @@
 using System;
 using System.Threading;
-using System.Collections.Generic;
-using System.IO;
 using System.Numerics;
-using System.Text;
-using System.Text.Json;
 using WinExSpectrumTest.Model;
 
 namespace WinExSpectrumTest.Effects.Folia;
@@ -35,61 +31,8 @@ internal sealed partial class FoliaDiorama
             return;
         PrepareKeywordColors(atlas, palette);
         if (atlas.Identity == _atlasIdentity) return;
-        using var buffer = new MemoryStream();
-        using (var w = new Utf8JsonWriter(buffer))
-        {
-            w.WriteStartObject();
-            w.WriteString("seed", atlas.Seed);
-            w.WriteStartArray("lines");
-            foreach (var line in atlas.Lines)
-            {
-                w.WriteStartObject();
-                w.WriteString("fullText", line.Source.Text);
-                w.WriteNumber("startTime", line.Source.Start);
-                w.WriteNumber("endTime", line.Source.End);
-                w.WriteStartArray("words");
-                foreach (var word in line.Source.Words)
-                {
-                    w.WriteStartObject();
-                    w.WriteString("text", word.Text);
-                    w.WriteNumber("startTime", word.Start);
-                    w.WriteNumber("endTime", word.End);
-                    w.WriteEndObject();
-                }
-                w.WriteEndArray();
-                w.WriteEndObject();
-            }
-            w.WriteEndArray();
-            w.WriteEndObject();
-        }
-        string json = FoliaSourcePlanner.Compile(Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length), "compileDiorama", token);
-        using var document = JsonDocument.Parse(json);
-        var lines = new List<Line>();
-        var surfaces = new List<Surface>();
-        foreach (var surface in document.RootElement.GetProperty("surfaces").EnumerateArray())
-        {
-            var values = surface.GetProperty("points");
-            var points = new Vector3[values.GetArrayLength() / 3];
-            for (int i = 0; i < points.Length; i++)
-                points[i] = new(values[i * 3].GetSingle(), values[i * 3 + 1].GetSingle(), values[i * 3 + 2].GetSingle());
-            surfaces.Add(new(F(surface, "radius"), points));
-        }
-        foreach (var line in document.RootElement.GetProperty("lines").EnumerateArray())
-        {
-            var frame = line.GetProperty("frame");
-            var placement = line.GetProperty("placement");
-            Vector3 right = V(frame.GetProperty("right")), up = V(frame.GetProperty("up")), forward = V(frame.GetProperty("forward"));
-            Vector3 position = V(frame.GetProperty("position")) + right * F(placement, "offsetR") + up * F(placement, "offsetU");
-            var clusters = new List<Cluster>();
-            foreach (var cluster in line.GetProperty("clusters").EnumerateArray())
-                clusters.Add(new(V(cluster.GetProperty("position")), F(cluster, "scale"), F(cluster, "stretchY"), cluster.GetProperty("surface").GetInt32(), cluster.GetProperty("colorSlot").GetInt32(), cluster.GetProperty("layer").GetString() == "far"));
-            double random = Math.Sin((SeedHash(atlas.Seed) + lines.Count * 7 + 3) * 12.9898) * 43758.5453;
-            float side = random - Math.Floor(random) < .5 ? -1 : 1;
-            lines.Add(new(position, right, up, forward, F(placement, "scale"), F(placement, "roll"), F(placement, "yaw"), F(placement, "lookR"),
-                line.GetProperty("kind").GetString()!, side, clusters.ToArray()));
-        }
-        _lines = lines.ToArray();
-        _surfaces = surfaces.ToArray();
+        int seed = SeedHash(atlas.Seed);
+        (_lines, _surfaces) = PlanSong(atlas.Lines, seed, token);
         _soul = new float[atlas.Lines.Length][];
         _light = new float[atlas.Lines.Length][];
         for (int i = 0; i < atlas.Lines.Length; i++)
@@ -98,11 +41,9 @@ internal sealed partial class FoliaDiorama
             _light[i] = new float[atlas.Lines[i].Glyphs.Length];
         }
         _atlasIdentity = atlas.Identity;
-        _seedPhase = SeedHash(atlas.Seed) * .017;
+        _seedPhase = seed * .017;
         ResetMotion();
     }
-    private static float F(JsonElement value, string name) => value.GetProperty(name).GetSingle();
-    private static Vector3 V(JsonElement value) => new(F(value, "x"), F(value, "y"), F(value, "z"));
     internal void Write(AppSettings settings, ref FoliaPainter p, FoliaTextAtlas atlas, int index, double time, float fontScale, Vector3 primary, Vector3 secondary, Vector3 accent, Vector3? background = null)
     {
         if (_lines.Length == 0)

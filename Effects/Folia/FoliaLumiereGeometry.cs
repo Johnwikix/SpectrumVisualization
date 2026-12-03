@@ -1,6 +1,5 @@
 using System;
 using System.Numerics;
-using System.Text.Json;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
@@ -33,72 +32,6 @@ internal sealed partial class FoliaLumiereGeometry
     private double _time, _slideStart;
     private readonly Vector2[] _trailPoints;
 
-    internal FoliaLumiereGeometry(JsonElement root, FoliaPreparedLine[] lyrics, float width, float height)
-    {
-        _lyrics = lyrics;
-        _width = width;
-        _height = height;
-        _hero = F(root, "heroPx");
-        _fontH = _hero / height;
-        var region = root.GetProperty("region");
-        _region = new(F(region, "cx"), F(region, "cy"), F(region, "w"), F(region, "h"));
-        var decay = root.GetProperty("decay");
-        _decayStrength = F(decay, "strength");
-        _decayDelay = F(decay, "delay");
-        float left = Math.Max(30, width * .065f) / height + .04f;
-        float top = Math.Max(30, height * .085f) / height + .035f;
-        _band = new(left, width / height - left, top, Math.Max(top + .2f, .8f));
-        _columnCap = (_band.W - _band.Z) * height;
-        _typography = new int[lyrics.Length];
-        var kinds = root.GetProperty("typography");
-        for (int i = 0; i < _typography.Length; i++)
-            _typography[i] = kinds[i].GetString() switch { "vertical" => 1, "crossed" => 2, _ => 0 };
-        _lines = new Line[lyrics.Length];
-        _moves = new Move[lyrics.Length + 1];
-        int li = 0;
-        foreach (var row in root.GetProperty("views").EnumerateArray())
-        {
-            var flows = new Flow[4];
-            var f = row.GetProperty("flow");
-            for (int i = 0; i < 4; i++)
-            {
-                var v = f[i / 2][i % 2];
-                flows[i] = new(Points(v.GetProperty("points")), Points(v.GetProperty("spots")), F(v, "along"), F(v, "across"), F(v, "inkWidth"), F(v, "inkHeight"), v.GetProperty("lines").GetInt32());
-            }
-            var slots = new Slot[5];
-            foreach (var entry in row.GetProperty("placements").EnumerateArray())
-            {
-                var v = entry[1];
-                slots[entry[0].GetInt32() + 2] = new(F(v, "dx"), F(v, "dy"), F(v, "scale"), F(v, "alpha"), F(v, "orient"), F(v, "rotation"), F(v, "wrap"));
-            }
-            var values = row.GetProperty("glyphs");
-            var glyphs = new Glyph[values.GetArrayLength()];
-            for (int i = 0; i < glyphs.Length; i++)
-            {
-                var g = values[i];
-                var flight = g.GetProperty("flight");
-                var drift = g.GetProperty("drift");
-                var star = g.GetProperty("starShape");
-                glyphs[i] = new(Point(flight.GetProperty("c1")), Point(flight.GetProperty("c2")), F(flight, "delay"), F(flight, "duration"), F(flight, "spin"),
-                    F(g, "scale"), F(g, "vRotation"), new(F(drift, "dx"), F(drift, "dy"), F(drift, "speed"), F(drift, "spin")), Point(g.GetProperty("scatter")), F(g, "phase"),
-                    new(F(star, "dx"), F(star, "dy"), F(star, "rotation"), F(star, "size")), F(flight, "wobble"));
-            }
-            _lines[li++] = new(flows, slots, F(row, "jitter"), Point(row.GetProperty("velocity")), F(row, "motionPhase"), glyphs);
-        }
-        int maximumGlyphs = 0;
-        foreach (var line in lyrics)
-            maximumGlyphs = Math.Max(maximumGlyphs, line.Glyphs.Length);
-        _trailPoints = new Vector2[maximumGlyphs * 21];
-    }
-    private static float F(JsonElement value, string key) => value.GetProperty(key).GetSingle();
-    private static Vector2 Point(JsonElement value) => new(F(value, "x"), F(value, "y"));
-    private static Vector2[] Points(JsonElement value)
-    {
-        var result = new Vector2[value.GetArrayLength()];
-        for (int i = 0; i < result.Length; i++)
-            result[i] = Point(value[i]);
-        return result;
-    }
     private int Kind(int current) => _typography[Math.Clamp(current, 0, _typography.Length - 1)];
     private float MaxWidth(int kind) => (_band.Y - _band.X) * _height * (kind == 2 ? .9f : 1);
     private static float Fit(float along, float budget, float scale) => Math.Min(1, budget / Math.Max(scale * along, .000001f));

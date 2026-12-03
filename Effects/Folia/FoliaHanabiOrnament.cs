@@ -1,6 +1,5 @@
 using System;
 using System.Numerics;
-using System.Text.Json;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
@@ -8,19 +7,14 @@ namespace WinExSpectrumTest.Effects.Folia;
 internal readonly record struct FoliaHanabiOrnament(string Kind, string Placement, Vector3 Color, Vector3 Accent,
     float Density, float Scale, double Start, double Exit, double Duration, bool Front, uint Seed)
 {
-    internal static FoliaHanabiOrnament[] Read(JsonElement shot, in FoliaHanabiFireworks.Palette palette)
+    internal static FoliaHanabiOrnament[] Prepare(ReadOnlySpan<FoliaHanabiOrnamentSpec> input, string shotId, double enter,
+        double exit, double duration, in FoliaHanabiFireworks.Palette palette)
     {
-        var input = shot.GetProperty("ornaments");
-        var ornaments = new FoliaHanabiOrnament[input.GetArrayLength()];
-        double enter = shot.GetProperty("enterAt").GetDouble();
-        double exit = shot.GetProperty("exitAt").GetDouble(), duration = shot.GetProperty("exitDuration").GetDouble();
+        var ornaments = new FoliaHanabiOrnament[input.Length];
         for (int i = 0; i < ornaments.Length; i++)
         {
-            var value = input[i];
-            string kind = value.GetProperty("kind").GetString()!;
-            string place = value.GetProperty("placement").GetString()!;
-            string role = value.GetProperty("color").GetString()!;
-            Vector3 color = role switch
+            ref readonly var value = ref input[i];
+            Vector3 color = value.Color switch
             {
                 "spark" => palette.Sparks[0],
                 "paper" => palette.Paper,
@@ -28,10 +22,10 @@ internal readonly record struct FoliaHanabiOrnament(string Kind, string Placemen
                 "glow" => palette.Glow,
                 _ => palette.Accent
             };
-            ornaments[i] = new(kind, place, color, palette.Accent,
-                value.GetProperty("density").GetSingle(), value.GetProperty("scale").GetSingle(),
-                enter + value.GetProperty("delay").GetDouble(), exit, duration, value.GetProperty("layer").GetString() == "front",
-                FoliaShotTimeline.Seed(shot.GetProperty("id").GetString()! + ":" + kind + ":" + i));
+            ornaments[i] = new(value.Kind, value.Placement, color, palette.Accent,
+                FoliaPlanNumber.ToSingle(value.Density), FoliaPlanNumber.ToSingle(value.Scale),
+                enter + value.Delay, exit, duration, value.Layer == "front",
+                FoliaShotTimeline.Seed(shotId + ":" + value.Kind + ":" + i));
         }
         return ornaments;
     }

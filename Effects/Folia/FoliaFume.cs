@@ -1,9 +1,7 @@
 using WinExSpectrumTest.Model;
 using System;
 using System.Threading;
-using System.Collections.Generic;
 using System.Numerics;
-using System.Text.Json;
 namespace WinExSpectrumTest.Effects.Folia;
 
 /// <summary>Original article placement and camera focus compiled to immutable native arrays.</summary>
@@ -17,36 +15,48 @@ internal sealed partial class FoliaFume
     private Vector3[] _camera = [];
     internal void Prepare(FoliaTextAtlas atlas, float width, float height, float scale, string family, int weight, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         if (atlas.Identity == _atlasIdentity && width == _width && height == _height && scale == _scale)
             return;
-        string output = FoliaSourcePlanner.Compile(FoliaSourcePlanner.CreateInput(atlas, width, height, scale, family, weight, token: token), "compileFume", token);
-        using var document = JsonDocument.Parse(output);
-        var blocks = new List<Block>();
-        var camera = new List<Vector3>();
-        foreach (var c in document.RootElement.GetProperty("camera").EnumerateArray())
-            camera.Add(new(c[0].GetSingle(), c[1].GetSingle(), c[2].GetSingle()));
-        foreach (var b in document.RootElement.GetProperty("blocks").EnumerateArray())
+        double viewportWidth = FoliaPlanNumber.FromSingle(width), viewportHeight = FoliaPlanNumber.FromSingle(height);
+        var article = PlanArticle(atlas, viewportWidth, viewportHeight, FoliaPlanNumber.FromSingle(scale), token);
+        Block[] blocks = [];
+        Vector3[] camera = [];
+        BackgroundShape[] shapes = [];
+        Vector2 world = _world;
+        if (article != null)
         {
-            var rows = new List<Row>();
-            foreach (var row in b.GetProperty("rows").EnumerateArray())
+            camera = FoliaFumeCameraSamples.Sample(article.Blocks, atlas.Lines, viewportWidth, viewportHeight, token);
+            (world, shapes) = PlanBackground(article, viewportWidth, viewportHeight, atlas.Seed + ":Spectrum reference");
+            blocks = new Block[article.Blocks.Length];
+            for (int bi = 0; bi < blocks.Length; bi++)
             {
-                var values = row.GetProperty("offsets");
-                var offsets = new float[values.GetArrayLength()];
-                for (int i = 0; i < offsets.Length; i++)
-                    offsets[i] = values[i].GetSingle();
-                rows.Add(new(row.GetProperty("start").GetInt32(), row.GetProperty("end").GetInt32(), new(F(row, "left"), F(row, "top")), offsets));
+                token.ThrowIfCancellationRequested();
+                var block = article.Blocks[bi];
+                var rows = new Row[block.Rows.Length];
+                for (int ri = 0; ri < rows.Length; ri++)
+                {
+                    var row = block.Rows[ri];
+                    var offsets = new float[row.End - row.Start];
+                    for (int gi = 0; gi < offsets.Length; gi++)
+                        offsets[gi] = FoliaPlanNumber.ToSingle(row.PrefixWidths[gi]);
+                    rows[ri] = new(row.Start, row.End, new(FoliaPlanNumber.ToSingle(row.Left), FoliaPlanNumber.ToSingle(row.Top)), offsets);
+                }
+                blocks[bi] = new(block.Line, new(FoliaPlanNumber.ToSingle(block.X), FoliaPlanNumber.ToSingle(block.Y)),
+                    new(FoliaPlanNumber.ToSingle(block.Width), FoliaPlanNumber.ToSingle(block.Height)),
+                    FoliaPlanNumber.ToSingle(block.Font), FoliaPlanNumber.ToSingle(block.LineHeight), block.Hero, rows);
             }
-            blocks.Add(new(b.GetProperty("index").GetInt32(), new(F(b, "x"), F(b, "y")), new(F(b, "width"), F(b, "height")), F(b, "font"), F(b, "lineHeight"), b.GetProperty("hero").GetBoolean(), rows.ToArray()));
         }
-        ReadBackground(document.RootElement);
-        _blocks = blocks.ToArray();
-        _camera = camera.ToArray();
+        token.ThrowIfCancellationRequested();
+        _blocks = blocks;
+        _camera = camera;
+        _world = world;
+        _shapes = shapes;
         _atlasIdentity = atlas.Identity;
         _width = width;
         _height = height;
         _scale = scale;
     }
-    private static float F(JsonElement value, string field) => value.GetProperty(field).GetSingle();
     internal void Write(AppSettings settings, ref FoliaPainter p, FoliaTextAtlas atlas, int index, double time, Vector3 primary, Vector3 secondary, Vector3 accent)
     {
         if (_camera.Length == 0)

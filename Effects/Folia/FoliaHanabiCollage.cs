@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
-using System.Text.Json;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
@@ -10,48 +9,39 @@ internal readonly record struct FoliaHanabiCollage(string Kind, string Style, Ve
     Vector2 Destination, Vector3 Color, float Rotation, float Travel, float Direction, float Alpha, double Start, double End,
     double Fade, bool Front, FoliaPreparedGlyph[] Text, float TextWidth, float Font)
 {
-    internal static FoliaHanabiCollage[] Read(JsonElement source, FoliaTextAtlas atlas)
+    internal static FoliaHanabiCollage Create(in FoliaHanabiCollagePlan.Item item, FoliaTextAtlas atlas)
     {
-        var items = new FoliaHanabiCollage[source.GetArrayLength()];
-        for (int i = 0; i < items.Length; i++)
-        {
-            var item = source[i];
-            string kind = item.GetProperty("kind").GetString()!;
-            string style = String(item, "shape") ?? String(item, "style") ?? String(item, "pattern") ?? String(item, "icon") ?? "";
-            string? label = String(item, "text") ?? String(item, "label") ?? String(item, "title");
-            float size = Number(item, "size");
-            float width = Number(item, "length", Number(item, "width", size));
-            float height = Number(item, "thickness", Number(item, "height", kind == "tape" ? Number(item, "width") : size));
-            double start = Number(item, "at"), duration = Number(item, "duration");
-            double end = Number(item, "exitAt", (float)(start + duration * .72));
-            double fade = Number(item, "exitDuration", (float)(duration * .28));
-            int rgb = (int)Number(item, "color", Number(item, "bar", 0xffbbde));
-            bool front = String(item, "layer") == "front" || kind is "label" or "pop" or "whoosh" or "floater" or "tape";
-            var text = new List<FoliaPreparedGlyph>();
-            float advance = 0;
-            if (!string.IsNullOrEmpty(label))
-            {
-                var elements = StringInfo.GetTextElementEnumerator(label);
-                while (elements.MoveNext())
-                {
-                    if (!atlas.CharacterGlyphs.TryGetValue(elements.GetTextElement(), out var glyph))
-                        continue;
-                    text.Add(new(glyph, advance, 0, 0, 0, text.Count));
-                    advance += glyph.Advance;
-                }
-            }
-            items[i] = new(kind, style, new(Number(item, "x", Number(item, "fromX")), Number(item, "y", Number(item, "fromY"))),
-                new(width, height), new(Number(item, "toX"), Number(item, "toY")), new((rgb >> 16) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f),
-                Number(item, "rotation"), Number(item, "speed", Number(item, "rise")), Number(item, "from"), Number(item, "alpha", 1), start, end, fade,
-                front, text.ToArray(), advance, size);
-        }
-        return items;
+        float size = FoliaPlanNumber.ToSingle(item.Size);
+        float width = FoliaPlanNumber.ToSingle(item.Length ?? item.Width ?? item.Size);
+        float height = FoliaPlanNumber.ToSingle(item.Thickness ?? item.Height ?? (item.Kind == "tape" ? item.Width ?? 0 : item.Size));
+        double start = FoliaPlanNumber.ToSingle(item.At), duration = FoliaPlanNumber.ToSingle(item.Duration);
+        double end = item.ExitAt is { } exit ? FoliaPlanNumber.ToSingle(exit) : (float)(start + duration * .72);
+        double fade = item.ExitDuration is { } exitDuration ? FoliaPlanNumber.ToSingle(exitDuration) : (float)(duration * .28);
+        int rgb = item.Color ?? (item.Bar != 0 ? (int)FoliaPlanNumber.ToSingle(item.Bar) : 0xffbbde);
+        bool front = item.Front || item.Kind is "label" or "pop" or "whoosh" or "floater" or "tape";
+        var glyphs = BuildText(item.Label, atlas, out float advance);
+        return new(item.Kind, item.Style, new(FoliaPlanNumber.ToSingle(item.X), FoliaPlanNumber.ToSingle(item.Y)), new(width, height),
+            new(FoliaPlanNumber.ToSingle(item.ToX), FoliaPlanNumber.ToSingle(item.ToY)), new((rgb >> 16) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f),
+            FoliaPlanNumber.ToSingle(item.Rotation), FoliaPlanNumber.ToSingle(item.Kind == "floater" ? item.Rise : item.Speed),
+            FoliaPlanNumber.ToSingle(item.Direction), FoliaPlanNumber.ToSingle(item.Alpha), start, end, fade, front, glyphs, advance, size);
     }
 
-    private static string? String(JsonElement item, string name) =>
-        item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-    private static float Number(JsonElement item, string name, float missing = 0) =>
-        item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetSingle() : missing;
+    private static FoliaPreparedGlyph[] BuildText(string? label, FoliaTextAtlas atlas, out float advance)
+    {
+        advance = 0;
+        if (string.IsNullOrEmpty(label))
+            return [];
+        var text = new List<FoliaPreparedGlyph>();
+        var elements = StringInfo.GetTextElementEnumerator(label);
+        while (elements.MoveNext())
+        {
+            if (!atlas.CharacterGlyphs.TryGetValue(elements.GetTextElement(), out var glyph))
+                continue;
+            text.Add(new(glyph, advance, 0, 0, 0, text.Count));
+            advance += glyph.Advance;
+        }
+        return text.ToArray();
+    }
 
     internal void Write(ref FoliaPainter painter, double position, float layerAlpha)
     {

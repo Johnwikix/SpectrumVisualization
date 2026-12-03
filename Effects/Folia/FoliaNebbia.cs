@@ -41,8 +41,9 @@ internal sealed partial class FoliaNebbia
             GeometryByAtlas.AddOrUpdate(atlas, geometry);
         }
         _paths = geometry.Paths;
-        using var layout = FoliaSourcePlanner.CompileNativeStage(atlas, request, "nebbia", token, geometry.StrokeCounts);
-        _linePlans = PrepareWriting(layout.RootElement, request.Width, request.Height, token);
+        var layout = FoliaNebbiaLayout.Create(_lines, atlas.Seed, request.Width, request.Height, request.Scale,
+            atlas.CharacterGlyphs, geometry.StrokeCounts, token);
+        _linePlans = PrepareWriting(layout, request.Width, request.Height, token);
         _goneThrough = new double[_linePlans.Length];
         for (int i = 0; i < _goneThrough.Length; i++)
             _goneThrough[i] = Math.Max(i == 0 ? 0 : _goneThrough[i - 1], _linePlans[i].Gone);
@@ -116,7 +117,7 @@ internal sealed partial class FoliaNebbia
         return new(path, strokes, distance);
     }
 
-    private LinePlan[] PrepareWriting(System.Text.Json.JsonElement placement, float width, float height, CancellationToken token)
+    private LinePlan[] PrepareWriting(FoliaNebbiaLayout.Position[][] placement, float width, float height, CancellationToken token)
     {
         var plans = new LinePlan[_lines.Length];
         var finished = new double[plans.Length];
@@ -127,17 +128,17 @@ internal sealed partial class FoliaNebbia
             var line = _lines[i];
             var glyphs = line.Glyphs;
             var laid = placement[i];
-            Doodle doodle = ReadDoodle(laid, viewport, i);
+            Doodle doodle = PrepareDoodle(laid, viewport, i);
             double start = line.Source.Start;
             double end = FoliaShotTimeline.SungEnd(line.Source);
             double next = i + 1 < _lines.Length ? _lines[i + 1].Source.Start : end + 6;
             double until = Math.Max(next, end);
             var natural = new double[glyphs.Length];
             var art = new GlyphArt[glyphs.Length];
-            for (int j = 0; j < glyphs.Length && j < laid.GetArrayLength(); j++)
+            for (int j = 0; j < glyphs.Length && j < laid.Length; j++)
                 if (_paths.TryGetValue(glyphs[j].Glyph, out var path))
                 {
-                    art[j] = PrepareArt(path, laid[j].GetProperty("s").GetSingle(), i * 131 + j * 17 + 5);
+                    art[j] = PrepareArt(path, laid[j].Size, i * 131 + j * 17 + 5);
                     natural[j] = art[j].Path.Length * .28 + (art[j].Path.Strokes.Length - 1) * .06;
                 }
             double lo = .3, hi = 1;
@@ -178,14 +179,14 @@ internal sealed partial class FoliaNebbia
             var locations = new GlyphPlacement[glyphs.Length];
             var lowest = new Vector2(float.MaxValue);
             var highest = new Vector2(float.MinValue);
-            for (int j = 0; j < locations.Length && j < laid.GetArrayLength(); j++)
+            for (int j = 0; j < locations.Length && j < laid.Length; j++)
             {
                 if (writing[j].Duration <= 0)
                     continue;
-                var item = laid[j];
-                float size = item.GetProperty("s").GetSingle();
-                var at = new Vector2(item.GetProperty("x").GetSingle(), item.GetProperty("y").GetSingle());
-                locations[j] = new(at / viewport, size / viewport.Y, item.GetProperty("rot").GetSingle());
+                ref readonly var item = ref laid[j];
+                float size = item.Size;
+                var at = new Vector2(item.X, item.Y);
+                locations[j] = new(at / viewport, size / viewport.Y, item.Rotation);
                 lowest = Vector2.Min(lowest, (at - new Vector2(size * .5f)) / viewport);
                 highest = Vector2.Max(highest, (at + new Vector2(size * .5f)) / viewport);
             }
@@ -238,19 +239,18 @@ internal sealed partial class FoliaNebbia
         return plans;
     }
 
-    private static Doodle ReadDoodle(System.Text.Json.JsonElement line, Vector2 viewport, int lineIndex)
+    private static Doodle PrepareDoodle(ReadOnlySpan<FoliaNebbiaLayout.Position> line, Vector2 viewport, int lineIndex)
     {
-        if (line.GetArrayLength() == 0) return default;
-        var item = line[line.GetArrayLength() - 1];
-        if (!item.TryGetProperty("icon", out var property) || property.GetString() is not string icon)
+        if (line.IsEmpty) return default;
+        ref readonly var item = ref line[^1];
+        if (item.Icon is not string icon)
             return default;
         var segments = DoodleSegments(icon);
         if (segments.Length == 0) return default;
         var path = PreparePath(segments);
-        var location = new GlyphPlacement(new Vector2(item.GetProperty("x").GetSingle(), item.GetProperty("y").GetSingle()) / viewport,
-            item.GetProperty("s").GetSingle() / viewport.Y, item.GetProperty("rot").GetSingle());
-        var art = PrepareArt(path, location.Size * viewport.Y, lineIndex * 131 + (line.GetArrayLength() - 1) * 17 + 5);
-        return new(art, location, item.GetProperty("t").GetDouble(), art.Path.Length * .28 + (art.Path.Strokes.Length - 1) * .06);
+        var location = new GlyphPlacement(new Vector2(item.X, item.Y) / viewport, item.Size / viewport.Y, item.Rotation);
+        var art = PrepareArt(path, location.Size * viewport.Y, lineIndex * 131 + (line.Length - 1) * 17 + 5);
+        return new(art, location, item.Start, art.Path.Length * .28 + (art.Path.Strokes.Length - 1) * .06);
     }
 
     private static double WriteEnd(ReadOnlySpan<FoliaPreparedGlyph> glyphs, ReadOnlySpan<double> natural, double start, double factor, in Doodle doodle)

@@ -215,21 +215,21 @@ See [`doc/verification/README.md`](doc/verification/README.md) and [`doc/design/
 
 ## License & Credits
 
-This project is open-source under the **[GNU AGPL-3.0 License](LICENSE.txt)**. The Folia effect ports and adapts its lyric modes, animated backgrounds and layout algorithms from [folia-major](https://github.com/chthollyphile/folia-major) (GNU AGPL-3.0): the upstream layout / stage-planning scripts, theme generator, Paper shader formulas and some artwork ship with this project (including the MSIX package) and run through Jint on cold paths such as song, font or viewport changes; steady-state frames read immutable native plans and HLSL only. The whole project therefore ships under AGPL-3.0: distributing or network-serving a modified version requires providing the corresponding complete source.
+This project is open-source under the **[GNU AGPL-3.0 License](LICENSE.txt)**. Folia’s lyric modes, animated backgrounds, shot planning and palette algorithms are adapted from [folia-major](https://github.com/chthollyphile/folia-major). The application prepares plans in C# when the song, font or viewport changes. The D3D12 renderer consumes these plans and runs HLSL each frame. Distributing or network-serving a modified version requires providing the corresponding complete source under AGPL-3.0.
 
 ### References & Inspiration
 
-**Implementation boundary.** Upstream supplies planning and theme generation (`native-layout.js`, `native-stages.js`, `sonnet-graphics.js`, `themes.js`). The per-mode D3D12 renderers, MTSDF glyph pipeline, HDR output, SMTC and lyric adapters, plus Machi's DXR backend, NRD / DLSS Ray Reconstruction integration and Blender sets are Spectrum code; upstream contributes only Machi's framing points, signage and weather parameters.
+The source repository retains upstream scripts for synchronization and regression comparisons. Spectrum implements the per-mode D3D12 renderers, MTSDF glyph pipeline, HDR output, SMTC and lyric adapters, Machi DXR backend, NRD / DLSS Ray Reconstruction integration and Blender sets. Machi’s framing points, signs and weather parameters come from upstream.
 
 | Project | Use |
 | --- | --- |
 | [BetterLyrics](https://github.com/jayfunc/BetterLyrics) | Early inspiration for SMTC text and cover reading |
 | [OriginalSound (music_player)](https://github.com/Johnwikix/original-sound-hq-player) | Custom title bar, layered click-through lock, adaptive desktop-lyrics text color, `AnimatedTextBlock` text animations, desktop wallpaper host; Folia matches its lyrics database read-only in the player's source order |
-| [folia-major](https://github.com/chthollyphile/folia-major) | Folia lyric modes, animated backgrounds and layout algorithms; `External/Folia/*.js` is redistributed and executed on cold paths (GNU AGPL-3.0) |
+| [folia-major](https://github.com/chthollyphile/folia-major) | Folia lyric modes, animated backgrounds, shot planning, palettes and artwork (GNU AGPL-3.0) |
 | [Paper Shaders](https://github.com/paper-design/shaders) | Origin of the Paper background GLSL (shipped with folia-major, Apache-2.0) |
 | [Lyricify-Lyrics-Helper](https://github.com/WXRIW/Lyricify-Lyrics-Helper) | Lyric parsing, word timings and QQ / NetEase search (Apache-2.0) |
 | [msdfgen](https://github.com/Chlumsky/msdfgen) | Glyph MTSDF distance-field generation (MIT) |
-| [Jint](https://github.com/sebastienros/jint) / [Acornima](https://github.com/adams85/acornima) / [Earcut](https://github.com/mapbox/earcut) | Original layout-script execution and polygon triangulation (BSD / ISC) |
+| [Earcut](https://github.com/mapbox/earcut) | Polygon triangulation ported to C# for Tempera and Sonnet (ISC) |
 | [ComputeSharp](https://github.com/Sergio0694/ComputeSharp) | D3D12 compute shader integration |
 | [Intel XeSS](https://github.com/intel/xess) / [AMD FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) / [NVIDIA NGX DLSS](https://github.com/NVIDIA/DLSS) | Temporal reconstruction: XeSS, FSR 3.1, DLSS / DLAA, with DLSS J / K / L / M presets |
 | [SMAA 1x](https://github.com/iryoku/smaa) | Spatial anti-aliasing |

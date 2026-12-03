@@ -1,46 +1,23 @@
 using System;
 using System.Threading;
-using Jint;
-using Jint.Native;
-using Jint.Runtime.Interop;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
-/// <summary>Cold camera sampling with the original 241 samples and five-tap focus filter.
-/// Only JsValue arrays cross the interpreter boundary; rendering consumes the prepared frames.</summary>
+/// <summary>Cold camera sampling with the original 241 samples and five-tap focus filter.</summary>
 internal static class FoliaSonnetCameraSamples
 {
     private readonly record struct Point(double X, double Y);
-    private readonly record struct Glyph(double X, double Y, double Start);
+    internal readonly record struct Glyph(double X, double Y, double Start);
+    internal readonly record struct SampleFrame(double FocusX, double FocusY, double X, double Y, double Scale, double Rotation);
     private readonly record struct Frame(double X, double Y, double Scale, double Rotation);
 
-    internal static void Install(Engine engine, CancellationToken token) =>
-        engine.SetValue("nativeSonnetCamera", new ClrFunction(engine, "nativeSonnetCamera",
-            (_, args) => Sample(engine, args, token)));
-
-    private static JsValue Sample(Engine engine, JsValue[] args, CancellationToken token)
+    internal static SampleFrame[] Build(string kind, double start, double end, double phase, Glyph[][] tracks, CancellationToken token)
     {
-        token.ThrowIfCancellationRequested();
-        string kind = args[0].AsString();
-        double start = args[1].AsNumber(), end = args[2].AsNumber(), phase = args[3].AsNumber();
-        var tracked = args[4].AsArray();
-        var tracks = new Glyph[tracked.Length][];
         double done = double.NegativeInfinity;
-        for (uint i = 0; i < tracked.Length; i++)
-        {
-            token.ThrowIfCancellationRequested();
-            var source = tracked.Get(i).AsObject().Get("glyphs").AsArray();
-            var glyphs = tracks[i] = new Glyph[source.Length];
-            for (uint j = 0; j < source.Length; j++)
-            {
-                if ((j & 63) == 0) token.ThrowIfCancellationRequested();
-                var glyph = source.Get(j).AsObject();
-                glyphs[j] = new(glyph.Get("baseX").AsNumber(), glyph.Get("baseY").AsNumber(), glyph.Get("startTime").AsNumber());
-            }
+        foreach (var glyphs in tracks)
             done = Math.Max(done, glyphs[^1].Start);
-        }
         var sampler = new FocusSampler(tracks);
-        var frames = new JsValue[241];
+        var frames = new SampleFrame[241];
         double duration = Math.Max(.001, end - start);
         for (int i = 0; i < frames.Length; i++)
         {
@@ -54,11 +31,10 @@ internal static class FoliaSonnetCameraSamples
             double y = (Math.Cos(tau * .11 + phase * 2.3) * .65 + Math.Sin(tau * .29 + phase * .9) * .35) * .006;
             double scale = Math.Sin(tau * .09 + phase * 1.3) * .002;
             double rotation = Math.Sin(tau * .07 + phase * 2.9) * .0015;
-            frames[i] = new JsArray(engine, [(JsValue)focus.X, (JsValue)focus.Y,
-                (JsValue)(frame.X + x * weight), (JsValue)(frame.Y + y * weight),
-                (JsValue)(frame.Scale + scale * weight), (JsValue)(frame.Rotation + rotation * weight)]);
+            frames[i] = new(focus.X, focus.Y, frame.X + x * weight, frame.Y + y * weight,
+                frame.Scale + scale * weight, frame.Rotation + rotation * weight);
         }
-        return new JsArray(engine, frames);
+        return frames;
     }
 
     private sealed class FocusSampler(Glyph[][] tracks)

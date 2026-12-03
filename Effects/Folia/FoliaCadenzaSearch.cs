@@ -1,15 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using Jint;
-using Jint.Native;
-using Jint.Runtime.Interop;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
-/// <summary>Cold numerical placement search. The original planner still owns typography,
-/// candidate order and motion; only its nested collision loop runs outside the interpreter.</summary>
-internal sealed class FoliaCadenzaSearch(Engine engine, CancellationToken token)
+/// <summary>Cold placement search with ordered spatial bands for each lyric line.</summary>
+internal sealed class FoliaCadenzaSearch(CancellationToken token)
 {
     private sealed class Rect(double left, double top, double right, double bottom)
     {
@@ -22,32 +18,18 @@ internal sealed class FoliaCadenzaSearch(Engine engine, CancellationToken token)
     private double _bandSize;
     private int _stamp;
 
-    internal static void Install(Engine engine, CancellationToken token)
+    internal void Reset(double lineHeight)
     {
-        var search = new FoliaCadenzaSearch(engine, token);
-        // A direct JsValue callback avoids reflection-based CLR object/delegate binding in AOT.
-        engine.SetValue("nativeCadenzaSearch", new ClrFunction(engine, "nativeCadenzaSearch", (_, args) => search.Find(args)));
+        _rectangles.Clear();
+        _bands.Clear();
+        _stamp = 0;
+        _bandSize = Math.Max(24, Math.Floor(lineHeight * .9 + .5));
     }
 
-    private JsValue Find(JsValue[] args)
+    internal (double X, double Y) Find(double x, double y, double width, double height, double padding, double step,
+        double maximum, bool hero, double baseAngle, double minX, double maxX, double minY, double maxY)
     {
         token.ThrowIfCancellationRequested();
-        if (args.Length == 1)
-        {
-            _rectangles.Clear();
-            _bands.Clear();
-            _stamp = 0;
-            _bandSize = Math.Max(24, Math.Floor(args[0].AsNumber() * .9 + .5));
-            return JsValue.Undefined;
-        }
-
-        double x = args[0].AsNumber(), y = args[1].AsNumber();
-        double width = args[2].AsNumber(), height = args[3].AsNumber(), padding = args[4].AsNumber();
-        double step = args[5].AsNumber(), maximum = args[6].AsNumber();
-        bool hero = args[7].AsNumber() > 1;
-        double baseAngle = args[8].AsNumber();
-        double minX = args[9].AsNumber(), maxX = args[10].AsNumber();
-        double minY = args[11].AsNumber(), maxY = args[12].AsNumber();
         double chosenX = x, chosenY = y, bestScore = double.PositiveInfinity;
         bool found = false;
         for (double radius = 0; radius <= maximum && !found; radius += step)
@@ -88,7 +70,7 @@ internal sealed class FoliaCadenzaSearch(Engine engine, CancellationToken token)
             if (!_bands.TryGetValue(band, out var bucket)) _bands.Add(band, bucket = []);
             bucket.Add(rect);
         }
-        return new JsArray(engine, [(JsValue)chosenX, (JsValue)chosenY]);
+        return (chosenX, chosenY);
     }
 
     private int Band(double value) => checked((int)Math.Floor(value / _bandSize));

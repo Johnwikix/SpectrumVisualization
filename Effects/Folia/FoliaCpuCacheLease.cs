@@ -2,7 +2,7 @@ using System;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
-/// <summary>Keeps cross-song CPU caches while scene preparation or cover extraction can use them.</summary>
+/// <summary>Keeps cross-song CPU caches while scene preparation can use them.</summary>
 internal sealed class FoliaCpuCacheLease : IDisposable
 {
     private static readonly object Gate = new();
@@ -23,7 +23,8 @@ internal sealed class FoliaCpuCacheLease : IDisposable
             if (_released) return;
             _released = true;
             if (--_owners != 0) return;
-            FoliaSourcePlanner.ClearResults();
+            FoliaPlanCache.Clear();
+            FoliaPendoloMesh.Clear();
             FoliaGlyphCache.ClearMemory();
         }
     }

@@ -299,8 +299,7 @@ internal sealed class FoliaPlaybackService
                     current = State.Song;
                 }
                 if (current.CoverWidth == cover.Width && current.CoverHeight == cover.Height && current.CoverRgba.AsSpan().SequenceEqual(cover.Bytes)) return;
-                // The cover and both palettes cross the publication boundary together. Never
-                // run Jint or image sampling while holding the service gate or on a frame thread.
+                // Prepare the cover colors outside the service gate and publish them with the image.
                 Vector3[] colors;
                 try { colors = FoliaCoverPalette.Extract(cover.Bytes, cover.Width, cover.Height, cancellation.Token); }
                 catch (Exception error) when (!cancellation.IsCancellationRequested)

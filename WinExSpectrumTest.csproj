@@ -16,11 +16,6 @@
 	<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Jint" Version="4.17.0" />
-    <EmbeddedResource Include="External\Folia\native-stages.js" LogicalName="Spectrum.Folia.native-stages.js" />
-    <EmbeddedResource Include="External\Folia\native-layout.js" LogicalName="Spectrum.Folia.native-layout.js" />
-    <EmbeddedResource Include="External\Folia\themes.js" LogicalName="Spectrum.Folia.themes.js" />
-    <EmbeddedResource Include="External\Folia\sonnet-graphics.js" LogicalName="Spectrum.Folia.sonnet-graphics.js" />
     <Compile Remove=".tools\**\*.cs" />
     <Compile Remove="doc\verification\**\*.cs;Build\**\*.cs" />
     <Compile Remove="External\Lyricify.Lyrics.Helper\**\*.cs" />
@@ -40,7 +35,7 @@
     <EmbeddedResource Include="External\Folia\noise.png" LogicalName="Spectrum.Folia.noise.png" />
     <EmbeddedResource Include="External\Folia\Nebbia\strokes.bin.gz" LogicalName="Spectrum.Folia.Nebbia.strokes.bin.gz" WithCulture="false" />
     <Content Include="External\Folia\Nebbia\ARPHICPL.TXT;External\Folia\Nebbia\COPYING.txt;External\Folia\Nebbia\LUCIDE-LICENSE.txt;External\Folia\Nebbia\NOTICE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="External\Folia\LICENSE;External\Folia\Paper-LICENSE.txt;External\Folia\Jint-LICENSE.txt;External\Folia\Acornima-LICENSE.txt;External\Folia\Earcut-LICENSE.txt;External\Folia\NOTICE.md;External\Folia\Machi\README.md;External\Lyricify.Lyrics.Helper\LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="External\Folia\LICENSE;External\Folia\Paper-LICENSE.txt;External\Folia\Earcut-LICENSE.txt;External\Folia\NOTICE.md;External\Folia\Machi\README.md;External\Lyricify.Lyrics.Helper\LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Assets\SplashScreen.scale-200.png" />

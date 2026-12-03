@@ -156,8 +156,10 @@ namespace WinExSpectrumTest
             await warmupShutdown;
             try { await MediaInfoService.StopAsync(); }
             catch (Exception ex) { WriteCrashLog("Media shutdown", ex.Message, ex); }
-            try { Effects.Folia.FoliaSourcePlanner.ClearResults(); }
-            catch (Exception error) { AppLog.Caught(error, "Folia source cache cleanup failed."); }
+            try { Effects.Folia.FoliaPlanCache.Clear(); }
+            catch (Exception error) { AppLog.Caught(error, "Folia plan cache cleanup failed."); }
+            try { Effects.Folia.FoliaPendoloMesh.Clear(); }
+            catch (Exception error) { AppLog.Caught(error, "Folia mesh cache cleanup failed."); }
             try { Effects.Folia.FoliaGlyphCache.ClearMemory(); }
             catch (Exception error) { AppLog.Caught(error, "Folia glyph cache cleanup failed."); }
             AppLog.Info("Application shutdown completed.");

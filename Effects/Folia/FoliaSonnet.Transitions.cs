@@ -1,6 +1,5 @@
 using System;
 using System.Numerics;
-using System.Text.Json;
 using WinExSpectrumTest.Model;
 
 namespace WinExSpectrumTest.Effects.Folia;
@@ -9,9 +8,6 @@ internal sealed partial class FoliaSonnet
 {
     /// <summary>Preserves the original absolute-time paragraph handoff contract.</summary>
     private sealed record Transition(string Kind, double Start, double End);
-
-    private static Transition? ReadTransition(JsonElement item) => item.ValueKind == JsonValueKind.Null ? null
-        : new(item.GetProperty("kind").GetString()!, item.GetProperty("startTime").GetDouble(), item.GetProperty("endTime").GetDouble());
 
     private Vector4 ResolveTransition(int index, double time, bool transitions)
     {

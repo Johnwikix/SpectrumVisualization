@@ -4,8 +4,7 @@ using System.Numerics;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
-/// <summary>Original Lumiere light rigs, seeded line-art recipes and closed-form native motion.
-/// Cold compilation retains immutable numeric plans; playback never invokes the script engine.</summary>
+/// <summary>Lumiere light rigs, seeded line-art recipes and closed-form native motion.</summary>
 internal sealed partial class FoliaLumiere
 {
     private sealed class Path(Vector4 style, Vector2 dash, Vector2[] points)

@@ -1,8 +1,6 @@
 using WinExSpectrumTest.Model;
 using System;
-using System.Collections.Generic;
 using System.Numerics;
-using System.Text.Json;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
@@ -16,52 +14,6 @@ internal sealed partial class FoliaLumiere
     private float _echoSize, _opening, _starBrightness;
     private float[][] _stars = [], _drops = [];
 
-    private void ReadDecor(JsonElement root)
-    {
-        _motes = ReadMotes(root.GetProperty("motes"));
-        _front = ReadMotes(root.GetProperty("front"));
-        _echoSize = F(root, "echoSize");
-        var echoes = new List<Echo>();
-        foreach (var e in root.GetProperty("echoes").EnumerateArray())
-        {
-            var values = e.GetProperty("glyphs");
-            var glyphs = new Vector4[values.GetArrayLength()];
-            for (int i = 0; i < glyphs.Length; i++)
-                glyphs[i] = V(values[i]);
-            echoes.Add(new(e.GetProperty("line").GetInt32(), e.GetProperty("first").GetInt32(), e.GetProperty("end").GetInt32(), e.GetProperty("birth").GetDouble(),
-                F(e, "across"), F(e, "speed"), F(e, "scale"), F(e, "rotation"), F(e, "stretch"), F(e, "shear"), F(e, "spin"), glyphs));
-        }
-        _echoes = echoes.ToArray();
-        var stars = root.GetProperty("starfall");
-        if (stars.ValueKind == JsonValueKind.Null)
-        {
-            _stars = [];
-            _drops = [];
-            _opening = _starBrightness = 0;
-        }
-        else
-        {
-            var spec = stars.GetProperty("spec");
-            _opening = Math.Min(F(spec, "opening"), Math.Max(.8f, (_span.Y - _span.X) * .4f));
-            _starBrightness = F(spec, "brightness");
-            _stars = Rows(stars.GetProperty("stars"));
-            _drops = Rows(stars.GetProperty("drops"));
-        }
-    }
-    private static MoteField? ReadMotes(JsonElement field)
-    {
-        if (field.ValueKind == JsonValueKind.Null)
-            return null;
-        var spec = field.GetProperty("spec");
-        return new(F(spec, "driftX"), F(spec, "driftY"), F(spec, "swirl"), F(spec, "swirlPeriod"), F(spec, "twinkle"), F(spec, "ambient"), F(spec, "gain"), Rows(field.GetProperty("items")));
-    }
-    private static float[][] Rows(JsonElement value)
-    {
-        var result = new float[value.GetArrayLength()][];
-        for (int i = 0; i < result.Length; i++)
-            result[i] = Floats(value[i]);
-        return result;
-    }
     private void WriteMotes(AppSettings settings, ref FoliaPainter p, MoteField? field, double time, bool bokeh)
     {
         if (field == null || settings.FoliaLumiereTextOnly || settings.FoliaLumiereMotes <= 0)

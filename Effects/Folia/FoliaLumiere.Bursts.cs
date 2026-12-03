@@ -1,6 +1,5 @@
 using System;
 using System.Numerics;
-using System.Text.Json;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
@@ -10,21 +9,6 @@ internal sealed partial class FoliaLumiere
     private Burst[] _bursts = [];
     private bool _hasOpening;
     private float _sceneIntensity = 1;
-
-    private void ReadBursts(JsonElement root)
-    {
-        _hasOpening = root.GetProperty("opening").GetBoolean();
-        var values = root.GetProperty("bursts");
-        _bursts = new Burst[values.GetArrayLength()];
-        for (int i = 0; i < _bursts.Length; i++)
-        {
-            var value = values[i];
-            var tint = value.GetProperty("tint");
-            _bursts[i] = new(value.GetProperty("lineIndex").GetInt32(), value.GetProperty("glyphIndex").GetInt32(),
-                value.GetProperty("time").GetDouble(), F(value, "size"), F(value, "dy"),
-                new(tint[0].GetSingle(), tint[1].GetSingle(), tint[2].GetSingle()));
-        }
-    }
 
     private float BurstBoost(double time)
     {

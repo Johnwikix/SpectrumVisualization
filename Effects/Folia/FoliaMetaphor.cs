@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using System.Text.Json;
 using System.Threading;
+using static WinExSpectrumTest.Effects.Folia.FoliaPlanNumber;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
@@ -11,7 +11,6 @@ internal sealed class FoliaMetaphor
 {
     private readonly Cue[] _cues;
     private readonly FoliaShot[] _cuesByTime;
-    private readonly Vector3 _accent;
     private readonly InkPalette[] _palettes;
     internal readonly record struct InkPalette(Vector3 Paper, Vector3 Ink, Vector3 Tone, Vector3 Accent);
     private readonly record struct InkGlyph(FoliaGlyph Glyph, Vector2 Position, float Size, float Roll, double Start, float Seed, Vector3 Tint, bool Tinted, bool Note);
@@ -26,115 +25,97 @@ internal sealed class FoliaMetaphor
 
     internal FoliaMetaphor(FoliaTextAtlas atlas, in FoliaSceneRequest request, CancellationToken token)
     {
-        _accent = request.Song.Palette[3];
-        using var compiled = FoliaSourcePlanner.CompileNativeStage(atlas, request, "metaphor", token);
-        var cues = compiled.RootElement.GetProperty("cues");
-        var palettes = compiled.RootElement.GetProperty("palettes");
-        _palettes = new InkPalette[palettes.GetArrayLength()];
-        for (int i = 0; i < _palettes.Length; i++)
-        {
-            var p = palettes[i];
-            _palettes[i] = new(Rgb(p.GetProperty("paper")), Rgb(p.GetProperty("ink")),
-                Rgb(p.GetProperty("tone")), Rgb(p.GetProperty("accent")));
-        }
-        _cues = new Cue[cues.GetArrayLength()];
+        _palettes = FoliaMetaphorPalette.Create(request.Song.Palette);
+        var cues = FoliaMetaphorProgram.Create(atlas.Lines, atlas.Seed, request.Song.Title, FoliaShotTimeline.SongEnd(request.Song), token);
+        double aspect = FromSingle(request.Width) / Math.Max(FromSingle(request.Height), 1);
+        _cues = new Cue[cues.Length];
         _cuesByTime = new FoliaShot[_cues.Length];
         int shotIndex = 0;
         for (int i = 0; i < _cues.Length; i++)
         {
             token.ThrowIfCancellationRequested();
             var cue = cues[i];
-            var shots = cue.GetProperty("shots");
-            var shapes = cue.GetProperty("shapes");
-            double start = D(cue, "start");
-            double end = cue.GetProperty("end").ValueKind == JsonValueKind.Number ? D(cue, "end") : double.PositiveInfinity;
-            var stageShots = new Shot[shots.GetArrayLength()];
+            bool interlude = cue.LineIndex < 0;
+            var random = new FoliaNativeStageText.Random(FoliaShotTimeline.Seed($"metaphor:{atlas.Seed}:{i}"));
+            var layout = FoliaMetaphorLayout.Create(interlude ? null : atlas.Lines[cue.LineIndex], cue.Text, cue.Start - 10,
+                cue.Layout, atlas.CharacterGlyphs, ref random, token);
+            var blobs = FoliaMetaphorShapes.Plan(layout.Bounds, interlude, ref random);
+            var collisions = FoliaMetaphorShapes.Collisions(cue, layout, ref random, token);
+            var (backdrop, figures, notes) = FoliaMetaphorFigures.Plan(layout.Bounds, interlude, aspect, cue.LineIndex + 1,
+                cue.SingStart, atlas.CharacterGlyphs, ref random, token);
+            var shapes = FoliaMetaphorShapes.Join(backdrop, blobs, figures);
+
+            var stageShots = new Shot[cue.Shots.Length];
             var stageTimeline = new FoliaShot[stageShots.Length];
-            int firstShot = shotIndex;
-            for (int j = 0; j < shots.GetArrayLength(); j++)
+            for (int j = 0; j < cue.Shots.Length; j++)
             {
-                var shot = shots[j];
-                var source = shot.GetProperty("poses");
-                var poses = new Pose[source.GetArrayLength()];
+                var shot = cue.Shots[j];
+                var source = FoliaMetaphorCamera.Sample(shot, layout, aspect, token);
+                var poses = new Pose[source.Length];
                 for (int k = 0; k < poses.Length; k++)
                 {
                     var pose = source[k];
-                    poses[k] = new(pose[0].GetDouble(), new(pose[1].GetSingle(), pose[2].GetSingle()), pose[3].GetSingle(), pose[4].GetSingle());
+                    if (!double.IsFinite(pose.Time) || !double.IsFinite(pose.X) || !double.IsFinite(pose.Y) ||
+                        !double.IsFinite(pose.Distance) || !double.IsFinite(pose.Roll))
+                        throw new InvalidOperationException("Non-finite Metaphor pose.");
+                    poses[k] = new(pose.Time, new(ToSingle(pose.X), ToSingle(pose.Y)), ToSingle(pose.Distance), ToSingle(pose.Roll));
                 }
-                stageShots[j] = new(poses, F(shot, "screenAngle"), F(shot, "seed"), shot.GetProperty("invert").GetBoolean(), shotIndex++);
-                stageTimeline[j] = new(D(shot, "start"), D(shot, "end"), 0, 0, 0);
+                stageShots[j] = new(poses, ToSingle(shot.ScreenAngle), ToSingle(shot.Seed), shot.Invert, shotIndex++);
+                stageTimeline[j] = new(shot.Start, shot.End, 0, 0, 0);
             }
 
-            var stageShapes = new InkShape[shapes.GetArrayLength()];
+            var stageShapes = new InkShape[shapes.Length];
             for (int j = 0; j < stageShapes.Length; j++)
             {
                 var s = shapes[j];
-                stageShapes[j] = new(s.GetProperty("shape").GetInt32(), new(F(s, "x"), F(s, "y")), new(F(s, "sx"), F(s, "sy")),
-                    F(s, "rot"), F(s, "param"), D(s, "born"), new(F(s, "ink"), F(s, "tone"), F(s, "accent")),
-                    new(F(s, "ampX"), F(s, "ampY")), new(F(s, "w1"), F(s, "w2")), new(F(s, "p1"), F(s, "p2")),
-                    s.GetProperty("parent").GetInt32(), F(s, "orbit"), F(s, "orbitSpeed"), s.GetProperty("steady").GetBoolean(), F(s, "pulse"));
+                if (!double.IsFinite(s.X) || !double.IsFinite(s.Y) || !double.IsFinite(s.SizeX) || !double.IsFinite(s.SizeY) ||
+                    !double.IsFinite(s.Rotation) || !double.IsFinite(s.Born) || !double.IsFinite(s.Parameter))
+                    throw new InvalidOperationException("Non-finite Metaphor shape.");
+                stageShapes[j] = new(s.Kind, new(ToSingle(s.X), ToSingle(s.Y)), new(ToSingle(s.SizeX), ToSingle(s.SizeY)),
+                    ToSingle(s.Rotation), ToSingle(s.Parameter), s.Born, new(ToSingle(s.Ink), ToSingle(s.Tone), ToSingle(s.Accent)),
+                    new(ToSingle(s.DriftX), ToSingle(s.DriftY)), new(ToSingle(s.FrequencyX), ToSingle(s.FrequencyY)),
+                    new(ToSingle(s.PhaseX), ToSingle(s.PhaseY)), s.Parent, ToSingle(s.Orbit), ToSingle(s.OrbitSpeed),
+                    s.Steady, ToSingle(s.Pulse));
             }
 
-            var glyphs = new List<InkGlyph>();
-            ReadGlyphs(cue.GetProperty("glyphs"), atlas, start, false, glyphs);
-            ReadGlyphs(cue.GetProperty("notes"), atlas, start, true, glyphs);
-            bool interlude = cue.GetProperty("lineIndex").GetInt32() < 0;
-            _cuesByTime[i] = new(start, end, 0, 0, 0);
-            _cues[i] = new(stageTimeline, stageShots, glyphs.ToArray(), stageShapes, ReadCollisions(cue.GetProperty("collisions")), D(cue, "singEnd"), D(cue, "loop"),
-                interlude, cue.GetProperty("transition").GetString() == "flood");
+            var glyphs = new List<InkGlyph>(layout.Glyphs.Length + notes.Length);
+            foreach (var g in layout.Glyphs)
+            {
+                if (!atlas.CharacterGlyphs.TryGetValue(g.Text, out var glyph)) continue;
+                glyphs.Add(new(glyph, new(ToSingle(g.X), ToSingle(g.Y)), ToSingle(g.Size), ToSingle(g.Rotation),
+                    g.Start, ToSingle(g.Seed), g.Tint.GetValueOrDefault(), g.Tint.HasValue, false));
+            }
+            foreach (var n in notes)
+            {
+                if (!atlas.CharacterGlyphs.TryGetValue(n.Text, out var glyph)) continue;
+                glyphs.Add(new(glyph, new(ToSingle(n.X), ToSingle(n.Y)), ToSingle(n.Size), ToSingle(n.Rotation),
+                    cue.Start + n.Born, 0, default, false, true));
+            }
+            _cuesByTime[i] = new(cue.Start, cue.End, 0, 0, 0);
+            _cues[i] = new(stageTimeline, stageShots, glyphs.ToArray(), stageShapes, PrepareCollisions(collisions), cue.SingEnd, cue.Loop,
+                interlude, cue.Transition == FoliaMetaphorProgram.Transition.Flood);
         }
+        token.ThrowIfCancellationRequested();
     }
 
     internal InkPalette Palette(bool invert, bool forceDark) =>
         _palettes[forceDark ? (Luminance(_palettes[0].Paper) < .5f ? 0 : 1) : (invert ? 1 : 0)];
 
     private static float Luminance(Vector3 value) => Vector3.Dot(value, new(.2126f, .7152f, .0722f));
-    private static Vector3 Rgb(JsonElement array) => new(array[0].GetSingle(), array[1].GetSingle(), array[2].GetSingle());
 
-    private static float F(JsonElement obj, string field) => obj.GetProperty(field).GetSingle();
-    private static double D(JsonElement obj, string field) => obj.GetProperty(field).GetDouble();
-
-    private void ReadGlyphs(JsonElement array, FoliaTextAtlas atlas, double cueStart, bool note, List<InkGlyph> output)
+    private static Collision[] PrepareCollisions(ReadOnlySpan<FoliaMetaphorShapes.Collision> input)
     {
-        foreach (var g in array.EnumerateArray())
-        {
-            if (!atlas.CharacterGlyphs.TryGetValue(g.GetProperty("char").GetString()!, out var glyph))
-                continue;
-            Vector3 color = Vector3.Zero;
-            bool tinted = false;
-            if (g.TryGetProperty("tint", out var tint) && tint.ValueKind == JsonValueKind.String)
-            {
-                var hex = tint.GetString()!.AsSpan(1);
-                if (int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out int rgb))
-                {
-                    color = new((rgb >> 16) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f);
-                    tinted = true;
-                }
-            }
-            else if (g.TryGetProperty("accent", out var accent) && accent.GetBoolean())
-            {
-                color = _accent;
-                tinted = true;
-            }
-            output.Add(new(glyph, new(F(g, "x"), F(g, "y")), F(g, "size"), F(g, "rot"),
-                note ? cueStart + D(g, "born") : D(g, "t0"), note ? 0 : F(g, "seed"), color, tinted, note));
-        }
-    }
-
-    private static Collision[] ReadCollisions(JsonElement input)
-    {
-        var collisions = new Collision[input.GetArrayLength()];
+        var collisions = new Collision[input.Length];
         for (int i = 0; i < collisions.Length; i++)
         {
             var c = input[i];
-            var inner = c.GetProperty("fragments");
-            var fragments = new Fragment[inner.GetArrayLength()];
+            var fragments = new Fragment[c.Fragments.Length];
             for (int j = 0; j < fragments.Length; j++)
             {
-                var f = inner[j];
-                fragments[j] = new(F(f, "dir"), F(f, "curl"), F(f, "range"), F(f, "size"), F(f, "life"));
+                var f = c.Fragments[j];
+                fragments[j] = new(ToSingle(f.Direction), ToSingle(f.Curl), ToSingle(f.Range), ToSingle(f.Size), ToSingle(f.Life));
             }
-            collisions[i] = new(D(c, "time"), new(F(c, "x"), F(c, "y")), F(c, "angle"), F(c, "unit"), fragments);
+            collisions[i] = new(c.Time, new(ToSingle(c.X), ToSingle(c.Y)), ToSingle(c.Angle), ToSingle(c.Unit), fragments);
         }
         return collisions;
     }

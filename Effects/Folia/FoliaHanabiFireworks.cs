@@ -1,82 +1,40 @@
 using System;
 using System.Numerics;
-using System.Text.Json;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
 /// <summary>Immutable launch and particle plans from Hanabi's closed-form fireworks planner.</summary>
 internal sealed class FoliaHanabiFireworks
 {
-    internal readonly record struct Palette(Vector3 Ink, Vector3 Paper, Vector3 Accent, Vector3 Glow, Vector3[] Blocks, Vector3[] Sparks)
-    {
-        internal static Palette Read(JsonElement value)
-        {
-            return new(Rgb(value.GetProperty("ink").GetInt32()), Rgb(value.GetProperty("paper").GetInt32()),
-                Rgb(value.GetProperty("accent").GetInt32()), Rgb(value.GetProperty("glow").GetInt32()),
-                ReadColors(value.GetProperty("blocks")), ReadColors(value.GetProperty("sparks")));
-        }
+    internal readonly record struct Palette(Vector3 Ink, Vector3 Paper, Vector3 Accent, Vector3 Glow, Vector3[] Blocks, Vector3[] Sparks);
 
-        private static Vector3[] ReadColors(JsonElement colors)
-        {
-            var values = new Vector3[colors.GetArrayLength()];
-            for (int i = 0; i < values.Length; i++)
-                values[i] = Rgb(colors[i].GetInt32());
-            return values;
-        }
-    }
-
-    private readonly record struct Star(Vector2 Origin, Vector2 Velocity, float Drag, float Fall, double Start,
+    internal readonly record struct Star(Vector2 Origin, Vector2 Velocity, float Drag, float Fall, double Start,
         float Life, float Size, Vector3 Color, Vector3 EndColor, float Shift, Vector3 TrailColor, float Trail,
         int Segments, float FadeTail, float Strobe, float StrobeFrom, float Twinkle, float Glitter, float Spiral,
         float Spin, float Phase, float Depth, float Rank, int Texture);
 
-    private readonly record struct Flash(Vector2 Position, double Start, float Life, float Size, Vector3 Color);
+    internal readonly record struct Flash(Vector2 Position, double Start, float Life, float Size, Vector3 Color);
     private readonly record struct Launch(Vector2 Origin, Vector2 Target, double Start, float Duration, Vector3 Color, float Phase, float Frequency);
-    private sealed record Burst(double Start, double End, Star[] Stars, Flash[] Flashes);
+    internal sealed record Burst(double Start, double End, Star[] Stars, Flash[] Flashes);
 
     private readonly Burst[] _bursts;
     private readonly Launch[] _launches;
 
-    internal FoliaHanabiFireworks(JsonElement bursts, JsonElement launches)
+    internal FoliaHanabiFireworks(Burst[] bursts, ReadOnlySpan<FoliaHanabiLaunchEvent> launches)
     {
-        _bursts = new Burst[bursts.GetArrayLength()];
-        for (int i = 0; i < _bursts.Length; i++)
+        _bursts = bursts;
+        _launches = new Launch[launches.Length];
+        for (int i = 0; i < launches.Length; i++)
         {
-            var burst = bursts[i];
-            var stars = burst.GetProperty("stars");
-            var flashes = burst.GetProperty("flashes");
-            var points = new Star[stars.GetArrayLength()];
-            var lights = new Flash[flashes.GetArrayLength()];
-            for (int j = 0; j < points.Length; j++)
-            {
-                var s = stars[j];
-                points[j] = new(new(Number(s, 0), Number(s, 1)), new(Number(s, 2), Number(s, 3)), Number(s, 4), Number(s, 5),
-                    s[6].GetDouble(), Number(s, 7), Number(s, 8), Rgb(s[9].GetInt32()), Rgb(s[10].GetInt32()), Number(s, 11),
-                    Rgb(s[12].GetInt32()), Number(s, 13), s[14].GetInt32(), Number(s, 15), Number(s, 16), Number(s, 17),
-                    Number(s, 18), Number(s, 19), Number(s, 20), Number(s, 21), Number(s, 22), Number(s, 23), Number(s, 24), s[25].GetInt32());
-            }
-            for (int j = 0; j < lights.Length; j++)
-            {
-                var f = flashes[j];
-                lights[j] = new(new(Number(f, "x"), Number(f, "y")), f.GetProperty("at").GetDouble(), Number(f, "life"),
-                    Number(f, "size"), Rgb(f.GetProperty("color").GetInt32()));
-            }
-            _bursts[i] = new(burst.GetProperty("at").GetDouble(), burst.GetProperty("end").GetDouble(), points, lights);
-        }
-
-        _launches = new Launch[launches.GetArrayLength()];
-        for (int i = 0; i < _launches.Length; i++)
-        {
-            var launch = launches[i];
-            int salt = (int)(FoliaShotTimeline.Seed(launch.GetProperty("seed").GetString()!) % 100000);
-            _launches[i] = new(new(Number(launch, "fromX"), Number(launch, "fromY")), new(Number(launch, "toX"), Number(launch, "toY")),
-                launch.GetProperty("at").GetDouble(), Number(launch, "duration"), Rgb(launch.GetProperty("color").GetInt32()),
+            ref readonly var launch = ref launches[i];
+            int salt = (int)(FoliaShotTimeline.Seed(launch.Seed) % 100000);
+            _launches[i] = new(new(FoliaPlanNumber.ToSingle(launch.FromX), FoliaPlanNumber.ToSingle(launch.FromY)),
+                new(FoliaPlanNumber.ToSingle(launch.ToX), FoliaPlanNumber.ToSingle(launch.ToY)), launch.At,
+                FoliaPlanNumber.ToSingle(launch.Duration), Rgb(launch.Color),
                 Noise(2, salt) * MathF.Tau, 2.2f + Noise(1, salt) * 1.6f);
         }
     }
 
-    private static float Number(JsonElement value, int index) => value[index].GetSingle();
-    private static float Number(JsonElement value, string key) => value.GetProperty(key).GetSingle();
     internal static Vector3 Rgb(int rgb) => new((rgb >> 16) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f);
     private static float Noise(float n, float salt)
     {

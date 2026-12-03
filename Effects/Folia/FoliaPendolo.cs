@@ -1,16 +1,14 @@
 using System;
 using System.Threading;
 using System.Numerics;
-using System.Text.Json;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
 /// <summary>Original clockwork meshes, cached on layout changes; only native transforms run per frame.</summary>
 internal sealed class FoliaPendolo
 {
-    private readonly record struct Part(Vector2 Origin, Vector3 Orbit, bool Orbiting, float Base, Vector4 Coefficients);
     private long _atlasIdentity;
-    private Part[] _parts = [];
+    private FoliaPendoloMesh.Part[] _parts = [];
     internal float[] Mesh { get; private set; } = [];
     private float[] _heights = [];
     private float _width, _height, _scale, _tick, _velocity, _phase, _bass = .15f;
@@ -28,26 +26,9 @@ internal sealed class FoliaPendolo
     {
         if (atlas.Identity == _atlasIdentity && width == _width && height == _height && scale == _scale && ReferenceEquals(_palette, palette))
             return;
-        var source = FoliaSourcePlanner.CompilePendolo(FoliaSourcePlanner.CreatePendoloInput(width, height, palette), token);
-        using var document = JsonDocument.Parse(source.Parts);
-        var root = document.RootElement;
-        var parts = root.GetProperty("parts");
-        _parts = new Part[parts.GetArrayLength()];
-        int pi = 0;
-        foreach (var part in parts.EnumerateArray())
-        {
-            var origin = part.GetProperty("origin");
-            var orbit = part.GetProperty("orbit");
-            var coefficients = part.GetProperty("coefficients");
-            bool orbiting = orbit.ValueKind != JsonValueKind.Null;
-            _parts[pi++] = new(new(origin[0].GetSingle(), origin[1].GetSingle()),
-                orbiting ? new(orbit[0].GetSingle(), orbit[1].GetSingle(), orbit[2].GetSingle()) : default,
-                orbiting, part.GetProperty("base").GetSingle(),
-                new(coefficients[0].GetSingle(), coefficients[1].GetSingle(), coefficients[2].GetSingle(), coefficients[3].GetSingle()));
-        }
-        if (_parts.Length > 32)
-            throw new InvalidOperationException("Pendolo source exceeds its 32-part transform table.");
-        Mesh = source.Mesh;
+        var source = FoliaPendoloMesh.Get(width, height, palette, token);
+        _parts = source.Parts;
+        Mesh = source.Vertices;
         _atlasIdentity = atlas.Identity;
         _width = width;
         _height = height;

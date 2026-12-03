@@ -1,9 +1,5 @@
 using System;
-using System.Globalization;
-using System.IO;
 using System.Numerics;
-using System.Text;
-using System.Text.Json;
 using System.Threading;
 
 namespace WinExSpectrumTest.Effects.Folia;
@@ -13,35 +9,16 @@ internal static class FoliaCoverPalette
 {
     internal static Vector3[] Extract(byte[] rgba, int width, int height, CancellationToken token = default)
     {
-        // Playback cover extraction can overlap disposal of the render preparation owner.
-        // Keep its cache writes within the same lifetime boundary, even before a renderer exists.
-        using var cacheLease = new FoliaCpuCacheLease();
         token.ThrowIfCancellationRequested();
         if (width <= 0 || height <= 0 || (long)width * height * 4 != rgba.Length)
             return [];
         byte[] pixels = FoliaCoverSampling.PalettePixels(rgba, width, height);
-        using var input = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(input))
-        {
-            writer.WriteStartArray();
-            for (int i = 0; i < pixels.Length; i += 4)
-            {
-                int alpha = pixels[i + 3];
-                for (int c = 0; c < 3; c++)
-                    writer.WriteNumberValue(alpha == 0 ? 0 : Math.Min(255, (pixels[i + c] * 255 + alpha / 2) / alpha));
-                writer.WriteNumberValue(alpha);
-            }
-            writer.WriteEndArray();
-        }
-        string json = FoliaSourcePlanner.Compile(Encoding.UTF8.GetString(input.GetBuffer(), 0, (int)input.Length), "compilePalette", token);
-        using var document = JsonDocument.Parse(json);
-        var colors = new Vector3[document.RootElement.GetArrayLength()];
+        Span<FoliaPaletteColor> swatches = stackalloc FoliaPaletteColor[6];
+        int count = FoliaRepresentativePalette.Extract(pixels, swatches, token);
+        if (count == 0) return [];
+        var colors = new Vector3[count];
         for (int i = 0; i < colors.Length; i++)
-        {
-            string hex = document.RootElement[i].GetString()!;
-            int rgb = int.Parse(hex.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-            colors[i] = new Vector3((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) / 255;
-        }
+            colors[i] = swatches[i].ToVector();
         token.ThrowIfCancellationRequested();
         return colors;
     }

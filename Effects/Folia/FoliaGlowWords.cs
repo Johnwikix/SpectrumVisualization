@@ -1,6 +1,6 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
-using System.Text.Json;
 using System.Threading;
 
 namespace WinExSpectrumTest.Effects.Folia;
@@ -30,57 +30,66 @@ internal sealed class FoliaGlowWords
 
     internal void Prepare(FoliaTextAtlas atlas, string mode, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         if (_atlasIdentity == atlas.Identity)
             return;
-        _atlasIdentity = atlas.Identity;
-        _line = -1;
         if (mode == "cappella")
         {
             Chat = new FoliaChatMotion(atlas.Lines.Length);
+            _atlasIdentity = atlas.Identity;
+            _line = -1;
             return;
         }
         int count = 0, maximumGlyphs = 0;
         foreach (var line in atlas.Lines)
         {
+            token.ThrowIfCancellationRequested();
             count = Math.Max(count, line.Source.Words.Length);
             maximumGlyphs = Math.Max(maximumGlyphs, line.Glyphs.Length);
         }
-        _words = new Motion[count];
+        var classic = mode == "classic" ? BuildClassic(atlas.Lines, token) : [];
         // Partita has at most one glyph, one ripple and two guide strokes per
         // grapheme. Keep the former 8192-instance ceiling, sized to this song.
         int handoffCapacity = Math.Min(8192, Math.Min(maximumGlyphs, 2048) * 4 + 32);
+        _words = new Motion[count];
         Handoff = new FoliaLineHandoff(handoffCapacity);
-        if (mode == "classic")
+        _classic = classic;
+        _atlasIdentity = atlas.Identity;
+        _line = -1;
+    }
+
+    private static FoliaPreparedLine[] BuildClassic(FoliaPreparedLine[] lines, CancellationToken token)
+    {
+        var layouts = new FoliaPreparedLine[lines.Length];
+        for (int li = 0; li < lines.Length; li++)
         {
-            using var document = JsonDocument.Parse(FoliaSourcePlanner.Compile(FoliaSourcePlanner.CreateInput(atlas, 1, 1, 1, "", 300, token: token), "compileClassic", token));
-            _classic = new FoliaPreparedLine[atlas.Lines.Length];
-            int li = 0;
-            foreach (var row in document.RootElement.EnumerateArray())
+            token.ThrowIfCancellationRequested();
+            var line = lines[li];
+            var source = line.Source.Words.AsSpan();
+            var words = new List<FoliaWord>(source.Length);
+            foreach (var unit in FoliaLyricLayoutWords.Build(line, token))
             {
-                var original = atlas.Lines[li];
-                var words = new FoliaWord[row.GetArrayLength()];
-                var glyphs = (FoliaPreparedGlyph[])original.Glyphs.Clone();
-                var mapping = new int[original.Source.Words.Length];
-                int wi = 0, originalWord = 0;
-                foreach (var item in row.EnumerateArray())
-                {
-                    string text = item.GetProperty("text").GetString()!;
-                    words[wi] = new(text, item.GetProperty("startTime").GetDouble(), item.GetProperty("endTime").GetDouble());
-                    int length = 0;
-                    while (originalWord < mapping.Length && length < text.Length)
-                    {
-                        length += original.Source.Words[originalWord].Text.Length;
-                        mapping[originalWord++] = wi;
-                    }
-                    wi++;
-                }
-                // Align parser-word spans, rather than re-segmenting joined Unicode fragments.
-                // A contraction can join a combining mark or emoji sequence across parser boundaries.
-                for (int gi = 0; gi < glyphs.Length; gi++)
-                    glyphs[gi] = glyphs[gi] with { Word = mapping[glyphs[gi].Word] };
-                _classic[li++] = original with { Source = original.Source with { Words = words }, Glyphs = glyphs };
+                if (unit.JoinForDisplay)
+                    words.Add(FoliaLyricLayoutWords.Join(unit, source));
+                else
+                    words.AddRange(source[unit.First..unit.End]);
             }
+
+            var mapping = new int[source.Length];
+            int cursor = 0;
+            for (int wi = 0; wi < words.Count; wi++)
+            {
+                int next = FoliaLyricLayoutWords.ConsumeParserWords(source, cursor, words[wi].Text.Length);
+                mapping.AsSpan(cursor, next - cursor).Fill(wi);
+                cursor = next;
+            }
+            // UTF-16 parser-word spans preserve glyph timing across combined characters.
+            var glyphs = (FoliaPreparedGlyph[])line.Glyphs.Clone();
+            for (int gi = 0; gi < glyphs.Length; gi++)
+                glyphs[gi] = glyphs[gi] with { Word = mapping[glyphs[gi].Word] };
+            layouts[li] = line with { Source = line.Source with { Words = words.ToArray() }, Glyphs = glyphs };
         }
+        return layouts;
     }
     internal FoliaPreparedLine ClassicLine(int index, FoliaPreparedLine fallback) => (uint)index < (uint)_classic.Length ? _classic[index] : fallback;
 

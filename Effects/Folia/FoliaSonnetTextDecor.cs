@@ -1,6 +1,5 @@
 using System;
 using System.Numerics;
-using System.Text.Json;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
@@ -11,15 +10,16 @@ internal sealed class FoliaSonnetTextDecor
     private readonly int _variant;
     private readonly Vector2 _position, _enter, _dimensions;
 
-    internal FoliaSonnetTextDecor(JsonElement source)
+    internal FoliaSonnetTextDecor(FoliaSonnetGraphics shape, int variant, Vector2 position, Vector2 enter, Vector2 dimensions)
     {
-        _shape = new(source.GetProperty("commands"));
-        _variant = source.GetProperty("variant").GetInt32();
-        _position = new(F(source, "x"), F(source, "y"));
-        _enter = new(F(source, "enterX"), F(source, "enterY"));
-        _dimensions = new(F(source, "width"), F(source, "height"));
+        _shape = shape;
+        _variant = variant;
+        _position = position;
+        _enter = enter;
+        _dimensions = dimensions;
     }
-    private static float F(JsonElement value, string name) => value.GetProperty(name).GetSingle();
+
+    internal long RetainedShapeBytes() => _shape.RetainedBytes();
 
     internal void Write(ref FoliaPainter painter, double time, double start, double settle, double shotStart, double shotEnd,
         float font, float rotation, in Matrix3x2 camera, Vector3 primary, Vector3 secondary, Vector3 accent)

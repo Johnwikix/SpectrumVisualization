@@ -334,7 +334,7 @@
   <data name="GpuReconstructionPending" xml:space="preserve"><value>尚未检测 GPU 能力</value></data>
   <data name="GpuReconstructionFallback" xml:space="preserve"><value>所选算法不可用，当前使用 FXAA</value></data>
   <data name="GpuReconstructionReady" xml:space="preserve"><value>所选算法已生效</value></data>
-  <data name="GraphicsAttribution.Text" xml:space="preserve"><value>图形组件：SMAA、Intel XeSS、AMD FidelityFX FSR、NVIDIA DLSS / NGX（NVIDIA RTX™）、Folia、Paper Shaders、Jint 与 Lyricify。应用随附第三方许可文件。</value></data>
+  <data name="GraphicsAttribution.Text" xml:space="preserve"><value>图形组件包括 SMAA、Intel XeSS、AMD FidelityFX FSR、NVIDIA DLSS / NGX（NVIDIA RTX™）、Folia、Paper Shaders、Earcut 与 Lyricify。应用随附第三方许可文件。</value></data>
   <data name="ShowDebugOverlay.Header" xml:space="preserve"><value>调试覆盖层</value></data>
   <data name="ShowDebugOverlay.Description" xml:space="preserve"><value>显示渲染与提交速率、CPU/GPU 占用率、频率、功耗、温度、显存/内存及输出状态。FXAA 耗时包含输出编码。</value></data>
   <data name="ShowDebugOverlaySwitch.AutomationProperties.Name" xml:space="preserve"><value>显示调试覆盖层</value></data>

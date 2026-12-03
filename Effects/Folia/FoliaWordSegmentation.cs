@@ -39,6 +39,19 @@ internal static unsafe partial class FoliaWordSegmentation
     [LibraryImport("icuuc.dll", EntryPoint = "uscript_getScript")]
     private static partial Script GetScript(int codePoint, ref int status);
 
+    internal static bool ContainsEastAsianScript(ReadOnlySpan<char> text)
+    {
+        foreach (Rune rune in text.EnumerateRunes())
+        {
+            int value = rune.Value;
+            if (value is >= 0x3000 and <= 0x303f or >= 0xff00 and <= 0xffef) return true;
+            int status = 0;
+            Script script = GetScript(value, ref status);
+            if (script is Script.Han or Script.Hiragana or Script.Katakana or Script.Hangul) return true;
+        }
+        return false;
+    }
+
     internal static int[] Boundaries(string text)
     {
         if (text.Length == 0)

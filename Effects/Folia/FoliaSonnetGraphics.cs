@@ -1,13 +1,12 @@
 using System;
-using System.Collections.Generic;
 using System.Numerics;
-using System.Text.Json;
+using System.Runtime.CompilerServices;
 using WinExSpectrumTest.Model;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
 /// <summary>Replays immutable upstream MG paths, with original stagger windows and independent layer transforms.</summary>
-internal sealed class FoliaSonnetGraphics
+internal sealed partial class FoliaSonnetGraphics
 {
     private readonly record struct Segment(Vector2 A, Vector2 B, float Start, float End);
     private readonly record struct Triangle(Vector2 A, Vector2 B, Vector2 C);
@@ -15,38 +14,15 @@ internal sealed class FoliaSonnetGraphics
         Vector2 Center, Vector3 Icon, bool Rectangle, Vector2[] Corners, Segment[] Segments, Triangle[] Triangles);
     private readonly Command[] _commands;
 
-    internal FoliaSonnetGraphics(JsonElement source)
+    internal long RetainedBytes()
     {
-        var commands = new List<Command>();
-        foreach (var item in source.EnumerateArray())
-        {
-            var segments = new List<Segment>();
-            var triangles = new List<Triangle>();
-            Vector2[] corners = [];
-            bool rectangle = false;
-            if (item.TryGetProperty("lines", out var lines))
-                foreach (var line in lines.EnumerateArray())
-                    segments.Add(new(new(line[0].GetSingle(), line[1].GetSingle()), new(line[2].GetSingle(), line[3].GetSingle()), line[4].GetSingle(), line[5].GetSingle()));
-            if (item.TryGetProperty("points", out var points))
-            {
-                corners = new Vector2[points.GetArrayLength() / 2];
-                for (int i = 0; i < corners.Length; i++)
-                    corners[i] = new(points[i * 2].GetSingle(), points[i * 2 + 1].GetSingle());
-                var indices = item.GetProperty("indices");
-                for (int i = 0; i < indices.GetArrayLength(); i += 3)
-                    triangles.Add(new(corners[indices[i].GetInt32()], corners[indices[i + 1].GetInt32()], corners[indices[i + 2].GetInt32()]));
-                rectangle = item.GetProperty("rectangle").GetBoolean();
-            }
-            var center = item.GetProperty("center");
-            var icon = item.GetProperty("icon");
-            commands.Add(new(item.GetProperty("layer").GetInt32(), item.GetProperty("color").GetInt32(), F(item, "alpha"), F(item, "width"), F(item, "delay"), F(item, "span"),
-                new(center[0].GetSingle(), center[1].GetSingle()), icon.ValueKind == JsonValueKind.Null ? new(-1, 0, 0) : new(icon[0].GetSingle(), icon[1].GetSingle(), icon[2].GetSingle()),
-                rectangle, corners, segments.ToArray(), triangles.ToArray()));
-        }
-        _commands = commands.ToArray();
+        long bytes = 48 + _commands.Length * 8L;
+        foreach (var command in _commands)
+            bytes += 160 + command.Corners.Length * (long)Unsafe.SizeOf<Vector2>()
+                + command.Segments.Length * (long)Unsafe.SizeOf<Segment>()
+                + command.Triangles.Length * (long)Unsafe.SizeOf<Triangle>();
+        return bytes;
     }
-
-    private static float F(JsonElement value, string name) => value.GetProperty(name).GetSingle();
 
     internal void WriteFixed(ref FoliaPainter painter, in Matrix3x2 matrix, float alpha, Vector3 primary, Vector3 secondary, Vector3 accent)
     {

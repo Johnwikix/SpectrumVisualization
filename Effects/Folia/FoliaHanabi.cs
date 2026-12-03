@@ -1,21 +1,15 @@
 using System;
-using System.Text.Json;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
 using System.Threading;
+using static WinExSpectrumTest.Effects.Folia.FoliaPlanNumber;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
 /// <summary>Lyric-PV timeline and film layers adapted from Folia's Hanabi program.</summary>
 internal sealed partial class FoliaHanabi
 {
-    private readonly record struct Burst(string? Kind, int Count, float Radius, float Duration, float Trail, float Twinkle);
-    private readonly record struct TextStyle(string Layout, string Block, string Enter, string Sing, string Exit,
-        float Size, float Emphasis, float Tilt, float Stagger, bool Outline, bool HardShadow);
-    private readonly record struct Region(float X, float Y, float Width, float Height);
-    private readonly record struct CameraStyle(float Rise, float Push, float Roll, float Punch);
-    private readonly record struct Profile(string Kind, string Family, string Mood, string Palette, string BurstAt,
-        TextStyle Text, Region Region, CameraStyle Camera, bool Launch, Burst Burst, Burst SungBurst);
 
     private readonly record struct PlacedGlyph(FoliaPreparedGlyph Text, Vector2 Center, Vector2 Box, float Size, float Rotation,
         double Enter, double Arrival, double Exit, double Gone, Vector3 Ink, Vector3 Sung, Vector3 Flash,
@@ -61,119 +55,161 @@ internal sealed partial class FoliaHanabi
 
     private sealed record Transition(double Start, double Boundary, double End, StageFrame[] Lead, StageFrame[] Leave, StageFrame[] Enter);
     private readonly FoliaShot[] _shots;
-    private readonly ChorusSpan[] _choruses;
-    private readonly record struct ChorusSpan(double Start, double End);
+    private readonly FoliaHanabiProgram.ChorusSpan[] _choruses;
 
     internal FoliaHanabi(FoliaTextAtlas atlas, in FoliaSceneRequest request, CancellationToken token)
     {
         _atlas = atlas;
         _overlayTitle = OverlayGlyphs(atlas, ["H", "A", "N", "A", "B", "I"]);
         _overlaySeal = OverlayGlyphs(atlas, ["花", "火"]);
-        using var program = FoliaSourcePlanner.CompileNativeStage(atlas, request, "hanabi", token);
-        var root = program.RootElement;
-        var shots = root.GetProperty("shots");
-        var chorus = root.GetProperty("chorus");
-        var lyricEnd = root.GetProperty("lyricEnd");
-        _creditsAt = lyricEnd.ValueKind == JsonValueKind.Number ? lyricEnd.GetDouble() : double.PositiveInfinity;
-        _choruses = new ChorusSpan[chorus.GetArrayLength()];
-        _shots = new FoliaShot[shots.GetArrayLength()];
-        _profiles = new int[_shots.Length];
-        _tracks = new Transition?[_shots.Length];
-        _cameras = new CameraTrack[_shots.Length];
-        _paragraph = new int[_shots.Length];
-        var paragraphStarts = new System.Collections.Generic.List<int>();
-        int previousParagraph = -1;
-        _collages = new FoliaHanabiCollage[_shots.Length][];
-        _ornaments = new FoliaHanabiOrnament[_shots.Length][];
-        _fireworks = new FoliaHanabiFireworks[_shots.Length];
-        _palettes = new FoliaHanabiFireworks.Palette[_shots.Length];
-        _layouts = new Placement?[_shots.Length];
-        for (int i = 0; i < _choruses.Length; i++)
-            _choruses[i] = new(chorus[i].GetProperty("startTime").GetDouble(), chorus[i].GetProperty("endTime").GetDouble());
-        for (int i = 0; i < _shots.Length; i++)
+        var score = FoliaHanabiProgram.Compile(atlas, FoliaShotTimeline.SongEnd(request.Song), token);
+        _creditsAt = score.LyricEnd;
+        _choruses = score.Chorus;
+        int count = 0;
+        foreach (var paragraph in score.Paragraphs) count += paragraph.Shots.Length;
+        _shots = new FoliaShot[count];
+        _profiles = new int[count];
+        _tracks = new Transition?[count];
+        _cameras = new CameraTrack[count];
+        _paragraph = new int[count];
+        var paragraphStarts = new List<int>(score.Paragraphs.Length + 1);
+        _collages = new FoliaHanabiCollage[count][];
+        _ornaments = new FoliaHanabiOrnament[count][];
+        _fireworks = new FoliaHanabiFireworks[count];
+        _palettes = new FoliaHanabiFireworks.Palette[count];
+        _layouts = new Placement?[count];
+        int direction = FoliaHanabiProgram.Direction(atlas.Seed);
+        double width = FromSingle(request.Width), height = FromSingle(request.Height), scale = FromSingle(request.Scale);
+        double unit = Math.Min(width, height);
+        string title = request.Song.Title, artist = request.Song.Artist;
+        string[] motifs = title.Length > 0 ? [title, "HANABI"] : ["HANABI"];
+        var screen = new FoliaHanabiCollagePlan.Rect(0, 0, width, height);
+        var palettes = new Dictionary<string, FoliaHanabiColorPalette>(StringComparer.Ordinal);
+        int index = 0;
+        for (int pi = 0; pi < score.Paragraphs.Length; pi++)
         {
             token.ThrowIfCancellationRequested();
-            var shot = shots[i];
-            int paragraph = shot.GetProperty("paragraph").GetInt32();
-            _paragraph[i] = paragraph;
-            if (paragraph != previousParagraph)
+            var paragraph = score.Paragraphs[pi];
+            if (paragraph.Shots.Length == 0) continue;
+            paragraphStarts.Add(index);
+            var timeline = new FoliaHanabiProgram.Timeline(paragraph, atlas.Seed, height, token);
+            string chapterSeed = atlas.Seed + ":" + paragraph.Id;
+            string? previousRecipe = null;
+            for (int si = 0; si < paragraph.Shots.Length; si++, index++)
             {
-                paragraphStarts.Add(i);
-                previousParagraph = paragraph;
+                token.ThrowIfCancellationRequested();
+                var shot = paragraph.Shots[si];
+                var timing = timeline.Shots[si];
+                _paragraph[index] = pi;
+                _profiles[index] = FoliaHanabiProfiles.Index(shot.Kind);
+                FoliaHanabiProfile profile = FoliaHanabiProfiles.All[_profiles[index]];
+                FoliaHanabiRegion region = profile.Region;
+                if (!palettes.TryGetValue(profile.Palette, out var palette))
+                {
+                    palette = FoliaHanabiColor.Resolve(profile.Palette, request.Song.Palette);
+                    palettes.Add(profile.Palette, palette);
+                }
+
+                FoliaPreparedLine? line = null;
+                FoliaHanabiBounds bounds;
+                if (shot.Slices.Length > 0)
+                {
+                    var slice = shot.Slices[0];
+                    line = atlas.Lines[slice.LineIndex];
+                    var text = FoliaHanabiTextLayout.Create(line, slice.StartOffset, slice.EndOffset, profile, palette, width,
+                        height, scale, chapterSeed + ":" + shot.Id + ":text", timing.EnterAt, Math.Max(line.Source.Start, shot.Start),
+                        timing.ExitAt, timing.ExitDuration, atlas.CharacterGlyphs, token);
+                    _layouts[index] = PreparePlacement(Slice(line, slice.StartOffset, slice.EndOffset), text);
+                    bounds = text.Bounds with { X = text.Bounds.X + region.X * width, Y = text.Bounds.Y + region.Y * height };
+                }
+                else
+                {
+                    bounds = new((region.X - region.Width / 2) * width, (region.Y - region.Height / 2) * height,
+                        region.Width * width, region.Height * height);
+                }
+                int lineIndex = shot.Slices.Length == 0 ? -1 : shot.Slices[0].LineIndex;
+                _shots[index] = new(shot.Start, shot.End, lineIndex, 0, FoliaShotTimeline.Seed(atlas.Seed + ":" + shot.Id));
+                var (bursts, launches) = FoliaHanabiEvents.Create(profile, chapterSeed, shot.Id, si, shot.IsBridge,
+                    shot.Start, shot.End, width, height, palette.Glow, timing.WorldY, timing.EnterAt, timeline.Rise, bounds);
+                var opening = pi == 0 && si == 0 && shot.IsBridge && title.Length > 0
+                    ? new FoliaHanabiCollagePlan.OpeningCard(title, artist) : null;
+                var collage = FoliaHanabiCollagePlan.Create(new(chapterSeed + ":" + shot.Id, profile.Family, shot.IsBridge,
+                    profile.Text.Block, si, new(bounds.X, bounds.Y, bounds.Width, bounds.Height), screen,
+                    time => new(0, -timing.WorldY - timeline.Rise(time), width, height), unit, palette,
+                    timing.EnterAt, timing.ExitAt, timing.ExitDuration, shot.Start, shot.End, FoliaHanabiCollagePlan.PickKeyword(line),
+                    motifs, bursts, launches, previousRecipe, opening), token);
+                previousRecipe = collage.Recipe;
+                _collages[index] = collage.Build(atlas);
+
+                double from = Math.Min(timing.LaunchAt, timing.EnterAt) - .25;
+                double to = Math.Max(timing.ExitAt + timing.ExitDuration + .3, collage.End);
+                var fireworks = new FoliaHanabiFireworks.Burst[bursts.Length];
+                for (int b = 0; b < fireworks.Length; b++)
+                {
+                    fireworks[b] = FoliaHanabiBurstPlan.Create(bursts[b], palette, unit, token);
+                    to = Math.Max(to, fireworks[b].End + .05);
+                }
+                foreach (var launch in launches) to = Math.Max(to, launch.At + launch.Duration + .7);
+                _fireworks[index] = new(fireworks, launches);
+                _palettes[index] = PreparePalette(palette);
+                _ornaments[index] = FoliaHanabiOrnament.Prepare(profile.Ornaments, shot.Id, timing.EnterAt, timing.ExitAt, timing.ExitDuration, _palettes[index]);
+                _cameras[index] = new(from, to, timeline.SampleCamera(si, from, to, token));
+                if (si == paragraph.Shots.Length - 1 && FoliaHanabiProgram.SampleTransition(score, pi, direction) is { } transition)
+                    _tracks[index] = new(transition.Start, transition.Boundary, transition.End, PrepareFrames(transition.Lead),
+                        PrepareFrames(transition.Leave), PrepareFrames(transition.Enter));
             }
-            var camera = shot.GetProperty("camera");
-            var poses = new Vector4[camera.GetArrayLength()];
-            for (int j = 0; j < poses.Length; j++)
-            {
-                var pose = camera[j];
-                poses[j] = new(pose[0].GetSingle(), pose[1].GetSingle(), pose[2].GetSingle(), pose[3].GetSingle());
-            }
-            _cameras[i] = new(shot.GetProperty("from").GetDouble(), shot.GetProperty("to").GetDouble(), poses);
-            var slices = shot.GetProperty("slices");
-            int lineIndex = slices.GetArrayLength() == 0 ? -1 : slices[0].GetProperty("lineIndex").GetInt32();
-            string id = shot.GetProperty("id").GetString()!;
-            string name = shot.GetProperty("kind").GetString()!;
-            _profiles[i] = Math.Max(0, Array.FindIndex(Profiles, profile => profile.Kind == name));
-            _shots[i] = new(shot.GetProperty("startTime").GetDouble(), shot.GetProperty("endTime").GetDouble(), lineIndex, 0,
-                FoliaShotTimeline.Seed(atlas.Seed + ":" + id));
-            _collages[i] = FoliaHanabiCollage.Read(shot.GetProperty("collage"), atlas);
-            _fireworks[i] = new(shot.GetProperty("fireworks"), shot.GetProperty("launches"));
-            _palettes[i] = FoliaHanabiFireworks.Palette.Read(shot.GetProperty("palette"));
-            _ornaments[i] = FoliaHanabiOrnament.Read(shot, _palettes[i]);
-            if (lineIndex >= 0)
-                _layouts[i] = ReadPlacement(Slice(atlas.Lines[lineIndex], slices[0]), shot.GetProperty("text"));
-            var track = shot.GetProperty("track");
-            if (track.ValueKind == JsonValueKind.Object)
-                _tracks[i] = new(track.GetProperty("startTime").GetDouble(), track.GetProperty("endTime").GetDouble(),
-                    track.GetProperty("enterEnd").GetDouble(), ReadFrames(track.GetProperty("lead")),
-                    ReadFrames(track.GetProperty("leave")), ReadFrames(track.GetProperty("enter")));
         }
         paragraphStarts.Add(_shots.Length);
         _paragraphStarts = paragraphStarts.ToArray();
+        token.ThrowIfCancellationRequested();
     }
 
-    private static Placement ReadPlacement(FoliaPreparedLine text, JsonElement placement)
+    private static Placement PreparePlacement(FoliaPreparedLine text, FoliaHanabiTextLayout.Plan placement)
     {
-        var bounds = placement.GetProperty("bounds");
-        var glyphs = placement.GetProperty("glyphs");
         var available = text.Glyphs;
-        var result = new System.Collections.Generic.List<PlacedGlyph>(available.Length);
-        for (int i = 0; i < glyphs.GetArrayLength() && i < available.Length; i++)
+        var result = new List<PlacedGlyph>(available.Length);
+        for (int i = 0; i < placement.Glyphs.Length && i < available.Length; i++)
         {
-            var glyph = glyphs[i];
-            if (glyph.ValueKind == JsonValueKind.Null)
-                continue;
-            double enter = glyph[8].GetDouble();
-            result.Add(new(available[i], new(glyph[0].GetSingle(), glyph[1].GetSingle()), new(glyph[4].GetSingle(), glyph[5].GetSingle()),
-                glyph[2].GetSingle(), glyph[3].GetSingle(), enter, enter + glyph[9].GetDouble(),
-                glyph[10].GetDouble(), glyph[11].GetDouble(), FoliaHanabiFireworks.Rgb(glyph[12].GetInt32()),
-                FoliaHanabiFireworks.Rgb(glyph[13].GetInt32()), FoliaHanabiFireworks.Rgb(glyph[14].GetInt32()),
-                FoliaHanabiFireworks.Rgb(glyph[16].GetInt32()), FoliaHanabiFireworks.Rgb(glyph[17].GetInt32()),
-                FoliaHanabiFireworks.Rgb(glyph[18].GetInt32())));
+            if (placement.Glyphs[i] is not { } glyph) continue;
+            result.Add(new(available[i], new(ToSingle(glyph.X), ToSingle(glyph.Y)), new(ToSingle(glyph.BoxWidth), ToSingle(glyph.BoxHeight)),
+                ToSingle(glyph.Size), ToSingle(glyph.Rotation), glyph.Enter, glyph.Enter + glyph.EntryDuration, glyph.Exit, glyph.Gone,
+                FoliaHanabiFireworks.Rgb(glyph.Ink), FoliaHanabiFireworks.Rgb(glyph.Sung), FoliaHanabiFireworks.Rgb(glyph.Flash),
+                FoliaHanabiFireworks.Rgb(glyph.Outline), FoliaHanabiFireworks.Rgb(glyph.Shadow), FoliaHanabiFireworks.Rgb(glyph.Block)));
         }
-        return new(result.ToArray(), new(bounds.GetProperty("x").GetSingle(), bounds.GetProperty("y").GetSingle(),
-            bounds.GetProperty("width").GetSingle(), bounds.GetProperty("height").GetSingle()));
+        var bounds = placement.Bounds;
+        return new(result.ToArray(), new(ToSingle(bounds.X), ToSingle(bounds.Y), ToSingle(bounds.Width), ToSingle(bounds.Height)));
     }
 
-    private static StageFrame[] ReadFrames(JsonElement track)
+    private static FoliaHanabiFireworks.Palette PreparePalette(FoliaHanabiColorPalette palette)
     {
-        var frames = new StageFrame[track.GetArrayLength()];
+        return new(FoliaHanabiFireworks.Rgb(palette.Ink), FoliaHanabiFireworks.Rgb(palette.Paper),
+            FoliaHanabiFireworks.Rgb(palette.Accent), FoliaHanabiFireworks.Rgb(palette.Glow),
+            Colors(palette.Blocks), Colors(palette.Sparks));
+
+        static Vector3[] Colors(ReadOnlySpan<int> values)
+        {
+            var colors = new Vector3[values.Length];
+            for (int i = 0; i < colors.Length; i++) colors[i] = FoliaHanabiFireworks.Rgb(values[i]);
+            return colors;
+        }
+    }
+
+    private static StageFrame[] PrepareFrames(ReadOnlySpan<FoliaHanabiProgram.Frame> track)
+    {
+        var frames = new StageFrame[track.Length];
         for (int i = 0; i < frames.Length; i++)
         {
-            var f = track[i];
-            frames[i] = new(f.GetProperty("alpha").GetSingle(), f.GetProperty("scale").GetSingle(),
-                f.GetProperty("blur").GetSingle(), f.GetProperty("y").GetSingle(), f.GetProperty("rotation").GetSingle());
+            ref readonly var frame = ref track[i];
+            frames[i] = new(frame.Alpha, frame.Scale, frame.Blur, frame.Y, frame.Rotation);
         }
         return frames;
     }
 
-    private static FoliaPreparedLine Slice(FoliaPreparedLine line, JsonElement slice)
+    private static FoliaPreparedLine Slice(FoliaPreparedLine line, int firstOffset, int endOffset)
     {
-        int[] offsets = StringInfo.ParseCombiningCharacters(line.Source.Text);
-        int firstOffset = slice.GetProperty("startOffset").GetInt32();
-        int endOffset = slice.GetProperty("endOffset").GetInt32();
         if (firstOffset == 0 && endOffset >= line.Source.Text.Length)
             return line;
+        int[] offsets = StringInfo.ParseCombiningCharacters(line.Source.Text);
         int first = Array.BinarySearch(offsets, firstOffset);
         int last = Array.BinarySearch(offsets, endOffset);
         first = Math.Min(Math.Max(0, first < 0 ? ~first - 1 : first), line.Glyphs.Length);
@@ -186,6 +222,7 @@ internal sealed partial class FoliaHanabi
             glyphs[i] = glyphs[i] with { Index = i, Offset = glyphs[i].Offset - offset };
         return line with { Glyphs = glyphs, Width = glyphs[^1].Offset + glyphs[^1].Glyph.Advance };
     }
+
     internal float Bloom(double position)
     {
         float weight = 0;
@@ -291,10 +328,10 @@ internal sealed partial class FoliaHanabi
         if (frame.Alpha <= .002f || position < camera.Start || position > camera.End)
             return;
         ref readonly var shot = ref _shots[index];
-        ref readonly var profile = ref Profiles[_profiles[index]];
+        FoliaHanabiProfile profile = FoliaHanabiProfiles.All[_profiles[index]];
         float alpha = frame.Alpha;
         float unit = Math.Min(painter.Width, painter.Height);
-        var center = new Vector2(painter.Width * profile.Region.X, painter.Height * profile.Region.Y);
+        var center = new Vector2(painter.Width * (float)profile.Region.X, painter.Height * (float)profile.Region.Y);
         ref readonly var colors = ref _palettes[index];
         Vector3 warm = colors.Accent;
         int first = painter.Count;
@@ -317,14 +354,14 @@ internal sealed partial class FoliaHanabi
             if (item.Front)
                 item.Write(ref painter, position, alpha);
 
-        if (motion.Onset > .08f && profile.Burst.Kind is not null)
+        if (motion.Onset > .08f && profile.Burst is { } burst)
             Sparks(ref painter, new(center.X + motion.Sign * unit * .3f, center.Y), unit * .55f,
-                (1 - motion.Onset) * .46f, shot.Seed + 501, warm, alpha * motion.Onset, profile.Burst);
+                (1 - motion.Onset) * .46f, shot.Seed + 501, warm, alpha * motion.Onset, burst);
 
         Vector4 pose = camera.Sample(position);
         Vector2 screenCenter = new(painter.Width * .5f, painter.Height * .5f);
         var offset = new Vector2(pose.X, pose.Y);
-        float zoom = pose.Z * (1 + motion.Low * .055f + motion.Onset * profile.Camera.Punch * .035f);
+        float zoom = pose.Z * (1 + motion.Low * .055f + motion.Onset * (float)profile.Camera.Punch * .035f);
         painter.TransformFrom(first, screenCenter, screenCenter + offset, zoom, pose.W);
         if (frame.Y != 0 || frame.Zoom != 1 || frame.Rotation != 0)
             painter.TransformFrom(first, screenCenter, screenCenter + new Vector2(0, frame.Y * painter.Height), frame.Zoom, frame.Rotation);
@@ -333,7 +370,7 @@ internal sealed partial class FoliaHanabi
     }
 
     private static void WriteText(ref FoliaPainter painter, Placement text, Vector2 center, double position,
-        float alpha, float unit, uint seed, in Profile profile, in FoliaHanabiFireworks.Palette colors)
+        float alpha, float unit, uint seed, FoliaHanabiProfile profile, in FoliaHanabiFireworks.Palette colors)
     {
         if (profile.Text.Block == "band" && text.Glyphs.Length > 0)
         {
@@ -416,18 +453,20 @@ internal sealed partial class FoliaHanabi
                     rotation, outline: true, outlineWidth: Math.Max(1, font * .065f));
             painter.GlyphCentered(glyph.Text.Glyph, at.X, at.Y, font, ink, show * alpha, rotation,
                 glow: profile.Text.Sing == "glow" ? sung : 0);
-            if (profile.SungBurst.Kind is not null)
-                Sparks(ref painter, at, unit, age, seed + (uint)glyph.Text.Index, block, alpha, profile.SungBurst);
+            if (profile.SungBurst is { } burst)
+                Sparks(ref painter, at, unit, age, seed + (uint)glyph.Text.Index, block, alpha, burst);
         }
     }
 
-    private static void Sparks(ref FoliaPainter painter, Vector2 center, float unit, float age, uint seed, Vector3 color, float alpha, in Burst burst)
+    private static void Sparks(ref FoliaPainter painter, Vector2 center, float unit, float age, uint seed, Vector3 color, float alpha,
+        in FoliaHanabiBurstSpec burst)
     {
-        if (age < 0 || age >= burst.Duration || alpha < .003f)
+        float duration = (float)burst.Duration, trail = (float)burst.Trail, twinkle = (float)burst.Twinkle;
+        if (age < 0 || age >= duration || alpha < .003f)
             return;
-        float phase = age / burst.Duration;
+        float phase = age / duration;
         float fade = (1 - phase) * (1 - phase) * alpha;
-        float radius = unit * burst.Radius * (1 - MathF.Exp(-age * 3.5f));
+        float radius = unit * (float)burst.Radius * (1 - MathF.Exp(-age * 3.5f));
         bool droop = burst.Kind is "yanagi" or "kamuro" or "willow-ring" or "palm";
         float gravity = unit * (droop ? .053f : .025f) * age * age;
         for (uint i = 0; i < burst.Count; i++)
@@ -443,14 +482,14 @@ internal sealed partial class FoliaHanabi
             if (burst.Kind == "mine")
                 direction = new(cos * .72f, -MathF.Abs(sin));
             Vector2 tip = center + direction * spread + new Vector2(0, gravity);
-            float flicker = 1 - burst.Twinkle * .72f * (.5f + .5f * MathF.Sin(age * 34 + i * 12.6f));
+            float flicker = 1 - twinkle * .72f * (.5f + .5f * MathF.Sin(age * 34 + i * 12.6f));
             float thickness = Math.Max(.9f, unit * (burst.Kind == "botan" ? .004f : .0024f));
-            if (burst.Trail <= .12f)
+            if (trail <= .12f)
             {
                 painter.Shape(16, tip.X - thickness, tip.Y - thickness, thickness * 2, thickness * 2, color * 1.42f, fade * flicker);
                 continue;
             }
-            Vector2 tail = tip - direction * (unit * burst.Trail * (.018f + .036f * (1 - phase))) - new Vector2(0, gravity * burst.Trail * .17f);
+            Vector2 tail = tip - direction * (unit * trail * (.018f + .036f * (1 - phase))) - new Vector2(0, gravity * trail * .17f);
             painter.Line(tail.X, tail.Y, tip.X, tip.Y, color * 1.42f, fade * flicker, thickness);
         }
     }

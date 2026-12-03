@@ -334,7 +334,7 @@
   <data name="GpuReconstructionPending" xml:space="preserve"><value>GPU capabilities not yet detected</value></data>
   <data name="GpuReconstructionFallback" xml:space="preserve"><value>Selected algorithm unavailable; FXAA is active</value></data>
   <data name="GpuReconstructionReady" xml:space="preserve"><value>Selected algorithm is active</value></data>
-  <data name="GraphicsAttribution.Text" xml:space="preserve"><value>Graphics components: SMAA, Intel XeSS, AMD FidelityFX FSR, NVIDIA DLSS / NGX (NVIDIA RTX™), Folia, Paper Shaders, Jint and Lyricify. Third-party licenses are distributed with the application.</value></data>
+  <data name="GraphicsAttribution.Text" xml:space="preserve"><value>Graphics components include SMAA, Intel XeSS, AMD FidelityFX FSR, NVIDIA DLSS / NGX (NVIDIA RTX™), Folia, Paper Shaders, Earcut and Lyricify. Third-party licenses are distributed with the application.</value></data>
   <data name="ShowDebugOverlay.Header" xml:space="preserve"><value>Debug overlay</value></data>
   <data name="ShowDebugOverlay.Description" xml:space="preserve"><value>Show render and submit rates, CPU/GPU utilization, clock, power, temperature, VRAM/RAM usage, and output status. FXAA time includes output encoding.</value></data>
   <data name="ShowDebugOverlaySwitch.AutomationProperties.Name" xml:space="preserve"><value>Show debug overlay</value></data>

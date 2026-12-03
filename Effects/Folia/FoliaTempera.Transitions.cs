@@ -1,6 +1,5 @@
 using System;
 using System.Numerics;
-using System.Text.Json;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
@@ -9,8 +8,6 @@ internal sealed partial class FoliaTempera
     /// <summary>Stores the original absolute-time paragraph boundary.</summary>
     private sealed record Transition(string Kind, double Start, double End);
     private readonly record struct BoundaryFrame(Vector2 Offset, float Scale, float Alpha, float Blur, float Wipe);
-    private static Transition? ReadTransition(JsonElement value) => value.ValueKind == JsonValueKind.Null ? null
-        : new(value.GetProperty("kind").GetString()!, value.GetProperty("startTime").GetDouble(), value.GetProperty("endTime").GetDouble());
 
     private static BoundaryFrame ResolveTransition(Shot shot, double time, bool transitions)
     {

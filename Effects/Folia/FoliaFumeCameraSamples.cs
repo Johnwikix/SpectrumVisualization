@@ -1,9 +1,6 @@
 using System;
+using System.Numerics;
 using System.Threading;
-using Jint;
-using Jint.Native;
-using Jint.Native.Object;
-using Jint.Runtime.Interop;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
@@ -11,88 +8,41 @@ namespace WinExSpectrumTest.Effects.Folia;
 internal static class FoliaFumeCameraSamples
 {
     private readonly record struct Point(double X, double Y);
-    private readonly record struct Row(int Start, int End, double Left, double Top, double Width, int GlyphCount, double[] PrefixWidths);
-    private readonly record struct Word(int Start, int End, double BeginsAt, double EndsAt, double[] Syllables);
-    private sealed record Block(double X, double Y, double Width, double Height, double LineHeight, double BeginsAt, double EndsAt,
+    internal readonly record struct Row(int Start, int End, double Left, double Top, double Width, double[] PrefixWidths);
+    internal readonly record struct Word(int Start, int End, double BeginsAt, double EndsAt);
+    internal sealed record Block(int Line, double X, double Y, double Width, double Height, double Font, double LineHeight, bool Hero, double BeginsAt, double EndsAt,
         int Graphemes, Row[] Rows, Word[] Words);
 
-    internal static void Install(Engine engine, CancellationToken token) => engine.SetValue("nativeFumeCamera",
-        new ClrFunction(engine, "nativeFumeCamera", (_, args) => Sample(engine, args, token)));
-
-    private static JsValue Sample(Engine engine, JsValue[] args, CancellationToken token)
+    internal static Vector3[] Sample(Block[] blocks, FoliaPreparedLine[] lines, double width, double height, CancellationToken token)
     {
-        var source = args[0].AsArray();
-        var lines = args[1].AsArray();
-        var blocks = new Block[source.Length];
+        if (blocks.Length == 0) return [];
         var byLine = new Block?[lines.Length];
-        var starts = new double[lines.Length];
-        for (uint i = 0; i < lines.Length; i++)
-            starts[i] = Number(lines.Get(i).AsObject(), "startTime");
-        for (uint i = 0; i < source.Length; i++)
+        foreach (var block in blocks)
+            byLine[block.Line] = block;
+        var chronological = new Block[blocks.Length];
+        double end = double.NegativeInfinity;
+        int index = 0;
+        for (int i = 0; i < byLine.Length; i++)
         {
-            token.ThrowIfCancellationRequested();
-            var input = source.Get(i).AsObject();
-            var line = input.Get("line").AsObject();
-            var block = new Block(Number(input, "x"), Number(input, "y"), Number(input, "width"), Number(input, "height"),
-                Number(input, "lineHeight"), Number(line, "startTime"), Number(line, "endTime"),
-                (int)input.Get("graphemes").AsArray().Length, ReadRows(input), ReadWords(input));
-            blocks[i] = block;
-            byLine[(int)Number(input, "sourceLineIndex")] = block;
+            end = Math.Max(end, lines[i].Source.End);
+            if (byLine[i] is { } block)
+                chronological[index++] = block;
         }
-        if (blocks.Length == 0) return new JsArray(engine, []);
-
-        double lastEnd = args[5].AsNumber();
-        double targetHeight = Clamp(Math.Max(Math.Min(args[3].AsNumber(), args[4].AsNumber()), 1) * .115, 64, 124);
-        var frames = new JsValue[checked((int)Math.Ceiling(args[2].AsNumber() * 20) + 1)];
+        double lastEnd = FoliaNativeStageText.RenderEnd(lines[chronological[^1].Line].Source);
+        double targetHeight = Clamp(Math.Max(Math.Min(width, height), 1) * .115, 64, 124);
+        var frames = new Vector3[checked((int)Math.Ceiling((end + 4) * 20) + 1)];
         int lineIndex = -1;
         for (int i = 0; i < frames.Length; i++)
         {
             if ((i & 127) == 0) token.ThrowIfCancellationRequested();
             double time = i / 20d;
-            while (lineIndex + 1 < starts.Length && starts[lineIndex + 1] <= time) lineIndex++;
-            var block = (lineIndex >= 0 ? byLine[lineIndex] : null) ?? FocusBlock(blocks, lastEnd, time);
+            while (lineIndex + 1 < lines.Length && lines[lineIndex + 1].Source.Start <= time) lineIndex++;
+            var block = (lineIndex >= 0 ? byLine[lineIndex] : null) ?? FocusBlock(chronological, lastEnd, time);
             var point = FocusPoint(block, Printed(block, time, discrete: false));
             double scale = Clamp(targetHeight / Math.Max(block.LineHeight, 1), .88, 2.2);
-            frames[i] = new JsArray(engine, [(JsValue)point.X, (JsValue)point.Y, (JsValue)scale]);
+            frames[i] = new(FoliaPlanNumber.ToSingle(point.X), FoliaPlanNumber.ToSingle(point.Y), FoliaPlanNumber.ToSingle(scale));
         }
-        return new JsArray(engine, frames);
-    }
-
-    private static Row[] ReadRows(ObjectInstance block)
-    {
-        var source = block.Get("renderLines").AsArray();
-        var rows = new Row[source.Length];
-        for (uint i = 0; i < source.Length; i++)
-        {
-            var row = source.Get(i).AsObject();
-            var sourceWidths = row.Get("nativeFocusWidths").AsArray();
-            var widths = new double[sourceWidths.Length];
-            for (uint j = 0; j < sourceWidths.Length; j++) widths[j] = sourceWidths.Get(j).AsNumber();
-            rows[i] = new((int)Number(row, "start"), (int)Number(row, "end"), Number(row, "left"), Number(row, "top"),
-                Number(row, "width"), (int)row.Get("glyphOffsets").AsArray().Length, widths);
-        }
-        return rows;
-    }
-
-    private static Word[] ReadWords(ObjectInstance block)
-    {
-        var source = block.Get("wordRanges").AsArray();
-        var words = new Word[source.Length];
-        for (uint i = 0; i < source.Length; i++)
-        {
-            var range = source.Get(i).AsObject();
-            var word = range.Get("word").AsObject();
-            int start = (int)Number(range, "start"), end = (int)Number(range, "end");
-            double[] syllables = [];
-            if (word.Get("syllables") is JsArray { Length: > 0 })
-            {
-                var timings = range.Get("graphemeTimings").AsArray();
-                syllables = new double[Math.Min((int)timings.Length, Math.Max(0, end - start))];
-                for (uint j = 0; j < syllables.Length; j++) syllables[j] = Number(timings.Get(j).AsObject(), "startTime");
-            }
-            words[i] = new(start, end, Number(word, "startTime"), Number(word, "endTime"), syllables);
-        }
-        return words;
+        return frames;
     }
 
     private static Block FocusBlock(Block[] blocks, double lastEnd, double time)
@@ -131,13 +81,7 @@ internal static class FoliaFumeCameraSamples
     private static double PrintedSyllables(in Word word, double time, int length, double progress)
     {
         if (time < word.BeginsAt || length == 0) return 0;
-        if (word.Syllables.Length == 0)
-            return progress >= 1 ? length : Clamp(Math.Floor(progress * length + .2), progress > 0 ? 1 : 0, length);
-        if (time >= word.EndsAt) return length;
-        int printed = 0;
-        for (int i = 0; i < word.Syllables.Length; i++)
-            if (time >= word.Syllables[i]) printed = i + 1;
-        return printed;
+        return progress >= 1 ? length : Clamp(Math.Floor(progress * length + .2), progress > 0 ? 1 : 0, length);
     }
 
     private static Point FocusPoint(Block block, double offset)
@@ -161,8 +105,7 @@ internal static class FoliaFumeCameraSamples
         int whole = (int)Math.Floor(clamped);
         int local = whole - row.Start;
         double width = row.PrefixWidths[local];
-        double advance = local >= row.GlyphCount || whole == row.End ? 0
-            : Math.Max((local + 1 < row.GlyphCount ? row.PrefixWidths[local + 1] : row.Width) - width, 0);
+        double advance = whole == row.End ? 0 : Math.Max(row.PrefixWidths[local + 1] - width, 0);
         double left = block.X + row.Left;
         return new(Clamp(left + width + advance * (clamped - whole), left, left + row.Width), block.Y + row.Top + block.LineHeight * .5);
     }
@@ -175,5 +118,4 @@ internal static class FoliaFumeCameraSamples
     }
 
     private static double Clamp(double value, double minimum, double maximum) => Math.Max(minimum, Math.Min(maximum, value));
-    private static double Number(ObjectInstance source, string name) => source.Get(name).AsNumber();
 }
