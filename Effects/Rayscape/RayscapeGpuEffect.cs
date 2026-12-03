@@ -335,7 +335,10 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             int active = _atlas.Timeline.FindActive(anchor, position);
             int board = _machiPlan!.LyricTarget(active);
             UpdateMachiFrame(song, position, anchor, board, resetLyrics: motionReset, features);
-            _nativeForegroundCount = _machiPlan.WritePanel(instances, board, position, _animation, _activeRequest.Scale, _lyricsVisible);
+            // A new snapshot can clear translations while its glyphs are still being prepared.
+            bool showTranslation = ReferenceEquals(_activeRequest.Song.Lines, request.Song.Lines);
+            _nativeForegroundCount = _machiPlan.WritePanel(instances, board, position, _animation, _activeRequest.Scale,
+                _lyricsVisible, showTranslation);
             if (anchor >= 0)
             {
                 var subtitles = new FoliaPainter(instances[_nativeForegroundCount..], layoutWidth, layoutHeight, bottomInsetDip);

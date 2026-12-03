@@ -117,17 +117,22 @@ def pack(collection):
             reverse = world.to_3x3().determinant() < 0
             positions = [world @ v.co for v in mesh.vertices]
             normals = [(normal_matrix @ n.vector).normalized() for n in mesh.corner_normals]
+            uv = mesh.uv_layers.active
             for face in mesh.loop_triangles:
                 if face.area < 1e-12:
                     continue
                 mat = mesh.materials[face.material_index]
-                if mat not in batches:
-                    batches[mat] = ({}, array('f'), array('I'))
-                lookup, vertices, indices = batches[mat]
+                batch = mat, uv is not None
+                if batch not in batches:
+                    batches[batch] = ({}, array('f'), array('I'))
+                lookup, vertices, indices = batches[batch]
                 for loop in (reversed(face.loops) if reverse else face.loops):
                     p = positions[mesh.loops[loop].vertex_index]
                     n = normals[loop]
-                    vertex = tuple(round(c, 6) for c in (p.x,p.z,-p.y,n.x,n.z,-n.y))
+                    values = (p.x, p.z, -p.y, n.x, n.z, -n.y)
+                    if uv is not None:
+                        values += tuple(uv.uv[loop].vector)
+                    vertex = tuple(round(c, 6) for c in values)
                     index = lookup.get(vertex)
                     if index is None:
                         index = len(lookup)
@@ -136,8 +141,9 @@ def pack(collection):
                     indices.append(index)
         finally:
             evaluated.to_mesh_clear()
-    return [dict(material=json.loads(mat["machi"]), vertices=encode(vertices), indices=encode(indices))
-            for mat, (_, vertices, indices) in batches.items()]
+    return [dict(material=json.loads(mat["machi"]), vertices=encode(vertices),
+                 indices=encode(indices), hasUv=has_uv)
+            for (mat, has_uv), (_, vertices, indices) in batches.items()]
 
 
 SCENES = ("konbini", "station", "kowloon")

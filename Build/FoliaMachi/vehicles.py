@@ -401,6 +401,20 @@ def fascia(kit, m, half, width, truck=False):
                 (width * .98, .012, .014), m['chrome'], .003, 1)
 
 
+def taxi_roof_display(kit, m):
+    width, height = 1.22, .37
+    y, z = 1.585, .111
+    kit.box("Taxi roof mount", (0, 1.355, -.04), (.94, .07, .30), m['trim'], .019, 3)
+    kit.box("Taxi display enclosure", (0, y, -.04), (1.30, .40, .292), m['livery'], .026, 3)
+    face = kit.mat("Taxi roof display", "#201c1a", .30, kind=6)
+    panel = kit.mesh("Taxi roof display", [(-width / 2, y - height / 2, z),
+                     (width / 2, y - height / 2, z), (width / 2, y + height / 2, z),
+                     (-width / 2, y + height / 2, z)], [(0, 1, 2, 3)], face)
+    uv = panel.data.uv_layers.new(name="LED face")
+    for slot, coordinate in zip(uv.uv, ((0, 0), (1, 0), (1, 1), (0, 1))):
+        slot.vector = coordinate
+
+
 def passenger_car(kit, m, kind):
     taxi = kind == 'taxi'
     traffic = kind == 'traffic'
@@ -424,6 +438,8 @@ def passenger_car(kit, m, kind):
     roof_y = 1.285 if taxi else 1.289 if traffic else 1.266
     roof_rear, roof_front = (-.728, .386) if taxi else (-.669, .37) if traffic else (-.644, .327)
     car_cabin(kit, m, shoulder + .025, roof_y, cab_rear, cab_front, roof_rear, roof_front, width - .085, .52)
+    if taxi:
+        taxi_roof_display(kit, m)
     seats(kit, m, .17, -.555, width * .412, .35, .644, .54)
     fascia(kit, m, half, width)
     lamps(kit, m, width, half - .006, -half + .003, .595, .624)

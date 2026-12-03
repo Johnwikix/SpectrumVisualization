@@ -1,4 +1,4 @@
-import { Box3, CanvasTexture, Group, MeshBasicMaterial, SRGBColorSpace, Vector3 } from 'three';
+import { Box3, CanvasTexture, MeshBasicMaterial, SRGBColorSpace, Vector3 } from 'three';
 
 const vehiclePaint = 'Vehicle paint';
 const taxiLivery = 'Taxi livery';
@@ -44,20 +44,15 @@ function fit(target, group, retained) {
     target.add(group);
 }
 
-function fitTaxiSigns(car, andon, faces, vacantMaterial) {
-    // Folia puts the live text under Signs, separate from the roof enclosure.
-    // Bring all three parts into a common frame before resizing the roof lamp.
+function replaceTaxiSigns(car, andon, faces, vacantMaterial) {
+    // The Blender car includes its own roof display. Folia's face is separate
+    // from its enclosure, under Signs, so discard the matching face as well.
     const center = andon.getWorldPosition(new Vector3());
     const point = new Vector3();
     const face = faces.find(node => node.getWorldPosition(point).distanceTo(center) < .35);
     if (!face) throw new Error('The taxi roof lamp has no matching LED face.');
     faces.splice(faces.indexOf(face), 1);
-    const lamp = new Group();
-    lamp.name = 'Roof lamp assembly';
-    lamp.position.set(0, 1.35, -.04);
-    car.add(lamp);
-    for (const part of [requirePart(car, 'Taxi/andonBase'), andon, face]) lamp.attach(part);
-    lamp.scale.set(.65, .54, .76);
+    face.removeFromParent();
     const vacant = requirePart(car, 'Taxi/vacant');
     vacant.material = vacantMaterial;
     vacant.scale.set(.77, .75, 1);
@@ -109,10 +104,11 @@ export function fitVehicles(scene, id, models) {
                 [vehiclePaint]: body.material.color,
                 [taxiLivery]: andon?.material.color,
             });
-            fit(car, group, ['Shadow', 'Taxi/andonBase', 'Taxi/andon', 'Taxi/vacant']);
-            if (andon) fitTaxiSigns(car, andon, faces, vacantMaterial);
+            if (andon) replaceTaxiSigns(car, andon, faces, vacantMaterial);
+            fit(car, group, ['Shadow', 'Taxi/vacant']);
             add(model);
         }
+        if (faces.length) throw new Error('Station export retained an unmatched taxi LED face.');
 
         const truck = scene.root.getObjectByName('Truck');
         if (!truck?.isGroup) throw new Error('Missing station advertising truck.');

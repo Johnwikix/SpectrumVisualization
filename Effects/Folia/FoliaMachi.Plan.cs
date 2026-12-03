@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Numerics;
 using System.Threading;
 
@@ -8,9 +7,8 @@ namespace WinExSpectrumTest.Effects.Folia;
 internal sealed partial class FoliaMachi
 {
     private const int BoardHeight = 320;
-    private const int TickerHeight = 80;
-    private const float TickerFont = 42;
-    private const double TickerPageSeconds = 3;
+    private const int TranslationHeight = 80;
+    private const float TranslationUvHeight = 79;
     private const int MetadataHeight = 40;
     private const float BoardMargin = .05f;
     private const float LineGap = 1.22f;
@@ -21,11 +19,12 @@ internal sealed partial class FoliaMachi
         private readonly FoliaTextAtlas _atlas;
         private readonly Row[][] _rows;
         private readonly Vector2[][] _wordSweep;
-        private readonly ReadOnlyMemory<FoliaPreparedGlyph>[][] _tickerPages;
-        private readonly int[] _next;
-        private readonly Vector3 _lit, _boardInk, _boardAccent, _boardBackground, _waitingInk, _tickerColor;
+        private readonly Row[][] _translationRows;
+        private readonly FoliaTextBounds _titleSignBounds;
+        private readonly Vector3 _lit, _boardInk, _boardAccent, _boardBackground, _waitingInk, _translationInk;
         private readonly Vector3 _sungInk, _sungAccent, _pendingInk, _pendingCueInk, _sweepInk;
         private readonly float _boardHeight;
+        private readonly float _translationWidth;
         private readonly double _duration;
         internal string SceneId { get; }
         internal uint TrafficSeed { get; }
@@ -72,6 +71,16 @@ internal sealed partial class FoliaMachi
                 "cruise" => 2.15f / 5.40f,
                 _ => 2.18f / 5.46f
             });
+            _translationWidth = TranslationUvHeight * (sceneId switch
+            {
+                "station" => 1.22f / .37f,
+                "kowloon" => 3f / 1.1f,
+                "cruise" => 5.20f / .34f,
+                _ => 5.20f / .44f
+            });
+            _titleSignBounds = sceneId is "konbini" or "kowloon"
+                ? FoliaTextBounds.Measure(atlas.Title)
+                : new(0, 0, atlas.TitleWidth, 0);
             var swatches = song.CoverColors ?? FoliaCoverPalette.Extract(song.CoverRgba, song.CoverWidth, song.CoverHeight, token);
             Vector3 ink, accent, waiting, background;
             if (swatches.Length > 0)
@@ -91,7 +100,7 @@ internal sealed partial class FoliaMachi
             }
             _lit = song.IsLightTheme ? Vector3.Lerp(new(.16f, .06f, .03f), song.Palette[3], .30f)
                 : Vector3.Lerp(new(1, .37f, .09f), song.Palette[3], .20f);
-            _tickerColor = accent;
+            _translationInk = sceneId == "kowloon" ? Vector3.One : accent;
             var lumaWeights = new Vector3(.2126f, .7152f, .0722f);
             Vector3 hue = LinearInk(ink);
             Vector3 accentHue = LinearInk(accent);
@@ -128,32 +137,25 @@ internal sealed partial class FoliaMachi
             _sweepInk = new Vector3(.005f) + oppositeHue * .048f;
             _rows = new Row[atlas.Lines.Length][];
             _wordSweep = new Vector2[_rows.Length][];
-            // Slot zero belongs to the song card. Each lyric cue starts its own carousel.
-            _tickerPages = new ReadOnlyMemory<FoliaPreparedGlyph>[atlas.Lines.Length + 1][];
-            atlas.CharacterGlyphs.TryGetValue(" ", out var space);
-            _tickerPages[0] = PaginateTicker(atlas.Title, atlas.Artist, space, token);
-            _next = new int[_rows.Length];
-            int next = -1;
-            for (int i = _rows.Length - 1; i >= 0; i--)
+            _translationRows = new Row[_rows.Length][];
+            var translationSize = new Vector2(_translationWidth, TranslationUvHeight);
+            FoliaGlyph? space = atlas.CharacterGlyphs.TryGetValue(" ", out var blank) ? blank : null;
+            for (int i = 0; i < _rows.Length; i++)
             {
                 token.ThrowIfCancellationRequested();
                 FoliaPreparedLine line = atlas.Lines[i];
-                _next[i] = next;
-                if (IsLyric(line.Source))
-                    next = i;
-                _rows[i] = LayoutRows(line, _boardHeight, token);
+                _rows[i] = LayoutRows(line.Glyphs, line.Width, new(PanelWidth, _boardHeight), 3, token);
                 _wordSweep[i] = PrepareWordSweep(line);
-                var translation = line.Translation;
-                _tickerPages[i + 1] = sceneId != "kowloon" && _next[i] >= 0
-                    ? PaginateTicker(atlas.Lines[_next[i]].Glyphs, translation, space, token)
-                    : translation.Length > 0 ? PaginateTicker(translation, [], space, token) : _tickerPages[0];
+                _translationRows[i] = string.IsNullOrWhiteSpace(line.Source.Translation) ? []
+                    : LayoutTranslation(line.Translation, line.TranslationWidth, translationSize, token, space);
             }
         }
 
         internal int LyricTarget(int activeLine) =>
             activeLine >= 0 && IsLyric(_atlas.Lines[activeLine].Source) ? activeLine : -1;
 
-        internal int WritePanel(Span<FoliaInstance> output, int target, double position, double ambientTime, float scale, bool showContent = true)
+        internal int WritePanel(Span<FoliaInstance> output, int target, double position, double ambientTime, float scale,
+            bool showContent = true, bool showTranslation = true)
         {
             var painter = new FoliaPainter(output, PanelWidth, PanelHeight);
             painter.Shape(3, 0, 0, PanelWidth, BoardHeight, _boardBackground, 1);
@@ -182,28 +184,23 @@ internal sealed partial class FoliaMachi
                 output[i].Rect.W *= boardScale;
             }
 
-            WriteTicker(ref painter, target, position);
-            int endTicker = painter.Count;
-            MarkBand(output, endBoard, endTicker, 1);
-            bool neon = SceneId == "kowloon";
-            Vector3 ink = SceneId == "konbini" ? new(.012f, .017f, .022f) : _lit;
-            if (SceneId == "station")
-                WriteMotelTitle(ref painter, output);
-            else if (SceneId == "cruise")
-                WriteStretchedMetadata(ref painter, output, _atlas.Title, _atlas.TitleWidth, 421.5f, 4.40f / .56f, new(.97f, .92f, .78f));
-            else
-                WriteMetadata(ref painter, _atlas.Title, _atlas.TitleWidth, BoardHeight + TickerHeight, ink, false);
+            bool hologram = SceneId == "kowloon";
+            if (!hologram && showTranslation)
+                WriteTranslation(ref painter, output, target, BoardHeight + TranslationHeight * .5f);
+            int endTranslation = painter.Count;
+            MarkBand(output, endBoard, endTranslation, 1);
+            WriteTitleSign(ref painter, output);
             int endTitle = painter.Count;
-            MarkBand(output, endTicker, endTitle, 2);
+            MarkBand(output, endTranslation, endTitle, 2);
             if (SceneId == "cruise")
-                WriteStretchedMetadata(ref painter, output, _atlas.Artist, _atlas.ArtistWidth, 461.5f, 3.40f / .44f, new(.94f, .78f, .48f));
+                WriteStretchedMetadata(ref painter, output, _atlas.Artist, _atlas.ArtistWidth, 461.5f, 3.40f * .92f / .44f, new(.94f, .78f, .48f));
             else
-                WriteMetadata(ref painter, _atlas.Artist, _atlas.ArtistWidth, BoardHeight + TickerHeight + MetadataHeight,
-                    SceneId == "station" ? new(.012f, .017f, .022f) : new(.06f, .025f, .018f), neon);
+                WriteMetadata(ref painter, _atlas.Artist, _atlas.ArtistWidth, BoardHeight + TranslationHeight + MetadataHeight,
+                    SceneId == "station" ? new(.012f, .017f, .022f) : new(.06f, .025f, .018f), hologram);
             int endArtist = painter.Count;
             MarkBand(output, endTitle, endArtist, 3);
-            if (neon)
-                WriteHologram(ref painter, output, target);
+            if (hologram && showTranslation)
+                WriteTranslation(ref painter, output, target, PanelHeight - TranslationHeight * .5f);
             else if (SceneId == "station")
                 WriteStationPylon(ref painter, target, position);
             MarkBand(output, endArtist, painter.Count, 4);
@@ -241,7 +238,7 @@ internal sealed partial class FoliaMachi
             float widest = 0;
             foreach (ref readonly Row row in rows)
                 widest = Math.Max(widest, row.Width);
-            float fill = rows.Length == 1 ? .56f : .86f / (Math.Max(1, rows.Length) * LineGap);
+            float fill = VerticalFill(rows.Length);
             float font = Fit(widest, _boardHeight * fill * scale);
             float rowHeight = font * LineGap;
             float y = (_boardHeight - rowHeight * rows.Length) * .5f + rowHeight * .5f;
@@ -333,98 +330,51 @@ internal sealed partial class FoliaMachi
 
         private static float EncodeInk(float value) => value <= .0031308f ? value * 12.92f : 1.055f * MathF.Pow(value, 1 / 2.4f) - .055f;
 
-        private static ReadOnlyMemory<FoliaPreparedGlyph>[] PaginateTicker(FoliaPreparedGlyph[] first,
-            FoliaPreparedGlyph[] second, FoliaGlyph space, CancellationToken token)
+        private void WriteTranslation(ref FoliaPainter painter, Span<FoliaInstance> output, int target, float center)
         {
-            var pages = new List<ReadOnlyMemory<FoliaPreparedGlyph>>();
-            Append(first);
-            Append(second);
-            return pages.ToArray();
-
-            void Append(FoliaPreparedGlyph[] text)
+            if (target < 0) return;
+            var rows = _translationRows[target].AsSpan();
+            if (rows.IsEmpty) return;
+            var text = _atlas.Lines[target].Translation.AsSpan();
+            float widest = 0;
+            foreach (ref readonly Row row in rows)
+                widest = Math.Max(widest, row.Width);
+            float font = Fit(widest, TranslationUvHeight * VerticalFill(rows.Length), _translationWidth);
+            float rowHeight = font * LineGap;
+            float y = center - (rows.Length - 1) * rowHeight * .5f;
+            int start = painter.Count;
+            foreach (ref readonly Row row in rows)
             {
-                const float Width = PanelWidth * (1 - 2 * BoardMargin) / TickerFont;
-                int start = 0;
-                while (start < text.Length)
-                {
-                    token.ThrowIfCancellationRequested();
-                    if (text[start].Glyph == space) { start++; continue; }
-                    int end = start + 1, lastBreak = start;
-                    while (end < text.Length)
-                    {
-                        if (text[end - 1].Word != text[end].Word || text[end].Glyph == space)
-                            lastBreak = end;
-                        if (text[end].Offset + text[end].Glyph.Advance - text[start].Offset > Width)
-                        {
-                            if (lastBreak > start) end = lastBreak;
-                            break;
-                        }
-                        end++;
-                    }
-                    int visibleEnd = end;
-                    while (visibleEnd > start + 1 && text[visibleEnd - 1].Glyph == space) visibleEnd--;
-                    pages.Add(text.AsMemory(start, visibleEnd - start));
-                    start = end;
-                }
+                float x = (PanelWidth - row.Width * font) * .5f - row.Offset * font;
+                PaintText(ref painter, text[row.Start..row.End], x, y, font, _translationInk);
+                y += rowHeight;
             }
+            StretchBand(output[start..painter.Count], PanelWidth / _translationWidth);
         }
 
-        private void WriteTicker(ref FoliaPainter painter, int target, double position)
+        private void WriteTitleSign(ref FoliaPainter painter, Span<FoliaInstance> output)
         {
-            var pages = _tickerPages[target + 1];
-            if (pages.Length == 0) return;
-            double elapsed = target < 0 ? position : position - _atlas.Lines[target].Source.Start;
-            int index = (int)(Math.Floor(Math.Max(0, elapsed) / TickerPageSeconds) % pages.Length);
-            var page = pages[index].Span;
-            float width = page[^1].Offset + page[^1].Glyph.Advance - page[0].Offset;
-            float font = Fit(width, TickerFont);
-            float x = (PanelWidth - width * font) * .5f - page[0].Offset * font;
-            PaintText(ref painter, page, x, BoardHeight + TickerHeight * .5f, font, _tickerColor);
+            var (aspect, ink) = SceneId switch
+            {
+                // The exporter maps the full text band to the usable width inside the side artwork.
+                "konbini" => (4.55f / .44f, new Vector3(.012f, .017f, .022f)),
+                "kowloon" => (2.95f / .46f, _lit),
+                "station" => (2.1f * .92f / .62f, new Vector3(.29f, .67f, 1)),
+                _ => (4.40f * .92f / .56f, new Vector3(.97f, .92f, .78f))
+            };
+            WriteStretchedMetadata(ref painter, output, _atlas.Title, _titleSignBounds.Width, 421.5f, aspect, ink, _titleSignBounds.Left);
         }
-
-        private void WriteMotelTitle(ref FoliaPainter painter, Span<FoliaInstance> output) =>
-            WriteStretchedMetadata(ref painter, output, _atlas.Title, _atlas.TitleWidth, 421.5f, 2.1f / .62f, new(.29f, .67f, 1));
 
         private static void WriteStretchedMetadata(ref FoliaPainter painter, Span<FoliaInstance> output,
-            ReadOnlySpan<FoliaPreparedGlyph> glyphs, float width, float centerY, float physicalAspect, Vector3 color)
+            ReadOnlySpan<FoliaPreparedGlyph> glyphs, float width, float centerY, float physicalAspect, Vector3 color, float left = 0)
         {
             if (glyphs.IsEmpty) return;
-            // Band 2/3 uses 38 rows inside horizontal margins; Stretch compensates for wide plaques.
-            float stretch = PanelWidth / (38 * physicalAspect * .92f);
+            // The normalized UV samples 38 rows of the band, regardless of the plaque's aspect.
+            float stretch = PanelWidth / (38 * physicalAspect);
             float font = Math.Min(38 * .62f, PanelWidth * .86f / (.92f * stretch * Math.Max(1, width)));
             int start = painter.Count;
-            PaintCentered(ref painter, glyphs, width, centerY, font, color);
+            PaintText(ref painter, glyphs, (PanelWidth - width * font) * .5f - left * font, centerY, font, color);
             StretchBand(output[start..painter.Count], stretch);
-        }
-
-        private void WriteHologram(ref FoliaPainter painter, Span<FoliaInstance> output, int target)
-        {
-            const float Stretch = PanelWidth / (78 * (3f / 1.1f));
-            int next = target < 0 ? -1 : _next[target];
-            var line = next >= 0 ? _atlas.Lines[next] : null;
-            ReadOnlySpan<FoliaPreparedGlyph> text = line is null ? [] : line.Glyphs;
-            float width = line?.Width ?? 0;
-            if (text.IsEmpty && target >= 0)
-            {
-                text = _atlas.Lines[target].Translation;
-                width = _atlas.Lines[target].TranslationWidth;
-            }
-            bool card = text.IsEmpty;
-            if (card)
-            {
-                text = _atlas.Title;
-                width = _atlas.TitleWidth;
-            }
-            bool subtitle = card && _atlas.Artist.Length > 0;
-            float font = Math.Min(78 * .30f, PanelWidth * .88f / (Stretch * Math.Max(1, width)));
-            int start = painter.Count;
-            PaintCentered(ref painter, text, width, subtitle ? 515 : 526, font, Vector3.One);
-            if (subtitle)
-            {
-                float artistFont = Math.Min(font * .7f, PanelWidth * .88f / (Stretch * Math.Max(1, _atlas.ArtistWidth)));
-                PaintCentered(ref painter, _atlas.Artist, _atlas.ArtistWidth, 539, artistFont, new(.70f));
-            }
-            StretchBand(output[start..painter.Count], Stretch);
         }
 
         private static void StretchBand(Span<FoliaInstance> instances, float stretch)
@@ -474,32 +424,54 @@ internal sealed partial class FoliaMachi
             }
         }
 
-        private static float Fit(float width, float limit) => Math.Min(limit, PanelWidth * (1 - 2 * BoardMargin) / Math.Max(1, width));
+        private static float Fit(float width, float limit, float panelWidth = PanelWidth) =>
+            Math.Min(limit, panelWidth * (1 - 2 * BoardMargin) / Math.Max(1, width));
 
-        private static Row[] LayoutRows(FoliaPreparedLine line, float boardHeight, CancellationToken token)
+        private static float VerticalFill(int rows) => rows == 1 ? .56f : .86f / (Math.Max(1, rows) * LineGap);
+
+        private static Row[] LayoutTranslation(ReadOnlySpan<FoliaPreparedGlyph> glyphs, float textWidth, Vector2 size,
+            CancellationToken token, FoliaGlyph? space)
         {
-            var glyphs = line.Glyphs.AsSpan();
+            var rows = LayoutRows(glyphs, textWidth, size, 2, token, space);
+            for (int i = 0; i < rows.Length; i++)
+            {
+                ref Row row = ref rows[i];
+                // Bearing overhangs can extend beyond the advance of the first and last glyphs.
+                var bounds = FoliaTextBounds.Measure(glyphs[row.Start..row.End]);
+                row = row with { Offset = bounds.Left, Width = bounds.Width };
+            }
+            return rows;
+        }
+
+        private static Row[] LayoutRows(ReadOnlySpan<FoliaPreparedGlyph> glyphs, float textWidth, Vector2 size,
+            int maxRows, CancellationToken token, FoliaGlyph? space = null)
+        {
             if (glyphs.IsEmpty) return [];
             Span<Row> best = stackalloc Row[3];
             Span<Row> candidate = stackalloc Row[3];
             float score = 0;
             int chosen = 1;
-            for (int count = 1; count <= 3 && count <= glyphs.Length; count++)
+            for (int count = 1; count <= maxRows && count <= glyphs.Length; count++)
             {
                 int first = 0;
                 for (int row = 0; row < count; row++)
                 {
                     int end = row == count - 1 ? glyphs.Length :
-                        FindBreak(glyphs, first, glyphs.Length - (count - row - 1), line.Width * (row + 1) / count, token);
-                    float width = glyphs[end - 1].Offset + glyphs[end - 1].Glyph.Advance - glyphs[first].Offset;
-                    candidate[row] = new(first, end, glyphs[first].Offset, width);
+                        FindBreak(glyphs, first, glyphs.Length - (count - row - 1), textWidth * (row + 1) / count, token, space);
+                    int left = first, right = end;
+                    if (space is { } blank)
+                    {
+                        while (left + 1 < right && glyphs[left].Glyph == blank) left++;
+                        while (left + 1 < right && glyphs[right - 1].Glyph == blank) right--;
+                    }
+                    float width = glyphs[right - 1].Offset + glyphs[right - 1].Glyph.Advance - glyphs[left].Offset;
+                    candidate[row] = new(left, right, glyphs[left].Offset, width);
                     first = end;
                 }
                 float widest = 0;
                 foreach (ref readonly Row row in candidate[..count])
                     widest = Math.Max(widest, row.Width);
-                float fill = count == 1 ? .56f : .86f / (count * LineGap);
-                float nextScore = Fit(widest, boardHeight * fill) * (count is 1 ? 1 : count is 2 ? .94f : .84f);
+                float nextScore = Fit(widest, size.Y * VerticalFill(count), size.X) * (count is 1 ? 1 : count is 2 ? .94f : .84f);
                 if (nextScore <= score) continue;
                 candidate[..count].CopyTo(best);
                 score = nextScore;
@@ -508,14 +480,17 @@ internal sealed partial class FoliaMachi
             return best[..chosen].ToArray();
         }
 
-        private static int FindBreak(ReadOnlySpan<FoliaPreparedGlyph> glyphs, int start, int maximum, float target, CancellationToken token)
+        private static int FindBreak(ReadOnlySpan<FoliaPreparedGlyph> glyphs, int start, int maximum, float target,
+            CancellationToken token, FoliaGlyph? space)
         {
             int selected = start + 1;
             float best = float.PositiveInfinity;
             for (int i = selected; i <= maximum; i++)
             {
                 if ((i & 255) == 0) token.ThrowIfCancellationRequested();
-                float penalty = glyphs[i - 1].Word == glyphs[i].Word ? .8f : 0;
+                bool wordBreak = glyphs[i - 1].Word != glyphs[i].Word
+                    || space is { } blank && (glyphs[i - 1].Glyph == blank || glyphs[i].Glyph == blank);
+                float penalty = wordBreak ? 0 : .8f;
                 float error = MathF.Abs(target - glyphs[i].Offset) + penalty;
                 if (error >= best) continue;
                 best = error;

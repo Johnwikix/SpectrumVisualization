@@ -22,8 +22,8 @@ The donor extraction culls or decimates repeated hardware details in Blender. Cl
 | Scene | Indexed vertices | Triangles | Sign and surface atlas | Analytic lights | Actors | Brotli bytes |
 | --- | ---: | ---: | --- | ---: | ---: | ---: |
 | Convenience store | 380,271 | 272,734 | 2048 × 1215 | 0 | 10 | 3,414,885 |
-| Gas station | 486,235 | 361,738 | 2048 × 1626 | 2 | 4 | 4,265,142 |
-| Kowloon | 473,023 | 322,056 | 2048 × 1022 | 5 | 1 | 3,843,419 |
+| Gas station | 487,163 | 361,290 | 2048 × 1626 | 2 | 4 | 4,268,937 |
+| Kowloon | 472,867 | 321,754 | 2048 × 1022 | 5 | 1 | 3,841,176 |
 | Ocean cruise | 580,836 | 598,852 | 2048 × 510 | 0 | 5 | 5,232,327 |
 
 The cruise water uses 131,072 triangles. The central 128 × 128 cells measure 0.22 scene units per side. Beyond the central patch, 96 concentric square rings of 512 vertices extend to ±188 scene units. Ocean UV.x encodes the local sampling interval divided by 64 so the displacement shader can filter wavelengths at each vertex.
@@ -58,7 +58,9 @@ node Build/FoliaMachi/sync.mjs <folia-major-checkout> .tools/rainy-corner-props.
 node Build/FoliaMachi/pack-cruise.mjs .tools/cruise-raw External/Folia/Machi/cruise.machi.br
 ```
 
-The exporter uses headless Chromium for the upstream Canvas 2D signage. Its page is fulfilled locally and the context is offline. Microsoft YaHei is the reference typeface for the fixed sign canvas. The app consumes the Brotli assets directly. It uses the prepared Spectrum font for the live karaoke board, ticker, title, artist, Kowloon hologram and station price-board progress display. The station's vacancy sign stores both original Canvas faces in its static atlas and selects the lit NO during a chorus.
+Pass `--preserve-sign-atlas` to the town exporter for geometry-only revisions. It reuses the existing atlas pixels after checking the dimensions and packed coordinates of the static sign meshes.
+
+The exporter uses headless Chromium for the upstream Canvas 2D signage. Its page is fulfilled locally and the context is offline. Microsoft YaHei is the reference typeface for the fixed sign canvas. The app consumes the Brotli assets directly. It uses the prepared Spectrum font for the live karaoke board, translation displays, song title, artist and station price-board progress display. The cruise strip, convenience store ad panel, both taxi roof screens and Kowloon hologram show the current lyric's translation. They stay blank when no translation is available for display. The station's vacancy sign stores both original Canvas faces in its static atlas and selects the lit NO during a chorus.
 
 `MCH4` stores a little-endian header, framing points, actor ranges and pivots, analytic light parameters, packed vertices, indices and an RGBA8 atlas. Positions use metres with Y up. The packed geometry stores sRGB colors, four-bit roughness and four-bit metalness. Material 13 adds a dielectric clearcoat over the vehicle pigment layer. The final 258 atlas rows hold filtered, repeating asphalt, paving, masonry, concrete and standing-seam tiles. Their channels encode reflectance variation, two relief slopes and roughness variation. The DXR shader samples the tiles in world space. Dynamic text has separate UV coordinates.
 

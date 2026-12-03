@@ -12,6 +12,7 @@ import { sceneColors } from 'spectrum-colors';
 const atlasWidth = 2048;
 const stride = 32;
 const ignored = new Set(['Steam', 'LightCones', 'ReflectionWindow', 'Hologram/beam', 'HeadlightPool', 'TaxiLamp']);
+const removedKowloonTicker = new Set(['Bar/ticker', 'TickerBox']);
 const panelHeight = 560;
 const maxSceneTriangles = 600_000;
 
@@ -20,16 +21,23 @@ function modelFactory(batches, materials) {
     return name => {
         if (!templates.has(name)) {
             const root = new THREE.Group();
-            for (const { material: surface, vertices, indices } of batches[name]) {
+            for (const { material: surface, vertices, indices, hasUv } of batches[name]) {
                 const geometry = new THREE.BufferGeometry();
-                const buffer = new THREE.InterleavedBuffer(new Float32Array(Uint8Array.fromBase64(vertices).buffer), 6);
+                const buffer = new THREE.InterleavedBuffer(new Float32Array(Uint8Array.fromBase64(vertices).buffer), hasUv ? 8 : 6);
                 geometry.setAttribute('position', new THREE.InterleavedBufferAttribute(buffer, 3, 0));
                 geometry.setAttribute('normal', new THREE.InterleavedBufferAttribute(buffer, 3, 3));
+                if (hasUv) geometry.setAttribute('uv', new THREE.InterleavedBufferAttribute(buffer, 2, 6));
                 geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(Uint8Array.fromBase64(indices).buffer), 1));
                 const material = new THREE.MeshStandardMaterial({color: new THREE.Color().fromArray(surface.color),
                     roughness: surface.roughness, metalness: surface.metalness});
                 material.name = surface.name;
                 material.userData.machiKind = surface.kind;
+                if (surface.kind === 6) {
+                    geometry.computeBoundingBox();
+                    const size = geometry.boundingBox.getSize(new THREE.Vector3());
+                    const rows = 16;
+                    material.userData.machiLedCells = new THREE.Vector2(Math.round(rows * size.x / size.y), rows);
+                }
                 if (surface.emission) material.userData.rainyCorner = {...surface, baseColor: surface.color};
                 const mesh = new THREE.Mesh(geometry, materials.track(material));
                 mesh.name = name + '/' + surface.name;
@@ -333,7 +341,8 @@ function collectScene(id, scene, blend) {
     const colors = sceneColors[id];
     scene.root.updateMatrixWorld(true);
     const visit = (object, actor = null) => {
-        if ((!object.visible && actor?.kind !== 5) || ignored.has(object.name) || object.name.startsWith('Pool/')) return;
+        if ((!object.visible && actor?.kind !== 5) || ignored.has(object.name) || object.name.startsWith('Pool/') ||
+            (id === 'kowloon' && removedKowloonTicker.has(object.name))) return;
         if (!actor) {
             const kind = object.name === 'Door/left' ? 1 : object.name === 'Door/right' ? 2 :
                 object.name === 'Fan' ? 3 : /^Nobori\d+$/.test(object.name) ? 4 : object.name === 'Traffic' ? 5 :
@@ -406,7 +415,8 @@ function collectScene(id, scene, blend) {
                     const draws = actor?.draws ?? staticDraws;
                     const boardCells = material.uniforms?.uCells?.value;
                     const dots = material.uniforms?.uDots?.value;
-                    const cells = kind === 2 ? boardCells : kind === 6 ? new THREE.Vector2(Math.floor(dots * material.uniforms.uAspect.value), dots) : null;
+                    const cells = kind === 2 ? boardCells : kind === 6 ? material.userData.machiLedCells ??
+                        new THREE.Vector2(Math.floor(dots * material.uniforms.uAspect.value), dots) : null;
                     draws.push({ geo, kind, gain, color: color.clone(), transform, texture, alternative, cells, surface,
                         emission: fixture?.emission, bulbPhase: kind === 12 ? i % 4 : 0, name: object.name, materialName: name });
                     vertexCount += geo.attributes.position.count;
