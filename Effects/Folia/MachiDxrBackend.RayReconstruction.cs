@@ -80,7 +80,7 @@ internal sealed unsafe partial class MachiDxrBackend
     }
 
     private bool TryRayReconstruction(ID3D12GraphicsCommandList commands, in MachiCamera camera,
-        ID3D12Resource output, in TemporalFrame temporal, float seconds)
+        ID3D12Resource output, in TemporalFrame temporal, float seconds, MachiReconstructionTiming timing)
     {
         RayReconstructionFrame frame = new()
         {
@@ -96,12 +96,14 @@ internal sealed unsafe partial class MachiDxrBackend
             NormalRoughness = Signal(MachiDxrSignal.LinearNormal).NativePointer, SpecularHitDistance = Signal(MachiDxrSignal.SpecularDistance).NativePointer, ReflectionMotion = Signal(MachiDxrSignal.ReflectionMotion).NativePointer,
             WorldToView = camera.View, ViewToClip = camera.Projection
         };
+        timing.Begin(commands);
         RayReconstructionResult = ExecuteRayReconstruction(_rayReconstruction, commands.NativePointer, &frame);
         if (RayReconstructionResult != 0)
         {
             RayReconstructionAvailable = false;
             return false;
         }
+        timing.End(commands);
         RayReconstructionDispatchCount++;
         return true;
     }
@@ -134,11 +136,12 @@ internal sealed unsafe partial class MachiDxrBackend
     }
 
     private bool TrySuperResolution(ID3D12GraphicsCommandList commands, ID3D12Resource output, in MachiCamera camera,
-        in TemporalFrame temporal, float seconds, bool denoised)
+        in TemporalFrame temporal, float seconds, bool denoised, MachiReconstructionTiming timing)
     {
         var lens = new TemporalCamera(FoliaMachi.Near, FoliaMachi.Far, camera.VerticalFieldOfView);
         var depth = denoised ? Signal(MachiDxrSignal.ReconstructionDepth) : SurfaceDepth;
         var motion = Signal(denoised ? MachiDxrSignal.ReconstructionMotion : MachiDxrSignal.Motion);
+        timing.Begin(commands);
         SuperResolutionResult = _superResolution!.Execute(commands, _resolveInput!, depth, motion, null, output, lens, temporal, seconds);
         // XeSS leaves descriptor bindings on this list. Discard them before the
         // fallback compute dispatch or the caller's graphics passes.
@@ -149,6 +152,7 @@ internal sealed unsafe partial class MachiDxrBackend
             App.WriteCrashLog("Machi super resolution dispatch", $"{_superResolutionMode} failed ({SuperResolutionResult}).", null);
             return false;
         }
+        timing.End(commands);
         SuperResolutionActive = _superResolutionMode;
         SuperResolutionDispatchCount++;
         return true;

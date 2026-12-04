@@ -217,6 +217,8 @@ See [`doc/verification/README.md`](doc/verification/README.md) and [`doc/design/
 
 This project is open-source under the **[GNU AGPL-3.0 License](LICENSE.txt)**. Folia’s lyric modes, animated backgrounds, shot planning and palette algorithms are adapted from [folia-major](https://github.com/chthollyphile/folia-major). The application prepares plans in C# when the song, font or viewport changes. The D3D12 renderer consumes these plans and runs HLSL each frame. Distributing or network-serving a modified version requires providing the corresponding complete source under AGPL-3.0.
 
+The asset provenance notes list the generators for the Hanabi catalog, Nebbia icons and Machi scenes, along with the frozen baseline for pixel comparisons. [Folia provenance](External/Folia/NOTICE.md)
+
 ### References & Inspiration
 
 The source repository retains upstream scripts for synchronization and regression comparisons. Spectrum implements the per-mode D3D12 renderers, MTSDF glyph pipeline, HDR output, SMTC and lyric adapters, Machi DXR backend, NRD / DLSS Ray Reconstruction integration and Blender sets. Machi’s framing points, signs and weather parameters come from upstream.

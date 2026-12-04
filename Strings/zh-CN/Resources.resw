@@ -363,7 +363,7 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="WallpaperButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>切换此窗口的壁纸模式。可通过托盘恢复窗口。</value></data>
   <data name="RenderDebugAa" xml:space="preserve"><value>抗锯齿 / 重建 GPU</value></data>
   <data name="RenderDebugAaOutput" xml:space="preserve"><value>抗锯齿＋输出 GPU</value></data>
-  <data name="RenderDebugHardwareCpu" xml:space="preserve"><value>CPU {0}（进程 {1}）| 频率 {2} | 功耗 {3}</value></data>
+  <data name="RenderDebugHardwareCpu" xml:space="preserve"><value>CPU {0}（进程 {1}）| 频率 {2} | 封装功耗 {3}</value></data>
   <data name="RenderDebugHardwareGpu" xml:space="preserve"><value>GPU {0}（进程 {1}）| 频率 {2} | 功耗 {3} | 温度 {4}</value></data>
   <data name="RenderDebugHardwareMemory" xml:space="preserve"><value>显存 {0}（进程 {1}）| 内存 {2} | GC {3}（G0/1/2: {4}/{5}/{6}）</value></data>
   <data name="FoliaEffectName" xml:space="preserve"><value>辞曲新境</value></data>

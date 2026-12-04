@@ -65,7 +65,8 @@ public sealed class RenderDebugViewModel : ObservableObject, IDisposable
         }
         else
         {
-            string aa = frame.Mode == ReconstructionMode.Dlss ? $"DLSS {frame.DlssPreset?.ToUpperInvariant()}" : frame.Mode.ToString();
+            string aa = frame.RayReconstruction ? "DLSS RR"
+                : frame.Mode == ReconstructionMode.Dlss ? $"DLSS {frame.DlssPreset?.ToUpperInvariant()}" : frame.Mode.ToString();
             string timing = sample.AntialiasMilliseconds is double milliseconds ? $"{milliseconds:F3} ms" : "—";
             string timingLabel = _resources.GetString(frame.Mode == ReconstructionMode.Fxaa ? "RenderDebugAaOutput" : "RenderDebugAa");
             renderBlock = string.Format(CultureInfo.CurrentCulture, _resources.GetString("RenderDebugGpu"),

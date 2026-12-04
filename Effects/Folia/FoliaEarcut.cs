@@ -6,7 +6,7 @@ using System.Threading;
 namespace WinExSpectrumTest.Effects.Folia;
 
 /// <summary>Triangulates Folia's flat two-dimensional rings in the order used by its bundled Earcut.</summary>
-/// <remarks>Port of Mapbox Earcut (ISC), as included in Folia's native-layout.js. See External/Folia/Earcut-LICENSE.txt.</remarks>
+/// <remarks>Port of Mapbox Earcut (ISC) from the frozen Folia layout bundle. See External/Folia/Earcut-LICENSE.txt.</remarks>
 internal static class FoliaEarcut
 {
     internal static int[] Triangulate(ReadOnlySpan<double> points, ReadOnlySpan<int> holes, CancellationToken token)

@@ -48,21 +48,23 @@ Printed textures supply diffuse color with zero emission. The motel arrow bulbs 
 
 ## Regeneration
 
-Use the pinned Folia Major checkout with its dependencies installed, Blender 5.2.4 LTS, Node.js 26 and a Chromium executable supported by Playwright. Run these commands from the Spectrum repository root.
+Use the pinned Folia Major checkout with its dependencies installed, Blender 5.2.4 LTS, .NET 10 or newer and a Chromium executable. The town exporter uses Node.js 26 and the upstream Vite installation to load the upstream TypeScript scene factories. Run these commands from the Spectrum repository root.
 
 ```powershell
 & <blender.exe> --background --disable-autoexec <RainyCorner.blend> --python Build/FoliaMachi/extract-rainy-corner.py -- .tools/rainy-corner-props.json
 & <blender.exe> --background --factory-startup --python-exit-code 1 --python Build/FoliaMachi/author.py -- .tools/machi-models
-node Build/FoliaMachi/sync.mjs <folia-major-checkout> .tools/rainy-corner-props.json .tools/machi-models [chromium-executable]
+dotnet run --project Build/FoliaMachi/FoliaMachiAssets.csproj -c Release -- sync-towns <folia-major-checkout> .tools/rainy-corner-props.json .tools/machi-models [chromium-executable]
 
-# Ocean cruise (standalone Blender source + Node.js MCH4 packer):
+# Ocean cruise
 & <blender.exe> --background --factory-startup --python-exit-code 1 --python Build/FoliaMachi/cruise.py -- .tools/cruise-raw
-node Build/FoliaMachi/pack-cruise.mjs .tools/cruise-raw External/Folia/Machi/cruise.machi.br
+dotnet run --project Build/FoliaMachi/FoliaMachiAssets.csproj -c Release -- pack-cruise .tools/cruise-raw External/Folia/Machi/cruise.machi.br
 ```
 
 Pass `--preserve-sign-atlas` to the town exporter for geometry-only revisions. It reuses the existing atlas pixels after checking the dimensions and packed coordinates of the static sign meshes.
 
-The exporter uses headless Chromium for the upstream Canvas 2D signage. Its page is fulfilled locally and the context is offline. Microsoft YaHei is the reference typeface for the fixed sign canvas. The app consumes the Brotli assets directly. It uses the prepared Spectrum font for the live karaoke board, translation displays, song title, artist and station price-board progress display. The cruise strip, convenience store ad panel, both taxi roof screens and Kowloon hologram show the current lyric's translation. They stay blank when no translation is available for display. The station's vacancy sign stores both original Canvas faces in its static atlas and selects the lit NO during a chorus.
+Use `--output <directory>` to write the three assets and generated weather source under a separate directory with the same repository layout.
+
+Headless Chromium reads the upstream scene graph and rasterizes its Canvas 2D signage in a disposable local profile. Microsoft YaHei is the reference typeface for the fixed sign canvas. The C# exporter fits the Blender models, bakes the texture atlas and weather layout, and writes the Brotli assets the app consumes. The app uses the prepared Spectrum font for the live karaoke board, translation displays, song title, artist and station price-board progress display. The cruise strip, convenience store ad panel, both taxi roof screens and Kowloon hologram show the current lyric's translation. They stay blank when no translation is available for display. The station's vacancy sign stores both original Canvas faces in its static atlas and selects the lit NO during a chorus.
 
 `MCH4` stores a little-endian header, framing points, actor ranges and pivots, analytic light parameters, packed vertices, indices and an RGBA8 atlas. Positions use metres with Y up. The packed geometry stores sRGB colors, four-bit roughness and four-bit metalness. Material 13 adds a dielectric clearcoat over the vehicle pigment layer. The final 258 atlas rows hold filtered, repeating asphalt, paving, masonry, concrete and standing-seam tiles. Their channels encode reflectance variation, two relief slopes and roughness variation. The DXR shader samples the tiles in world space. Dynamic text has separate UV coordinates.
 

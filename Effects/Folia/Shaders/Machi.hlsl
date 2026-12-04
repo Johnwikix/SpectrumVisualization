@@ -7,7 +7,8 @@ struct SteamEmitter {
 };
 cbuffer MachiPost : register(b1) {
     row_major float4x4 Camera, RayBasis;
-    float4 HorizonMist, Weather, Scene; // Scene.w: 0 SDR, 1 HDR, 2 HDR with neon core coverage.
+    float4 HorizonMist, Weather;
+    float4 Scene; // Vertical view tangent, weather time, lightning, HDR mode with optional neon coverage.
     float3 SkyTop;
     float FocusDistance;
     float4 Precipitation, RoofY, Roofs[4], Glints[3], Drips[192];
@@ -61,7 +62,8 @@ float4 AtmospherePS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     if (depth>=1) return float4(SkyAtmosphere(background,uv),1);
 
     float distance=ViewDistance(depth);
-    float3 world=RayBasis[3].xyz+CameraRay(uv)*distance;
+    float3 eye=RayBasis[3].xyz, ray=CameraRay(uv);
+    float3 world=eye+ray*distance;
     bool isCruise=SteamSunRadiance.w>.5;
     // The ray-traced water already fades to the sky at the end of the mesh.
     // Applying atmospheric colour by a depth threshold would put its edge back.
@@ -69,23 +71,31 @@ float4 AtmospherePS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     float horizon=isCruise ? OceanHorizonBlend(world.xz,(distance-nearDistance)/(ViewDistance(1)-nearDistance)) : 0;
     if (horizon>=1) return float4(SkyAtmosphere(background,uv),1);
 
+    float fogDistance=distance;
+    float3 fogPoint=world;
+    if (isCruise && Weather.z>.08 && eye.y>1.65 && ray.y<-.001) {
+        // Sea mist follows the mean waterline. A crest should shade and reflect
+        // with its real geometry without cutting a moving groove into the fog.
+        float seaLevelWeight=(1-smoothstep(.65,1.65,world.y))*smoothstep(.08,.34,Weather.z);
+        fogDistance=lerp(distance,-eye.y/ray.y,seaLevelWeight);
+        fogPoint=eye+ray*fogDistance;
+    }
     float2 wind=float2(.04,.024)*Scene.y;
-    float drift=.65*Fbm(world.xz*.32+wind)+.35*Fbm(world.xz*.9-wind*1.7);
-    float h=max(world.y,0);
+    float drift=.65*Fbm(fogPoint.xz*.32+wind)+.35*Fbm(fogPoint.xz*.9-wind*1.7);
+    float h=max(fogPoint.y,0);
     float3 mist=HorizonMist.rgb*(1.35-.4*Weather.w);
     float weatherFog=isCruise?saturate((Weather.z-.28)*2.5):1;
     float groundFog=saturate((.65*Weather.z+.025*Weather.x)*exp(-h/.55)*(.35+.9*drift));
     if (isCruise) {
-        // Integrate a layer of sea mist along the view ray. Sampling density
-        // only at the final triangle imprints wave slopes into the fog.
-        float eye=max(RayBasis[3].y,0), scaleHeight=2.8;
-        float altitude=(eye-h)/scaleHeight;
-        float meanDensity=abs(altitude)<.01 ? exp(-.5*(eye+h)/scaleHeight)
-            : (exp(-h/scaleHeight)-exp(-eye/scaleHeight))/altitude;
+        // Integrate the exponential height profile along the fog ray.
+        float eyeHeight=max(eye.y,0), scaleHeight=2.8;
+        float altitude=(eyeHeight-h)/scaleHeight;
+        float meanDensity=abs(altitude)<.01 ? exp(-.5*(eyeHeight+h)/scaleHeight)
+            : (exp(-h/scaleHeight)-exp(-eyeHeight/scaleHeight))/altitude;
         float extinction=(.18*weatherFog+.008*Weather.x)*(.65+.55*drift);
-        groundFog=1-exp(-extinction*meanDensity*length(world-RayBasis[3].xyz));
+        groundFog=1-exp(-extinction*meanDensity*length(fogPoint-eye));
     }
-    float offset=distance-FocusDistance;
+    float offset=fogDistance-FocusDistance;
     float farRange=isCruise
         ? lerp(smoothstep(18,155,offset),smoothstep(-10,10,offset),weatherFog)
         : (.3+.7*smoothstep(-10,10,offset));
@@ -189,8 +199,8 @@ float GroundHeight(float2 xz) {
     return y;
 }
 struct Particle {float4 pos:SV_Position;float2 uv:TEXCOORD0;nointerpolation uint kind:TEXCOORD1;float strength:TEXCOORD2;float glint:TEXCOORD3;};
-// Paired with the instance count in FoliaGpuEffect.NativeStages.
-static const uint FlakesPerLayer = 3072, DripStart = FlakesPerLayer * 2;
+// Paired with the instance count in RayscapeGpuEffect.RecordMachiWeather.
+static const uint RainParticles = 3072, SnowParticles = 6144, DripStart = RainParticles + SnowParticles;
 cbuffer WeatherDraw : register(b2) { uint FirstSkippedParticle; };
 float2 ApparentWind() {
     // The layout gives wind slant at the nominal rain terminal speed.
@@ -200,15 +210,31 @@ float2 ApparentWind() {
 float3 HullSpace(float3 world) {
     return mul((float3x3)HullToWorld, world-HullToWorld[3].xyz);
 }
+float3 WeatherPosition(float3 seed, float3 motion, out float opacity) {
+    const float centerDepth = 8;
+    // Lens parameters keep the wrap periods independent of camera rotation.
+    float diagonalSlope = length(Scene.x * float2(Screen.z / Screen.w, 1));
+    float depthRadius = clamp(10 * diagonalSlope, 1.5, 4);
+    float farDepth = centerDepth + depthRadius;
+    // Enclose the foreground frustum at any camera orientation, with room for the edge fade.
+    // The camera's right vector is horizontal, so the horizontal FOV contributes no height.
+    float horizontalRadius = length(float2(farDepth * diagonalSlope, depthRadius));
+    float verticalRadius = length(float2(farDepth * Scene.x, depthRadius));
+    float3 halfSize = float3(horizontalRadius, verticalRadius, horizontalRadius) + .7;
+    float3 center = RayBasis[3].xyz + RayBasis[2].xyz * centerDepth;
+    float3 period = 2 * halfSize;
+    // The camera selects a repeat of each world-space trajectory as the volume moves.
+    float3 local = (frac(seed + (motion - center) / period + .5) - .5) * period;
+    float3 margin = halfSize - abs(local);
+    opacity = smoothstep(0, .65, min(margin.x, min(margin.y, margin.z)));
+    return center + local;
+}
 Particle WeatherVS(uint vertex:SV_VertexID,uint id:SV_InstanceID) {
     // Keep the original particle seeds and drip indices when either layer is absent.
-    id += id >= FirstSkippedParticle ? FlakesPerLayer : 0;
+    if (id >= FirstSkippedParticle) id += FirstSkippedParticle == 0 ? RainParticles : SnowParticles;
     Particle o=(Particle)0;
-    float2 q=float2(vertex==1||vertex==2||vertex==4,vertex>=2&&vertex<=4);
-    float seed=Hash(float2(id,41)), phase=Hash(float2(id,27));
+    float2 q=float2(vertex<2,vertex&1);
     o.uv=q;
-    float2 base=(float2(Hash(float2(id,3)),Hash(float2(id,8)))*2-1)*Scene.x;
-    float3 head;
     if (id>=DripStart) {
         uint drip=(id-DripStart)*2;
         float4 d=Drips[drip], timing=Drips[drip+1];
@@ -228,54 +254,56 @@ Particle WeatherVS(uint vertex:SV_VertexID,uint id:SV_InstanceID) {
         o.pos=mul(float4(p,1),Camera);
         return o;
     }
-    bool snow=id>=FlakesPerLayer;
+    bool snow=id>=RainParticles;
     bool cruise=SteamSunRadiance.w>.5;
-    // Let the depth-tested surface intercept drops even in a wave trough.
-    float ground=cruise ? Precipitation.x-1.5 : GroundHeight(base);
-    float fall=max(.01,9.5-ground);
+    float seed=Hash(float2(id,41)), phase=Hash(float2(id,27));
     float speed=snow?.75+.45*seed:11*(.85+.3*seed);
-    float y=9.5-frac(Scene.y*speed/fall+phase)*fall;
     float2 velocity=cruise ? ApparentWind() : speed*Precipitation.yz*(snow?.6:1);
-    float2 drift=(cruise ? Scene.y : (9.5-y)/speed)*velocity;
+    float3 motion=float3(velocity.x,-speed,velocity.y)*Scene.y;
     if(snow) {
         float2 sway=Scene.y*float2(1.1,2.3)+float2(phase*40,seed*23);
-        drift+=float2(1,.6)*dot(float2(.22,.08),sin(sway));
-        if (cruise) velocity+=float2(1,.6)*dot(float2(.242,.184),cos(sway));
+        motion.xz+=float2(1,.6)*dot(float2(.22,.08),sin(sway));
+        velocity+=float2(1,.6)*dot(float2(.242,.184),cos(sway));
     }
-    head=float3(base.x+drift.x,y,base.y+drift.y);
-    float clearance=y-ground;
-    float3 lightingPosition=head;
-    if (cruise) {
-        // Wrap at the weather volume edges so snow also enters at the bow.
-        // Test the roof under the moving particle, in the rocking hull's frame.
-        head.xz=(frac(head.xz/(2*Scene.x)+.5)-.5)*(2*Scene.x);
-        float3 local=HullSpace(head);
-        lightingPosition=local;
-        float roof=GroundHeight(local.xz);
-        if (roof>Precipitation.x) clearance=local.y-roof;
-    }
+    float opacity;
+    float3 head=WeatherPosition(float3(Hash(float2(id,3)),phase,Hash(float2(id,8))),motion,opacity);
     float4 clipPos=mul(float4(head,1),Camera);
+    // Allow for the projected quad beyond the viewport before rejecting off-screen particles.
+    float padding=snow ? 4 : .07*Screen.y+1;
+    [branch] if (clipPos.w<=2.5 || any((abs(clipPos.xy)-clipPos.w)*Screen.xy > 2*padding*clipPos.w)) return o;
+    opacity*=smoothstep(2.5,4,clipPos.w);
+
+    float3 lightingPosition=head;
+    float clearance;
+    if (cruise) {
+        lightingPosition=HullSpace(head);
+        float roof=GroundHeight(lightingPosition.xz);
+        // The depth-tested sea can intercept drops even in a wave trough.
+        clearance=roof>Precipitation.x ? lightingPosition.y-roof : head.y-(Precipitation.x-1.5);
+    } else {
+        clearance=head.y-GroundHeight(head.xz);
+    }
+    o.strength=(snow?Weather.y:Weather.x)*smoothstep(0,.6,clearance)*opacity;
+    if (o.strength<=0) return o;
+
     float3 upstream=float3(-velocity.x,speed,-velocity.y);
     float3 trail=snow ? upstream*.025 : normalize(upstream)*(.42*(.75+.5*seed));
     float4 tail=mul(float4(head+trail,1),Camera);
-    o.pos=snow ? clipPos : lerp(clipPos,tail,q.y);
-    float2 offset=float2((q.x-.5)*(snow?2.4:.75),snow?(q.y-.5)*2.4:0);
-    if (cruise) {
-        float2 delta=(tail.xy/max(tail.w,.001)-clipPos.xy/max(clipPos.w,.001))*Screen.xy*.5;
-        float span=length(delta);
-        float2 along=span>.001 ? delta/span : float2(0,1);
-        float2 across=float2(along.y,-along.x);
-        offset=(q.x-.5)*across*(snow?2.4:.75);
-        if(snow)offset+=(q.y-.5)*along*(2.4+min(5.0,span));
-    }
+    float2 delta=(tail.xy/tail.w-clipPos.xy/clipPos.w)*Screen.xy*.5;
+    float span=length(delta);
+    float2 along=span>.001 ? delta/span : float2(0,1);
+    float2 across=float2(along.y,-along.x);
+    float2 offset=(q.x-.5)*across*(snow?2.4:.75);
+    // Limit projected streak length as drops approach the lens.
+    o.pos=snow ? clipPos : lerp(clipPos,tail,q.y*min(1,.05*Screen.y/max(span,.001)));
+    if(snow)offset+=(q.y-.5)*along*(2.4+min(5.0,span));
     o.pos.xy+=offset*2*o.pos.w/Screen.xy;
     o.kind=snow?1:0;
-    o.strength=(snow?Weather.y:Weather.x)*smoothstep(0,.6,clearance);
-    if(cruise)o.strength*=smoothstep(0,.7,Scene.x-max(abs(head.x),abs(head.z)));
-    else if(any(abs(head.xz)>Scene.x+.1))o.strength=0;
-    [unroll]for(int i=0;i<3;i++){
-        float3 d=lightingPosition-Glints[i].xyz;
-        o.glint+=exp(-dot(d,d)/max(.001,Glints[i].w*Glints[i].w));
+    if (!snow) {
+        [unroll]for(int i=0;i<3;i++){
+            float3 d=lightingPosition-Glints[i].xyz;
+            o.glint+=exp(-dot(d,d)/max(.001,Glints[i].w*Glints[i].w));
+        }
     }
     return o;
 }

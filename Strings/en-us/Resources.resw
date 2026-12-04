@@ -363,7 +363,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="WallpaperButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Toggle wallpaper mode for this window. Restore the window from the tray.</value></data>
   <data name="RenderDebugAa" xml:space="preserve"><value>AA / reconstruction GPU</value></data>
   <data name="RenderDebugAaOutput" xml:space="preserve"><value>AA + output GPU</value></data>
-  <data name="RenderDebugHardwareCpu" xml:space="preserve"><value>CPU {0} (App {1}) | Clock {2} | Power {3}</value></data>
+  <data name="RenderDebugHardwareCpu" xml:space="preserve"><value>CPU {0} (App {1}) | Clock {2} | Package Power {3}</value></data>
   <data name="RenderDebugHardwareGpu" xml:space="preserve"><value>GPU {0} (App {1}) | Clock {2} | Power {3} | Temp {4}</value></data>
   <data name="RenderDebugHardwareMemory" xml:space="preserve"><value>VRAM {0} (App {1}) | RAM {2} | GC {3} (G0/1/2: {4}/{5}/{6})</value></data>
   <data name="FoliaEffectName" xml:space="preserve"><value>Folia</value></data>

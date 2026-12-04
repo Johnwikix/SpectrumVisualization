@@ -140,13 +140,33 @@ float3 EnvironmentRadiance(float3 direction)
     // This radiance lights the scene only along unoccluded secondary paths.
     return lerp(HemiGroundTime.rgb, HemiSkyRain.rgb, saturate(.5 + .5 * direction.y)) + CityGlow.rgb;
 }
+static const float OceanSkyPower = .52;
+static const float OceanHorizonFalloff = .20;
+static const float OceanHorizonFloor = .32;
+
 float3 OceanSkyRadiance(float3 direction)
 {
-    float3 sky = lerp(SkyBottom.rgb, SkyWetness.rgb, pow(saturate(direction.y), 0.52));
+    float3 sky = lerp(SkyBottom.rgb, SkyWetness.rgb, pow(saturate(direction.y), OceanSkyPower));
     if (direction.y < 0.0)
-        sky *= lerp(0.32, 1.0, saturate(1.0 + direction.y * 5.0));
+        sky *= lerp(OceanHorizonFloor, 1.0, saturate(1.0 + direction.y / OceanHorizonFalloff));
     return sky + CityGlow.rgb * 0.25;
 }
+
+float3 FilteredOceanSkyRadiance(float elevation, float radius)
+{
+    // Average the sky gradient and the below-horizon falloff over the vertical lobe.
+    // A point sample turns each crossing of the reflected horizon into a bright contour.
+    float2 bounds = elevation + float2(-radius, radius);
+    float2 ramp = saturate(1 + bounds / OceanHorizonFalloff);
+    float2 falloffIntegral = OceanHorizonFloor * bounds + (1 - OceanHorizonFloor)
+        * (.5 * OceanHorizonFalloff * ramp * ramp + max(0, bounds));
+    float2 gradientIntegral = pow(saturate(bounds), 1 + OceanSkyPower) / (1 + OceanSkyPower)
+        + max(0, bounds - 1);
+    float2 average = float2(falloffIntegral.y - falloffIntegral.x, gradientIntegral.y - gradientIntegral.x)
+        / (2 * radius);
+    return SkyBottom.rgb * average.x + (SkyWetness.rgb - SkyBottom.rgb) * average.y + CityGlow.rgb * .25;
+}
+
 float3 FromLocal(float3 position, float3 normal)
 {
     float3 tangent = normalize(cross(abs(normal.y) < .95 ? float3(0,1,0) : float3(1,0,0), normal));
@@ -256,7 +276,7 @@ bool GroundMaterial(uint material) { return material == 4 || material == 9; }
 float4 TileMip(float2 uv, uint tile, uint level, float2 dimensions)
 {
     uint n = 256u >> level;
-    // Layout shared with Build/FoliaMachi/surface-tiles.mjs.
+    // Layout shared with Build/FoliaMachi/SurfaceAtlas.cs.
     float2 origin = float2(tile * 390 + (level == 0 ? 0 : 258), dimensions.y - 258);
     if (level > 0) origin.y += 256 - 2 * n + (level - 1) * 2;
     return Sign.SampleLevel(LinearClamp, (origin + 1 + frac(uv) * n) / dimensions, 0);
@@ -1535,9 +1555,10 @@ void ShadeScene(uint2 pixel, uint group)
             float waterF = OceanSkyReflectance(s, nv);
             float clearWater = (1.0 - waterF) * s.wetCoverage;
             float3 reflected = reflect(primary, s.n);
-            // Resolve open sky at the mean direction. Where the ship can reflect, keep both sky
-            // misses and ship hits in the same denoiser signal to avoid switching history per sample.
-            float3 skyReflection = OceanSkyRadiance(reflected) * waterF;
+            // A change in microfacet slope moves the reflection by twice that angle.
+            float reflectionRadius = min(.5, 2 * WaterAlpha(s));
+            float3 skyReflection = FilteredOceanSkyRadiance(reflected.y, reflectionRadius) * waterF;
+            // Keep traced sky misses and ship hits in the same denoiser signal.
             float reflectionWeight = CruiseReflectionWeight(s.p, reflected) * (1 - horizonMix);
             float nearShipSq = dot(s.p.xz, s.p.xz);
             float3 momentS = 0;

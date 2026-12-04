@@ -413,7 +413,8 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
     }
 
     internal void Record(ID3D12GraphicsCommandList commands, ID3D12Resource output, ID3D12Resource lyrics,
-        int frameSlot, in MachiDxrFrame frame, ReadOnlySpan<Matrix4x4> actorTransforms = default)
+        int frameSlot, in MachiDxrFrame frame, ReadOnlySpan<Matrix4x4> actorTransforms = default,
+        MachiReconstructionTiming timing = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if ((uint)frameSlot >= FrameSlots) throw new ArgumentOutOfRangeException(nameof(frameSlot));
@@ -492,7 +493,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         RecordTrace(list, frameSlot, offset, guides);
 
         SuperResolutionActive = ReconstructionMode.Off;
-        RayReconstructionActive = requestRayReconstruction && TryRayReconstruction(list, camera, output, temporal, frame.DeltaSeconds);
+        RayReconstructionActive = requestRayReconstruction && TryRayReconstruction(list, camera, output, temporal, frame.DeltaSeconds, timing);
         if (!RayReconstructionActive)
         {
             if (requestRayReconstruction) list.ResourceBarrierUnorderedAccessView(output);
@@ -523,7 +524,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             if (!resolveDirect)
             {
                 list.ResourceBarrierTransition(_resolveInput!, Write, Read);
-                if (!requestSuperResolution || !TrySuperResolution(list, output, camera, temporal, frame.DeltaSeconds, denoised))
+                if (!requestSuperResolution || !TrySuperResolution(list, output, camera, temporal, frame.DeltaSeconds, denoised, timing))
                 {
                     if (requestSuperResolution) list.ResourceBarrierUnorderedAccessView(output);
                     Resolve(list, frameSlot, _resolveScale, ResolveOutput, _renderSize.OutputWidth, _renderSize.OutputHeight);

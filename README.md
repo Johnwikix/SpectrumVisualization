@@ -215,6 +215,8 @@ doc/verification/
 
 本项目采用 **[GNU AGPL-3.0 许可证](LICENSE.txt)**。辞曲新境的歌词模式、动态背景、分镜与配色算法改编自 [folia-major](https://github.com/chthollyphile/folia-major)。切歌、换字体、改视口时，应用在后台用 C# 生成规划，D3D12 按帧读取规划并运行 HLSL。分发或通过网络提供修改版时，须按 AGPL-3.0 提供对应的完整源码。
 
+花火目录、雾笺图标与町景资源的生成入口，以及历史逐像素对照所需的基线，见[资源来源说明](External/Folia/NOTICE.md)。
+
 ### 引用与灵感
 
 上游原版脚本保存在源码仓库供同步和回归比对。各模式的 D3D12 渲染器、MTSDF 字形管线、HDR 输出、SMTC 与歌词适配，以及町景的 DXR 后端、NRD / DLSS Ray Reconstruction 集成与 Blender 布景由 Spectrum 实现。町景的取景点、招牌与天气参数来自上游。

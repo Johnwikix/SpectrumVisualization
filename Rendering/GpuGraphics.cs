@@ -497,7 +497,10 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         _effect.PrepareFrame(elapsed, _options.Detail);
         BeginCommands();
         Transition(_scene!, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
-        _effect.RecordScene(_commands, Rtv(2));
+        if (_aaMeasureFrame && _stageOwnsReconstruction && _effect is IMachiRenderEffect timedMachi)
+            timedMachi.RecordScene(_commands, Rtv(2), new(_aaQueries));
+        else
+            _effect.RecordScene(_commands, Rtv(2));
         Transition(_scene!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
         if (!_effect.CanPresentFrame)
         {

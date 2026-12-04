@@ -55,7 +55,6 @@ internal sealed partial class FoliaMachi
     internal int SignWidth { get; }
     internal int SignHeight { get; }
     internal string SceneId { get; }
-    internal float SceneHalf { get; }
     internal WeatherLayout Weather { get; }
     internal SteamEmitter[] Steam { get; }
 
@@ -80,7 +79,7 @@ internal sealed partial class FoliaMachi
         _azimuth = reader.ReadSingle();
         _elevation = reader.ReadSingle();
         _zoom = reader.ReadSingle();
-        SceneHalf = reader.ReadSingle();
+        _ = reader.ReadSingle(); // Legacy weather extent in the packed scene header.
         int actorCount = ReadCount(reader, 16, minimum: 0);
         StaticIndexCount = ReadCount(reader, indexCount);
         int lights = ReadCount(reader, 128, minimum: 0);
@@ -206,12 +205,13 @@ internal sealed partial class FoliaMachi
     {
         const float Degrees = MathF.PI / 180;
         float portrait = 1 - FoliaPainter.Ease((aspect - FullPortraitAspect) / (1 - FullPortraitAspect));
+        bool cruise = SceneId == "cruise";
         Vector3 target = _fitCenter;
         float azimuth = _azimuth;
         float elevation = _elevation;
         float dolly = 1;
         float weight = motionWeight * motionWeight * (3 - 2 * motionWeight);
-        if (motionWeight > 0)
+        if (motionWeight > 0 && !cruise)
         {
             azimuth += Degrees * weight * (15 * Wave(ambientTime, 67, 0) + 5 * Wave(ambientTime, 29, 1.3));
             elevation = Math.Clamp(elevation + Degrees * weight * 4 * Wave(ambientTime, 47, .7), 20 * Degrees, 70 * Degrees);
@@ -226,11 +226,10 @@ internal sealed partial class FoliaMachi
         float halfFov = MathF.Atan(tanHalfFov);
         // A wider lens adds room below the set while keeping the top edge aimed
         // into the modeled district, even at the shallowest point of the orbit.
-        elevation += MathF.Max(0, halfFov - DefaultHalfFov);
+        if (!cruise) elevation += MathF.Max(0, halfFov - DefaultHalfFov);
         Vector3 lyricBoardCenter = (_lyricBoardMin + _lyricBoardMax) * .5f;
         if (portrait > 0)
         {
-            bool cruise = SceneId == "cruise";
             if (cruise)
             {
                 // Let the ship run diagonally through tall frames, keeping the board face in view.
@@ -242,6 +241,26 @@ internal sealed partial class FoliaMachi
             float boardPriority = cruise ? float.Lerp(.10f, .86f, zoomIn) : float.Lerp(.07f, .64f, zoomIn);
             target += (lyricBoardCenter - _fitCenter) * (portrait * boardPriority);
         }
+        if (cruise)
+        {
+            float wideLens = 1 - FoliaPainter.Ease((focalLengthMm - AppSettings.MachiMinimumFocalLengthMm) /
+                (float)(AppSettings.MachiDefaultFocalLengthMm - AppSettings.MachiMinimumFocalLengthMm));
+            // A shallow view keeps the promenade overhang clear of the cabin windows.
+            elevation = float.Lerp(elevation, 9 * Degrees, wideLens);
+            if (weight > 0)
+            {
+                const double OrbitSeconds = 88;
+                float bowToStern = (1 - (float)Math.Cos(ambientTime % OrbitSeconds * (Math.Tau / OrbitSeconds))) * .5f;
+                // Stay on the same side of the ship as the camera passes the broadside.
+                azimuth = float.Lerp(azimuth, float.Lerp(34, -48, bowToStern) * Degrees, weight);
+                float telephoto = FoliaPainter.Ease((focalLengthMm - AppSettings.MachiDefaultFocalLengthMm) /
+                    (float)(AppSettings.MachiMaximumFocalLengthMm - AppSettings.MachiDefaultFocalLengthMm));
+                float orbitElevation = 8 + 2 * MathF.Sin(MathF.PI * bowToStern) - 1.5f * telephoto;
+                elevation = float.Lerp(elevation, orbitElevation * Degrees, weight);
+                target.X -= (0.8f + 1.8f * portrait) * bowToStern * weight;
+                dolly = 1 + .05f * bowToStern * weight;
+            }
+        }
         Vector3 back = OrbitDirection(azimuth, elevation);
         Vector3 right = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, back));
         Vector3 up = Vector3.Cross(back, right);
@@ -252,6 +271,11 @@ internal sealed partial class FoliaMachi
         if (portrait > 0)
             framingTanHalfFov = float.Lerp(framingTanHalfFov,
                 HalfFrameHeightMm / MathF.Sqrt(AppSettings.MachiMinimumFocalLengthMm * focalLengthMm), portrait);
+        if (cruise && framingTanHalfFov > tanHalfFov)
+        {
+            // Give the far end of the ship more room as a portrait orbit reaches the stern.
+            framingTanHalfFov = float.Lerp(framingTanHalfFov, tanHalfFov, weight * float.Lerp(.4f, .9f, portrait));
+        }
         float reserve = float.Lerp(SubtitleReserve, .025f, portrait);
         float verticalFill = float.Lerp(FramingLimit, .84f, portrait);
         float horizontalFill = float.Lerp(FramingLimit, .89f, portrait);

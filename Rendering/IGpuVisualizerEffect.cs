@@ -39,6 +39,7 @@ internal interface IMachiRenderEffect
     bool MachiHdrOutput { set; }
     bool HasMachiNeonPeak { get; }
     MachiRenderStatus MachiStatus { get; }
+    void RecordScene(ID3D12GraphicsCommandList commands, CpuDescriptorHandle target, MachiReconstructionTiming timing);
     void EnableVendorInitialization();
     void MachiFramePresented();
 }

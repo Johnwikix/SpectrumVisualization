@@ -5,7 +5,8 @@ namespace WinExSpectrumTest.Rendering;
 
 internal readonly record struct RenderDebugFrame(bool Gpu, bool Submitted, double CpuMilliseconds,
     double PresentMilliseconds, double WaitMilliseconds, GpuRenderSize Size, ReconstructionMode Mode,
-    string? DlssPreset, bool Hdr, bool Tearing, float Limit, double? AntialiasMilliseconds = null);
+    string? DlssPreset, bool Hdr, bool Tearing, float Limit, double? AntialiasMilliseconds = null,
+    bool RayReconstruction = false);
 
 internal readonly record struct RenderDebugSnapshot(long Frames, long Submissions, long Dropped, double Seconds,
     double CpuMilliseconds, double PresentMilliseconds, double WaitMilliseconds, RenderDebugFrame Last,
@@ -48,7 +49,8 @@ internal sealed class RenderDebugStatistics
             _cpu += frame.CpuMilliseconds;
             _present += frame.PresentMilliseconds;
             _wait += frame.WaitMilliseconds;
-            if (_last.Mode != frame.Mode || _last.Size != frame.Size || _last.DlssPreset != frame.DlssPreset || _last.Gpu != frame.Gpu)
+            if (_last.Mode != frame.Mode || _last.RayReconstruction != frame.RayReconstruction ||
+                _last.Size != frame.Size || _last.DlssPreset != frame.DlssPreset || _last.Gpu != frame.Gpu)
             {
                 _antialias = 0;
                 _antialiasSamples = 0;

@@ -266,17 +266,18 @@ internal sealed class GpuRenderer
                     bool submitted = graphics.Render(elapsed, settings.WhiteNits, settings.PeakNits);
                     frameRendered = graphics.LastFrameRendered;
                     if (submitted) _diagnostics.RecordFrame(activeEffect, _analyzer.PublicationCount);
+                    var reconstruction = graphics.Reconstruction;
                     if (debugEnabled && frameRendered)
                         _debug.Record(new RenderDebugFrame(true, submitted,
                             Math.Max(0, Stopwatch.GetElapsedTime(renderStarted).TotalMilliseconds
                                 - graphics.LastPresentMilliseconds - graphics.LastGpuWaitMilliseconds),
                             graphics.LastPresentMilliseconds, graphics.LastGpuWaitMilliseconds, graphics.RenderSize,
-                            graphics.Reconstruction.Active, settings.Scene.DlssPreset, hdr, graphics.AllowsTearing, settings.FramesPerSecond,
-                            graphics.LastAntialiasMilliseconds));
-                    if (!graphics.ReconstructionDeferred && _lastReconstruction != graphics.Reconstruction)
+                            reconstruction.Active, settings.Scene.DlssPreset, hdr, graphics.AllowsTearing, settings.FramesPerSecond,
+                            graphics.LastAntialiasMilliseconds, reconstruction.Machi == MachiRenderStatus.RayReconstruction));
+                    if (!graphics.ReconstructionDeferred && _lastReconstruction != reconstruction)
                     {
-                        _lastReconstruction = graphics.Reconstruction;
-                        _publishReconstruction(graphics.Reconstruction);
+                        _lastReconstruction = reconstruction;
+                        _publishReconstruction(reconstruction);
                     }
                 }
                 catch (Exception ex)

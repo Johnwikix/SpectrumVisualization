@@ -1,8 +1,8 @@
 using System;
+using System.Buffers.Binary;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Vortice.DXGI;
@@ -61,8 +61,9 @@ internal sealed class HardwareTelemetrySampler : IDisposable
                 _latest = default;
                 var cts = new CancellationTokenSource();
                 _cts = cts;
+                var token = cts.Token;
                 var previous = _worker;
-                _worker = Task.Run(() => RunLoopAsync(previous, cts.Token));
+                _worker = Task.Run(() => RunLoopAsync(previous, token));
             }
             else
             {
@@ -184,7 +185,7 @@ internal sealed class HardwareTelemetrySampler : IDisposable
             _pdh.Collect();
 
             double? cpuFreqMhz = ReadCpuFrequencyMhz(_pdh.ReadCpuPerformancePercent());
-            double? cpuPowerWatts = _emi.SampleWatts() ?? _pdh.ReadSystemPowerWatts();
+            double? cpuPowerWatts = _emi.SampleWatts();
 
             _pdh.ReadGpuUtilization(out double? pdhGpuTotal, out double? pdhGpuProcess);
             _dxgi.ReadMemory(out ulong? dxgiProcessVram, out ulong? dxgiTotalVram);
@@ -508,7 +509,6 @@ internal sealed class HardwareTelemetrySampler : IDisposable
         private readonly string _pidTag;
         private nint _query;
         private nint _cpuPerfCounter;
-        private nint _powerCounter;
         private nint _gpuEngineCounter;
         private byte[] _gpuBuffer = [];
 
@@ -524,7 +524,6 @@ internal sealed class HardwareTelemetrySampler : IDisposable
                     return;
                 }
                 PdhAddEnglishCounterW(_query, @"\Processor Information(_Total)\% Processor Performance", 0, out _cpuPerfCounter);
-                PdhAddEnglishCounterW(_query, @"\Power Meter(_Total)\Power", 0, out _powerCounter);
                 PdhAddEnglishCounterW(_query, @"\GPU Engine(*)\Utilization Percentage", 0, out _gpuEngineCounter);
             }
             catch (Exception ex)
@@ -546,16 +545,6 @@ internal sealed class HardwareTelemetrySampler : IDisposable
             if (PdhGetFormattedCounterValue(_cpuPerfCounter, PdhFmtDouble | PdhFmtNoCap100, null, &value) == 0
                 && value.CStatus is 0 or 1 && double.IsFinite(value.DoubleValue) && value.DoubleValue > 0)
                 return value.DoubleValue;
-            return null;
-        }
-
-        internal double? ReadSystemPowerWatts()
-        {
-            if (_powerCounter == 0) return null;
-            PdhFmtCounterValue value = default;
-            if (PdhGetFormattedCounterValue(_powerCounter, PdhFmtDouble, null, &value) == 0
-                && value.CStatus is 0 or 1 && double.IsFinite(value.DoubleValue) && value.DoubleValue > 0)
-                return value.DoubleValue / 1000.0; // PDH Power Meter reports mW
             return null;
         }
 
@@ -643,7 +632,7 @@ internal sealed class HardwareTelemetrySampler : IDisposable
                 PdhCloseQuery(_query);
                 _query = 0;
             }
-            _cpuPerfCounter = _powerCounter = _gpuEngineCounter = 0;
+            _cpuPerfCounter = _gpuEngineCounter = 0;
             _gpuBuffer = [];
         }
     }
@@ -658,10 +647,12 @@ internal sealed class HardwareTelemetrySampler : IDisposable
         private const uint GenericRead = 0x80000000;
         private const uint FileShareReadWrite = 0x03;
         private const uint OpenExisting = 3;
-        private const uint IoctlEmiGetVersion = 0x00220000;
-        private const uint IoctlEmiGetMetadataSize = 0x00220004;
-        private const uint IoctlEmiGetMetadata = 0x00220008;
-        private const uint IoctlEmiGetMeasurement = 0x0022000C;
+        // The SDK's emi.h uses FILE_READ_ACCESS with METHOD_BUFFERED.
+        private const uint IoctlEmiGetVersion = 0x00224000;
+        private const uint IoctlEmiGetMetadataSize = 0x00224004;
+        private const uint IoctlEmiGetMetadata = 0x00224008;
+        private const uint IoctlEmiGetMeasurement = 0x0022400C;
+        private const uint EmiMeasurementUnitPicowattHours = 0;
 
         private nint _deviceHandle = -1;
         private int _channelIndex = -1;
@@ -698,14 +689,18 @@ internal sealed class HardwareTelemetrySampler : IDisposable
                     nint handle = CreateFileW(path, GenericRead, FileShareReadWrite, 0, OpenExisting, 0, 0);
                     if (handle == 0 || handle == -1) continue;
 
-                    if (TrySelectPackageChannel(handle, out int chIdx, out int chCount))
+                    try
                     {
+                        if (!TrySelectPackageChannel(handle, out int chIdx, out int chCount)) continue;
                         _deviceHandle = handle;
                         _channelIndex = chIdx;
                         _channelCount = chCount;
                         return;
                     }
-                    CloseHandle(handle);
+                    finally
+                    {
+                        if (_deviceHandle != handle) CloseHandle(handle);
+                    }
                 }
             }
             finally
@@ -720,55 +715,82 @@ internal sealed class HardwareTelemetrySampler : IDisposable
             channelCount = 0;
             ushort version = 0;
             uint returned = 0;
-            if (DeviceIoControl(handle, IoctlEmiGetVersion, null, 0, &version, sizeof(ushort), &returned, 0) == 0 || version != 2)
+            if (DeviceIoControl(handle, IoctlEmiGetVersion, null, 0, &version, sizeof(ushort), &returned, 0) == 0
+                || returned != sizeof(ushort) || version is not (1 or 2))
                 return false;
 
             uint metaSize = 0;
             if (DeviceIoControl(handle, IoctlEmiGetMetadataSize, null, 0, &metaSize, sizeof(uint), &returned, 0) == 0
-                || metaSize < 16 || metaSize > 256 * 1024)
+                || returned != sizeof(uint) || metaSize is 0 or > 256 * 1024)
                 return false;
 
             byte[] metaBytes = new byte[metaSize];
             fixed (byte* meta = metaBytes)
             {
-                if (DeviceIoControl(handle, IoctlEmiGetMetadata, null, 0, meta, metaSize, &returned, 0) == 0)
+                if (DeviceIoControl(handle, IoctlEmiGetMetadata, null, 0, meta, metaSize, &returned, 0) == 0
+                    || returned > metaSize)
                     return false;
-                // EMI_METADATA_V2 header: HardwareOEM[16], HardwareModel[16], HardwareRevision(2), ChannelCount(2), Channels...
-                // Offset of HardwareOEM = 0 (32 bytes), HardwareModel = 32 (32 bytes), HardwareRevision = 64 (2 bytes), ChannelCount = 66 (2 bytes), Channels = 68.
-                if (metaSize < 72) return false;
-                int count = *(ushort*)(meta + 66);
-                if (count <= 0 || count > 64) return false;
+                return TrySelectPackageChannel(metaBytes.AsSpan(0, (int)returned), version, out channelIndex, out channelCount);
+            }
+        }
 
-                int offset = 68;
-                int fallbackIdx = -1;
-                for (int i = 0; i < count && offset + 8 <= metaSize; i++)
-                {
-                    int unit = *(int*)(meta + offset);
-                    ushort nameSize = *(ushort*)(meta + offset + 4);
-                    int nameStart = offset + 6;
-                    if (nameSize == 0 || nameStart + nameSize > metaSize) break;
-                    string name = Encoding.Unicode.GetString(metaBytes, nameStart, nameSize).TrimEnd('\0');
-                    offset = nameStart + nameSize;
-                    if (unit != 0 /* EmiMeasurementUnitPicowattHours */) continue;
+        private static bool TrySelectPackageChannel(ReadOnlySpan<byte> metadata, ushort version, out int channelIndex, out int channelCount)
+        {
+            channelIndex = -1;
+            channelCount = 0;
+            // EMI_METADATA_V1 carries one name after the unit, OEM, model and revision.
+            const int EmiV1NameOffset = 72;
+            if (version == 1)
+            {
+                if (metadata.Length < EmiV1NameOffset) return false;
+                int nameSize = BinaryPrimitives.ReadUInt16LittleEndian(metadata[(EmiV1NameOffset - sizeof(ushort))..]);
+                if (nameSize > metadata.Length - EmiV1NameOffset
+                    || !IsCpuPackageChannel(metadata.Slice(EmiV1NameOffset, nameSize), BinaryPrimitives.ReadUInt32LittleEndian(metadata)))
+                    return false;
+                channelIndex = 0;
+                channelCount = 1;
+                return true;
+            }
 
-                    if (name.Contains("PKG", StringComparison.OrdinalIgnoreCase)
-                        || name.Contains("Package", StringComparison.OrdinalIgnoreCase))
-                    {
-                        channelIndex = i;
-                        channelCount = count;
-                        return true;
-                    }
-                    if (fallbackIdx < 0 && name.Contains("RAPL", StringComparison.OrdinalIgnoreCase))
-                        fallbackIdx = i;
-                }
-                if (fallbackIdx >= 0)
+            // EMI_METADATA_V2 carries a packed array of variable-length channel records.
+            const int EmiV2ChannelsOffset = 68, EmiV2ChannelNameOffset = 6;
+            if (version != 2 || metadata.Length < EmiV2ChannelsOffset) return false;
+            int count = BinaryPrimitives.ReadUInt16LittleEndian(metadata[(EmiV2ChannelsOffset - sizeof(ushort))..]);
+            if (count is < 1 or > 64) return false;
+            int offset = EmiV2ChannelsOffset;
+            for (int i = 0; i < count; i++)
+            {
+                ReadOnlySpan<byte> channel = metadata[offset..];
+                if (channel.Length < EmiV2ChannelNameOffset) return false;
+                uint unit = BinaryPrimitives.ReadUInt32LittleEndian(channel);
+                int nameSize = BinaryPrimitives.ReadUInt16LittleEndian(channel[sizeof(uint)..]);
+                if (nameSize < sizeof(char) || nameSize % sizeof(char) != 0
+                    || nameSize > channel.Length - EmiV2ChannelNameOffset)
+                    return false;
+                if (IsCpuPackageChannel(channel.Slice(EmiV2ChannelNameOffset, nameSize), unit))
                 {
-                    channelIndex = fallbackIdx;
+                    channelIndex = i;
                     channelCount = count;
                     return true;
                 }
+                offset += EmiV2ChannelNameOffset + nameSize;
             }
             return false;
+        }
+
+        private static bool IsCpuPackageChannel(ReadOnlySpan<byte> nameBytes, uint unit)
+        {
+            if (unit != EmiMeasurementUnitPicowattHours || nameBytes.Length < sizeof(char) || nameBytes.Length % sizeof(char) != 0)
+                return false;
+            ReadOnlySpan<char> name = MemoryMarshal.Cast<byte, char>(nameBytes);
+            // Some drivers include padding as part of the channel name field size.
+            int end = name.IndexOf('\0');
+            if (end < 0) return false;
+            name = name[..end].Trim();
+            const StringComparison compare = StringComparison.OrdinalIgnoreCase;
+            // In a name like RAPL_Package0_PP0, Package0 identifies the socket, while PP0 identifies a core rail.
+            return name.StartsWith("RAPL_", compare) && name.EndsWith("_PKG", compare)
+                || name.Equals("CPU Package", compare) || name.Equals("Processor Package", compare);
         }
 
         internal double? SampleWatts()
@@ -777,7 +799,8 @@ internal sealed class HardwareTelemetrySampler : IDisposable
             int size = _channelCount * sizeof(EmiChannelMeasurement);
             var data = stackalloc EmiChannelMeasurement[_channelCount];
             uint returned = 0;
-            if (DeviceIoControl(_deviceHandle, IoctlEmiGetMeasurement, null, 0, data, (uint)size, &returned, 0) == 0)
+            if (DeviceIoControl(_deviceHandle, IoctlEmiGetMeasurement, null, 0, data, (uint)size, &returned, 0) == 0
+                || returned != (uint)size)
                 return null;
 
             ulong energy = data[_channelIndex].AbsoluteEnergy;

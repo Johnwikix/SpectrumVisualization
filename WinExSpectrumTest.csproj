@@ -13,11 +13,12 @@
     <EnableMsixTooling>true</EnableMsixTooling>
     <Nullable>enable</Nullable>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Build\**\*</DefaultItemExcludes>
 	<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove=".tools\**\*.cs" />
-    <Compile Remove="doc\verification\**\*.cs;Build\**\*.cs" />
+    <Compile Remove="doc\verification\**\*.cs" />
     <Compile Remove="External\Lyricify.Lyrics.Helper\**\*.cs" />
     <Page Remove="doc\verification\**\*.xaml" />
     <ApplicationDefinition Remove="doc\verification\**\*.xaml" />

@@ -375,7 +375,9 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             instances[.._count].CopyTo(new Span<FoliaInstance>(_mapped, Capacity));
     }
 
-    public void RecordScene(ID3D12GraphicsCommandList commands, CpuDescriptorHandle target)
+    public void RecordScene(ID3D12GraphicsCommandList commands, CpuDescriptorHandle target) => RecordScene(commands, target, default);
+
+    public void RecordScene(ID3D12GraphicsCommandList commands, CpuDescriptorHandle target, MachiReconstructionTiming timing)
     {
         _glyphAtlas.RecordGrowth(commands);
         if (_upload is { } upload && upload.Scene.Request.Matches(_requested))
@@ -386,7 +388,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         SetStageState(commands);
         if (_machiActive)
         {
-            RecordMachi(commands);
+            RecordMachi(commands, timing);
             SetStageState(commands);
             if (_count > _nativeForegroundCount)
             {
@@ -886,7 +888,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
                 _lightData[slot + 3] = new(Vector3.Transform(asset.Steam[i].LightPosition, swell), 0);
             }
         }
-        _lightData[10] = new(asset.SceneHalf, weatherTime, flash, neonPeakEnabled ? 2 : 0);
+        _lightData[10] = new(1 / camera.Projection.M22, weatherTime, flash, neonPeakEnabled ? 2 : 0);
 
         _machiFrame = new(camera, environment.SkyTop, environment.SunDirection, environment.SunRadiance,
             environment.Wetness, (float)_data[1].W, firstEnvironmentFrame || startCycle || projectionChanged, MachiRayReconstructionRequested)
@@ -906,7 +908,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         };
     }
 
-    private void RecordMachi(ID3D12GraphicsCommandList commands)
+    private void RecordMachi(ID3D12GraphicsCommandList commands, MachiReconstructionTiming timing)
     {
         var panel = NativeRtv(0);
         commands.ResourceBarrierTransition(_panelTexture!, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
@@ -916,7 +918,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         RecordNativeInstances(commands, panel, _machiPanel!);
         commands.ResourceBarrierTransition(_panelTexture!, ResourceStates.RenderTarget, ResourceStates.NonPixelShaderResource);
         commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.PixelShaderResource, ResourceStates.UnorderedAccess);
-        _machiBackend!.Record(commands, _textures[3]!, _panelTexture!, 0, in _machiFrame, _actorTransforms);
+        _machiBackend!.Record(commands, _textures[3]!, _panelTexture!, 0, in _machiFrame, _actorTransforms, timing);
         commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.UnorderedAccess, ResourceStates.PixelShaderResource);
         commands.ResourceBarrierTransition(_panelTexture!, ResourceStates.NonPixelShaderResource, ResourceStates.PixelShaderResource);
         if (!_machiBackend.DenoisingDisabled && !_machiBackend.DenoiserAvailable && !_machiBackend.RayReconstructionActive)
@@ -956,15 +958,16 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
 
     private void RecordMachiWeather(ID3D12GraphicsCommandList commands)
     {
-        const int ParticlesPerLayer = 3072; // Matches Machi.hlsl.
+        const int RainParticles = 3072, SnowParticles = 6144; // Matches Machi.hlsl.
         float rain = _lightData[9].X, snow = _lightData[9].Y;
         if (rain + snow <= .001f) return;
 
-        int count = (rain > 0 ? ParticlesPerLayer + _machiDrips : 0) + (snow > 0 ? ParticlesPerLayer : 0);
-        uint firstSkipped = rain <= 0 ? 0u : snow <= 0 ? ParticlesPerLayer : uint.MaxValue;
+        int count = (rain > 0 ? RainParticles + _machiDrips : 0) + (snow > 0 ? SnowParticles : 0);
+        uint firstSkipped = rain <= 0 ? 0u : snow <= 0 ? RainParticles : uint.MaxValue;
         commands.SetPipelineState(_machiWeather!);
         SetInstanceOffset(commands, firstSkipped);
-        commands.DrawInstanced(6, (uint)count, 0, 0);
+        commands.IASetPrimitiveTopology(PrimitiveTopology.TriangleStrip);
+        commands.DrawInstanced(4, (uint)count, 0, 0);
     }
 
     private void RecordNativeInstances(ID3D12GraphicsCommandList commands, CpuDescriptorHandle target, ID3D12PipelineState pipeline)
@@ -1045,7 +1048,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         bool mesh = multipleTargets && depth;
         int pipelineVersion = (file, vs) switch
         {
-            ("Machi", "WeatherVS") => 14,
+            ("Machi", "WeatherVS") => 15,
             ("Machi", _) => 13,
             _ => 10
         };

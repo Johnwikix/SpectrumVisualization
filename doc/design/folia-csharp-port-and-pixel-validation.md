@@ -1,12 +1,12 @@
 # 辞曲新境运行时 JavaScript 移植到 C# 与逐像素验收方案
 
-2026-12-03 · 已完成运行时 C# 移植，离屏验收结果见文末。比较基线为 Spectrum `21df93179526c49e82b8ed6767384981fa3a8368`。第 1 至 9 节记录原定范围与门槛。
+2026-12-03 · 已完成运行时 C# 移植，离屏验收结果见文末。比较基线为 Spectrum `21df93179526c49e82b8ed6767384981fa3a8368`。从该提交的独立检出获取四份参考脚本、原运行入口与 Jint 许可。第 1 至 9 节记录原定范围与门槛。
 
 交付目标是让发布版直接用 C# 生成歌词布局、分镜、几何与配色，消除四个内嵌 JS 资源和 Jint 依赖。画面验收以当前发布路径的行为为准。给定相同歌词、字体、设置、合成音频和帧序列，在同机确定性条件下，新旧两版应输出逐像素相同的 SDR 和 HDR10 码值。第一步是让旧版与自身反复比对通过，再迁第一段算法。
 
 ## 1. 核对范围与基线
 
-迁移基线注册了 16 种歌词模式，其中 13 种有专属 JS 规划。清唱、环抱、印象已有 C# 歌词布局，也要参加公共配色和整帧回归。町景已归入独立效果「光迹万象」，它复用封面取色、主题、场景准备与经典歌词回退，列为共享调用方。早期移除的 `still` 按现有规则归一化。五种背景、五种封面滤镜和 GPU 字形、HLSL、D3D12 输出继续作为对照链路。生成上游资源的 Node 工具属于开发侧。[模式注册](../../Model/FoliaSettings.cs) · [效果登记](../../Effects/IVisualizerEffect.cs) · [光迹万象](../../Effects/Rayscape/RayscapeGpuEffect.cs)
+迁移基线注册了 16 种歌词模式，其中 13 种有专属 JS 规划。清唱、环抱、印象已有 C# 歌词布局，也要参加公共配色和整帧回归。町景已归入独立效果「光迹万象」，它复用封面取色、主题、场景准备与经典歌词回退，列为共享调用方。早期移除的 `still` 按现有规则归一化。五种背景、五种封面滤镜和 GPU 字形、HLSL、D3D12 输出继续作为对照链路。开发侧的资源生成入口见来源说明。[模式注册](../../Model/FoliaSettings.cs) · [效果登记](../../Effects/IVisualizerEffect.cs) · [光迹万象](../../Effects/Rayscape/RayscapeGpuEffect.cs) · [来源说明](../../External/Folia/NOTICE.md)
 
 | 应用内嵌脚本 | 生产入口与用途 | 基线 Git blob |
 |---|---|---|
@@ -15,7 +15,7 @@
 | `native-stages.js` | `hanabi / metaphor / nebbia` 生成花火、隐喻、雾笺的数据 | `fc83fe4f5db499622ee8a1bdcd4a5852df729c63` |
 | `themes.js` | `FoliaThemes.generate` 生成明暗主题。当前逐音节强调和关键词着色由 C# 消费主题 | `ba3158309a49fb3207a06188f031ac6b8f86261d` |
 
-用 `git ls-tree <基线提交> External/Folia/` 核对脚本身份，避免 Windows 检出时换行转换影响源文件指纹。参考实现包含原有 Jint 4.17.0、已安装的 C# 回调和 JSON 读写边界。不同包来自不同上游版本，已有适配也影响输出，例如商籁记录器固定了圆的起始方向。上游源码和历史 WebGL 对照适合定位艺术效果的差异，本次迁移的金样取自这个 Spectrum 提交。[项目嵌入项](../../WinExSpectrumTest.csproj) · [现行场景分派](../../Effects/Folia/FoliaScenePreparation.cs) · [钟摆网格](../../Effects/Folia/FoliaPendoloMesh.cs) · [来源记录](../../External/Folia/NOTICE.md)
+用 `git ls-tree <基线提交> External/Folia/` 核对脚本身份，避免 Windows 检出时换行转换影响源文件指纹。参考实现包含原有 Jint 4.17.0、已安装的 C# 回调和 JSON 读写边界。不同包来自不同上游版本，已有适配也影响输出，例如商籁记录器固定了圆的起始方向。上游源码和历史 WebGL 对照适合定位艺术效果的差异，本次迁移的金样取自这个 Spectrum 提交。嵌入项见基线提交的 `WinExSpectrumTest.csproj`。[现行场景分派](../../Effects/Folia/FoliaScenePreparation.cs) · [钟摆网格](../../Effects/Folia/FoliaPendoloMesh.cs) · [来源记录](../../External/Folia/NOTICE.md)
 
 ## 2. 改动边界与兼容约束
 
@@ -43,7 +43,7 @@
 | 5　花火、隐喻、雾笺 | 分别迁移三个场景的上游编排。复用现有花火目录、双墨场渲染、笔顺资料和雾笺 C# 放置搜索。 | 三个模式各自通过下节的变体与中间纹理检查，另跑场景互切。 |
 | 6　移除运行时 JS | 全部生产调用切换后，移除四个 `EmbeddedResource`、Jint 包、JS 回调包装和只服务于脚本的 JSON 缓存。保留仍被引用的算法、资产及来源说明，更新项目文档与分发清单。 | 主工程、NativeAOT、MSIX、依赖闭包、全模式像素和共享调用方回归均通过。 |
 
-每批按模式或公共算法单独提交，使用固定版本的独立参考进程复测。候选应用始终通过正常入口运行，便于验证缓存命中和取消行为。发现差异时可单独回退该批次，在独立参考树重现。最终发布版只包含 C# 规划路径。方案假设各模式现有数据类型足以承载原输出。若某个数据类型丢失顺序或精度，只在该模式补齐字段并记录首个分歧样本，再继续迁移。[模式规划入口](../../Effects/Folia/FoliaScenePreparation.cs) · [商籁对共享三角化的调用](../../Build/FoliaSonnet/adapter.js) · [共享三角化](../../Effects/Folia/FoliaEarcut.cs)
+每批按模式或公共算法单独提交，使用固定版本的独立参考进程复测。候选应用始终通过正常入口运行，便于验证缓存命中和取消行为。发现差异时可单独回退该批次，在独立参考树重现。最终发布版只包含 C# 规划路径。方案假设各模式现有数据类型足以承载原输出。若某个数据类型丢失顺序或精度，只在该模式补齐字段并记录首个分歧样本，再继续迁移。[模式规划入口](../../Effects/Folia/FoliaScenePreparation.cs) · [商籁图形记录器](../../Effects/Folia/FoliaSonnetGraphics.Recorder.cs) · [共享三角化](../../Effects/Folia/FoliaEarcut.cs)
 
 ## 4. 每个模式要比什么
 
