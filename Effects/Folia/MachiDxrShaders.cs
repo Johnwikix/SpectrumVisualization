@@ -17,11 +17,9 @@ internal static class MachiDxrShaders
 {
     private static readonly Lazy<string> TraceSource = new(BuildTrace);
     private static readonly Lazy<string> InlineTraceSource = new(() => "#define MACHI_INLINE_TRACE 1\n" + Trace);
-    private static readonly Lazy<string> OpaqueInlineTraceSource = new(() => "#define MACHI_OPAQUE_TRAVERSAL 1\n" + InlineTrace);
     private static readonly Lazy<string> ResolveSource = new(() => ExpandSharedIncludes(FoliaShaderLibrary.Load("MachiResolve")));
     internal static string Trace => TraceSource.Value;
     internal static string InlineTrace => InlineTraceSource.Value;
-    internal static string OpaqueInlineTrace => OpaqueInlineTraceSource.Value;
     internal static readonly string[] InlinePasses = ["TracePrimary", "ShadeSolid", "ShadeOptical", "ShadeOcean"];
     internal static string Resolve => ResolveSource.Value;
 

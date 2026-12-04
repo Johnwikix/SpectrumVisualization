@@ -45,7 +45,6 @@ internal sealed unsafe partial class MachiDxrBackend
     }
 
     private Mesh[] _instances = [];
-    private bool _hasNonOpaqueGeometry;
     private uint _oceanVertexCount;
     private ID3D12RootSignature? _oceanRoot;
     private ID3D12PipelineState? _oceanPipeline;
@@ -198,8 +197,6 @@ internal sealed unsafe partial class MachiDxrBackend
 
     private Mesh CreateMesh(uint firstIndex, uint count, uint vertexCount, uint kind, bool alphaGeometry, bool deformable = false)
     {
-        var geometryFlags = alphaGeometry ? RaytracingGeometryFlags.None : RaytracingGeometryFlags.Opaque;
-        _hasNonOpaqueGeometry |= (geometryFlags & RaytracingGeometryFlags.Opaque) == 0;
         var inputs = new BuildRaytracingAccelerationStructureInputs
         {
             Type = RaytracingAccelerationStructureType.BottomLevel,
@@ -211,7 +208,7 @@ internal sealed unsafe partial class MachiDxrBackend
                 new GpuVirtualAddressAndStride(_vertices.GPUVirtualAddress, (ulong)sizeof(FoliaMachi.Vertex)),
                 Format.R32G32B32_Float, vertexCount, transform3x4: 0,
                 indexBuffer: _indices.GPUVirtualAddress + firstIndex * sizeof(uint), indexFormat: Format.R32_UInt, indexCount: count),
-                geometryFlags)]
+                alphaGeometry ? RaytracingGeometryFlags.None : RaytracingGeometryFlags.Opaque)]
         };
         var (blas, scratch) = Acceleration(inputs);
         return new(firstIndex, kind, blas, scratch, inputs);
@@ -464,7 +461,6 @@ internal sealed unsafe partial class MachiDxrBackend
         for (int i = _sceneOwned.Count - 1; i >= 0; i--) _sceneOwned[i].Dispose();
         _sceneOwned.Clear();
         _instances = [];
-        _hasNonOpaqueGeometry = false;
         _oceanVertexCount = 0;
         _staticLights = [];
         _dynamicLights = [];
