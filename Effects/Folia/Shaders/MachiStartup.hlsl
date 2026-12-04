@@ -1,8 +1,9 @@
 cbuffer PreviewFrame : register(b0)
 {
     row_major float4x4 ViewProjection;
+    row_major float4x4 RayBasis;
     float4 Sky, Ground, SunDirection, SunRadiance, HorizonHeadlights;
-    float4 ClearSkyFar;
+    float4 SkyTopHaze;
 };
 
 cbuffer PreviewActor : register(b1)
@@ -26,7 +27,7 @@ struct PreviewPixel
     float3 Emission : TEXCOORD;
     nointerpolation uint Material : TEXCOORD1;
     nointerpolation uint Headlight : TEXCOORD2;
-    float3 SeaPositionDepth : TEXCOORD3;
+    float3 WorldPosition : TEXCOORD3;
 };
 
 PreviewPixel PreviewVS(PreviewVertex vertex)
@@ -39,8 +40,20 @@ PreviewPixel PreviewVS(PreviewVertex vertex)
     pixel.Emission = float3(vertex.NormalUv.w, vertex.Uv.xy);
     pixel.Material = (uint)vertex.PositionMaterial.w;
     pixel.Headlight = pixel.Material == 11 && vertex.Uv.z < -1.5 ? 1 : 0;
-    pixel.SeaPositionDepth = float3(worldPosition.xz, pixel.Position.w);
+    pixel.WorldPosition = worldPosition.xyz;
     return pixel;
+}
+
+float3 PreviewOceanColor(float3 position, float3 direction, float distance)
+{
+    float blend = OceanDistanceBlend(length(position.xz));
+    float3 normal = normalize(lerp(float3(0, 1, 0),
+        OceanDistanceNormal(position.xz, distance, SunDirection.w), blend));
+    float3 reflected = reflect(direction, normal);
+    float3 reflectedSky = lerp(HorizonHeadlights.rgb, SkyTopHaze.rgb, pow(saturate(reflected.y), .52));
+    float fresnel = .03 + .72 * pow(1 - saturate(dot(normal, -direction)), 5);
+    float3 body = float3(.008, .051, .083) * (.78 * Sky.rgb + .18 * SunRadiance.rgb * saturate(dot(normal, SunDirection.xyz)));
+    return OceanAerialPerspective(lerp(body, reflectedSky, fresnel), HorizonHeadlights.rgb, distance, SkyTopHaze.w);
 }
 
 float4 PreviewPS(PreviewPixel pixel) : SV_Target
@@ -53,10 +66,33 @@ float4 PreviewPS(PreviewPixel pixel) : SV_Target
         color += pixel.Emission * (pixel.Headlight != 0 ? HorizonHeadlights.w : 1.0);
     if (pixel.Material == 17)
     {
-        // Give the actual ocean mesh its blue sky reflection before ray tracing becomes available.
-        color = float3(0.007, 0.035, 0.072) * (Sky.rgb + 0.16 * SunRadiance.rgb) + HorizonHeadlights.rgb * 0.055;
-        color = lerp(color, ClearSkyFar.rgb, OceanHorizonBlend(pixel.SeaPositionDepth.xy,
-            pixel.SeaPositionDepth.z / ClearSkyFar.w));
+        float3 toWater = pixel.WorldPosition - RayBasis[3].xyz;
+        float distance = length(toWater);
+        color = PreviewOceanColor(pixel.WorldPosition, toWater/distance, distance);
     }
     return float4(color, 1.0);
+}
+
+struct PreviewHorizonPixel
+{
+    float4 Position : SV_Position;
+    float2 Ndc : TEXCOORD0;
+};
+
+PreviewHorizonPixel PreviewHorizonVS(uint vertex : SV_VertexID)
+{
+    PreviewHorizonPixel pixel;
+    pixel.Ndc = float2((vertex << 1) & 2, vertex & 2) * float2(2, -2) + float2(-1, 1);
+    pixel.Position = float4(pixel.Ndc, 0, 1);
+    return pixel;
+}
+
+float4 PreviewHorizonPS(PreviewHorizonPixel pixel) : SV_Target
+{
+    float3 eye = RayBasis[3].xyz;
+    float3 ray = normalize(mul(float3(pixel.Ndc, 1), (float3x3)RayBasis));
+    float distance;
+    if (IntersectDistantOcean(eye, ray, distance))
+        return float4(PreviewOceanColor(eye + ray * distance, ray, distance), 1);
+    return float4(lerp(HorizonHeadlights.rgb, SkyTopHaze.rgb, pow(saturate(ray.y), .52)), 1);
 }

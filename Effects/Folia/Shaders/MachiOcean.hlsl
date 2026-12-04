@@ -21,9 +21,9 @@ float3 Crest(float phase, float2 gradient)
     return float3(s + .22*s*s - .11, c*(1 + .44*s)*gradient);
 }
 
-float BandLimit(float wavelength, float pitch)
+float BandLimit(float period, float spacing)
 {
-    return 1 - smoothstep(.18, .48, pitch / wavelength);
+    return 1 - smoothstep(.18, .48, spacing / period);
 }
 
 struct Packet
@@ -96,19 +96,24 @@ float3 Swell(float2 p, float2 sea, float4 band, float pitch, float3 offshore, ui
 
 float4 WindSea(float2 sea, float2 dir, float wavelength, float amplitude, float phaseOffset, uint seed, float pitch)
 {
+    const float phaseSpread = 3.6;
     float weight = BandLimit(.86*wavelength, pitch);
     float k = Tau / wavelength;
-    // Recover the average mean-square slope of filtered wave packets as roughness.
     float slope = amplitude*SeaState*k;
-    float variance = .29*slope*slope*(1 - weight*weight);
-    if (weight <= 0) return float4(0,0,0,variance);
+    float slopeVariance = .29*slope*slope;
+    if (weight <= 0) return float4(0,0,0,slopeVariance);
     float omega = sqrt(Gravity*k);
     float2 waveVector = k*dir;
     float phase = dot(sea, waveVector) - omega*Time + phaseOffset;
     Packet packet = MovingPacket(sea, dir, k, omega, seed);
-    float3 resolved = amplitude*SeaState*weight
-        * PacketCrest(phase, waveVector, packet, 3.6, .68, .28, float3(1,0,0));
-    return float4(resolved,variance);
+    float3 wave = amplitude*SeaState*weight
+        * PacketCrest(phase, waveVector, packet, phaseSpread, .68, .28, float3(1,0,0));
+    // Packet modulation can compress a crest below the mesh's sampling limit.
+    // Keep the displacement and shade the unresolved slope through water roughness.
+    float phaseStep = pitch*length(waveVector + phaseSpread*packet.phaseGradient);
+    float normalWeight = min(weight, BandLimit(Tau, phaseStep));
+    wave.yz *= normalWeight/weight;
+    return float4(wave, slopeVariance*(1 - normalWeight*normalWeight));
 }
 
 float KelvinBand(float aft, float beam, float2 direction, float pitch)
@@ -176,6 +181,14 @@ void Displace(uint id : SV_DispatchThreadID)
         float dz = (Wake(p+float2(0,h),pitch) - Wake(p-float2(0,h),pitch))/(2*h);
         wave += saturate(ShipSpeed/3)*float3(wake,dx,dz);
     }
+    // Finish the fixed mesh on the same curved surface the distant rays see.
+    // Include the blend gradient so the reflected normal follows the joined surface.
+    float blend = OceanDistanceBlend(radius);
+    float longHeight = OceanCurvedHeight(p);
+    float x = saturate((radius - OceanDetailStart) / (OceanDetailEnd - OceanDetailStart));
+    float2 gradient = (6*x*(1-x) / (OceanDetailEnd - OceanDetailStart)) * p/max(1,radius);
+    wave.yz = lerp(wave.yz, -OceanCurvature*p, blend) + (longHeight-wave.x)*gradient;
+    wave.x = lerp(wave.x, longHeight, blend);
     float3 n = normalize(float3(-wave.y, 1, -wave.z));
     v.v.xyz = FirstFrame ? float3(wave.x,n.xz) : float3(v.positionMaterial.y,v.normalU.xz);
     v.v.w = wind.w;

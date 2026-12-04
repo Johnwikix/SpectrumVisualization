@@ -78,9 +78,6 @@ static const float WaterEta = 1.0 / 1.333;
 static const float WaterF0 = ((1.333 - 1.0) / (1.333 + 1.0)) * ((1.333 - 1.0) / (1.333 + 1.0));
 static const float3 OceanBodyColor = float3(0.008, 0.051, 0.083);
 static const float Pi = 3.141592653589793;
-// The packed source RGB is normal-incidence irradiance integrated over the disk.
-static const float CelestialRadius = .526 * Pi / 360;
-static const float DiskRadianceScale = 1 / (Pi * sin(CelestialRadius) * sin(CelestialRadius));
 static const float Epsilon = .001;
 static const uint OpticalLightSamples = 4;
 static const uint SolidGroup = 0, OpticalGroup = 1, OceanGroup = 2, AllGroups = 3;
@@ -133,20 +130,20 @@ void AddSpecularHitDistance(inout float distance, float hitDistance, bool nrd)
 }
 float3 CelestialDisk(float3 direction)
 {
-    return dot(direction, SunDirectionFrame.xyz) >= cos(CelestialRadius) ? SunRadianceFar.rgb * DiskRadianceScale : 0;
+    // The packed source RGB is normal-incidence irradiance integrated over the disk.
+    return dot(direction, SunDirectionFrame.xyz) >= cos(MachiCelestialRadius) ? SunRadianceFar.rgb * MachiDiskRadianceScale : 0;
 }
 float3 EnvironmentRadiance(float3 direction)
 {
     // This radiance lights the scene only along unoccluded secondary paths.
     return lerp(HemiGroundTime.rgb, HemiSkyRain.rgb, saturate(.5 + .5 * direction.y)) + CityGlow.rgb;
 }
-static const float OceanSkyPower = .52;
 static const float OceanHorizonFalloff = .20;
 static const float OceanHorizonFloor = .32;
 
 float3 OceanSkyRadiance(float3 direction)
 {
-    float3 sky = lerp(SkyBottom.rgb, SkyWetness.rgb, pow(saturate(direction.y), OceanSkyPower));
+    float3 sky = MachiSkyGradient(direction, SkyBottom.rgb, SkyWetness.rgb);
     if (direction.y < 0.0)
         sky *= lerp(OceanHorizonFloor, 1.0, saturate(1.0 + direction.y / OceanHorizonFalloff));
     return sky + CityGlow.rgb * 0.25;
@@ -160,7 +157,7 @@ float3 FilteredOceanSkyRadiance(float elevation, float radius)
     float2 ramp = saturate(1 + bounds / OceanHorizonFalloff);
     float2 falloffIntegral = OceanHorizonFloor * bounds + (1 - OceanHorizonFloor)
         * (.5 * OceanHorizonFalloff * ramp * ramp + max(0, bounds));
-    float2 gradientIntegral = pow(saturate(bounds), 1 + OceanSkyPower) / (1 + OceanSkyPower)
+    float2 gradientIntegral = pow(saturate(bounds), 1 + MachiSkyPower) / (1 + MachiSkyPower)
         + max(0, bounds - 1);
     float2 average = float2(falloffIntegral.y - falloffIntegral.x, gradientIntegral.y - gradientIntegral.x)
         / (2 * radius);
@@ -950,6 +947,43 @@ float3 OceanVolumeRadiance(Surface s, float3 view)
     return transmitted * (OceanBodyColor * illumination + crestLight);
 }
 
+float DistantOceanRoughness()
+{
+    return .29 + .05 * HemiSkyRain.w;
+}
+
+float3 DistantOceanRadiance(float3 normal, float3 direction, float distance)
+{
+    Surface water = (Surface)0;
+    water.n = normal;
+    water.wetCoverage = 1;
+    water.material = OceanMaterial;
+    water.waterRoughness = water.roughness = DistantOceanRoughness();
+    float3 view = -direction;
+    float3 reflected = reflect(direction, water.n);
+    float fresnel = OceanSkyReflectance(water, saturate(dot(water.n, view)));
+    float3 sky = FilteredOceanSkyRadiance(reflected.y, 2 * WaterAlpha(water));
+    float incidence = saturate(dot(water.n, SunDirectionFrame.xyz));
+    float3 diffuse, sunSpecular;
+    EvaluateBsdf(water, view, SunDirectionFrame.xyz, diffuse, sunSpecular);
+    float3 body = OceanBodyColor * (HemiSkyRain.rgb * .78 + .18 * incidence * SunRadianceFar.rgb);
+    float3 reflectedSun = sunSpecular * SunRadianceFar.rgb * incidence;
+    return OceanAerialPerspective(lerp(body, sky, fresnel) + reflectedSun, SkyBottom.rgb, distance, OceanParams.x);
+}
+
+bool DistantOceanEnvironment(float3 origin, float3 direction, out float3 color)
+{
+    color = 0;
+    float distance;
+    if (OceanParams.z <= 0 || !IntersectDistantOcean(origin, direction, distance)) return false;
+    float3 position = origin + direction * distance;
+    // Only extend the open water. Local interactions still trace the displaced mesh.
+    if (dot(position.xz, position.xz) < OceanDetailEnd * OceanDetailEnd) return false;
+    float3 normal = OceanDistanceNormal(position.xz, distance, OceanParams.w);
+    color = DistantOceanRadiance(normal, direction, distance);
+    return true;
+}
+
 SceneEmitter SelectEmitter(float sample)
 {
     float column = sample * Lighting.x;
@@ -1125,7 +1159,7 @@ void DirectSun(Surface s, float3 view, float2 sample, out float3 d, out float3 r
     d = r = l = 0;
     if (!any(SunRadianceFar.rgb > 0)) return;
     // Uniform solid angle on the cap. The half-angle form avoids subtracting near-equal cosines.
-    float height = 2 * sin(.5 * CelestialRadius) * sin(.5 * CelestialRadius) * sample.x;
+    float height = 2 * sin(.5 * MachiCelestialRadius) * sin(.5 * MachiCelestialRadius) * sample.x;
     float radial = sqrt(height * (2 - height));
     float phi = 2 * Pi * sample.y;
     l = FromLocal(float3(radial * cos(phi), radial * sin(phi), 1 - height), SunDirectionFrame.xyz);
@@ -1136,7 +1170,7 @@ void DirectSun(Surface s, float3 view, float2 sample, out float3 d, out float3 r
         EvaluateBsdf(s, view, l, ds, rs);
         if (any(ds + rs > 0))
         {
-            float3 energy = SunRadianceFar.rgb * (cosine / (cos(.5 * CelestialRadius) * cos(.5 * CelestialRadius)))
+            float3 energy = SunRadianceFar.rgb * (cosine / (cos(.5 * MachiCelestialRadius) * cos(.5 * MachiCelestialRadius)))
                 * AnalyticVisibility(s, l, SunRadianceFar.w);
             d += ds * energy;
             r += rs * energy;
@@ -1243,7 +1277,13 @@ Plane Follow(float3 origin, float3 direction, float3 throughput, float bsdfPdf,
         Hit hit = Trace(origin, direction, SunRadianceFar.w);
         if (hit.primitive == 0xffffffff)
         {
-            float3 env = (oceanReflect && step == 0) ? OceanSkyRadiance(direction) : EnvironmentRadiance(direction);
+            float3 env;
+            if (DistantOceanEnvironment(origin, direction, env))
+            {
+                result.color += throughput * env;
+                break;
+            }
+            env = (oceanReflect && step == 0) ? OceanSkyRadiance(direction) : EnvironmentRadiance(direction);
             result.color += throughput * env;
             // Non-delta vertices already integrate the disk by direct light sampling.
             if (bsdfPdf == 0) result.color += throughput * CelestialDisk(direction);
@@ -1308,7 +1348,11 @@ Plane FollowOptical(float3 origin, float3 direction, float3 throughput, uint3 pa
         Hit hit = Trace(origin, direction, SunRadianceFar.w);
         if (hit.primitive == 0xffffffff)
         {
-            result.deterministic = throughput * (EnvironmentRadiance(direction) + CelestialDisk(direction));
+            float3 env;
+            if (DistantOceanEnvironment(origin, direction, env))
+                result.deterministic = throughput * env;
+            else
+                result.deterministic = throughput * (EnvironmentRadiance(direction) + CelestialDisk(direction));
             return result;
         }
         if (inWater)
@@ -1417,6 +1461,16 @@ float DeviceDepth(float3 position)
     return saturate(clip.z / clip.w);
 }
 
+float OceanViewDepthLimit() { return SunRadianceFar.w * .995; }
+
+float OceanDeviceDepth(float3 position)
+{
+    // Both forms of water must stay below depth 1, even where a mesh hit
+    // rounds to the far plane. Depth 1 identifies sky in the post passes.
+    float depthLimit = -RayBasis[0].w + RayBasis[1].w / OceanViewDepthLimit();
+    return min(DeviceDepth(position), depthLimit);
+}
+
 void CameraRay(uint2 pixel, out float3 origin, out float3 primary, out float limit)
 {
     // Generating the ray directly avoids cancellation from unprojecting device Z=1.
@@ -1426,6 +1480,23 @@ void CameraRay(uint2 pixel, out float3 origin, out float3 primary, out float lim
     origin = RayBasis[3].xyz + eyeRay * nearDistance;
     primary = eyeRay / rayLength;
     limit = (SunRadianceFar.w - nearDistance) * rayLength;
+}
+
+Hit TracePrimarySurface(float3 origin, float3 direction, float limit)
+{
+    Hit hit = Trace(origin, direction, limit);
+    if (hit.primitive != 0xffffffff || OceanParams.z <= 0) return hit;
+
+    float meanDistance;
+    if (!IntersectDistantOcean(origin, direction, meanDistance)) return hit;
+    float2 meanPosition = origin.xz + direction.xz * meanDistance;
+    if (dot(meanPosition, meanPosition) >= OceanDetailEnd * OceanDetailEnd) return hit;
+
+    // The camera's far plane can cross the moving waves when the camera is
+    // outside the detailed patch. Include this part of the ocean in the ray
+    // before switching to the analytic surface at the end of the wave detail.
+    const uint oceanInstanceMask = 2;
+    return Trace(origin, direction, max(limit, meanDistance) + OceanDetailEnd, oceanInstanceMask);
 }
 
 #if MACHI_INLINE_TRACE
@@ -1438,7 +1509,7 @@ void TracePrimary(uint2 pixel : SV_DispatchThreadID)
     float3 origin, primary;
     float limit;
     CameraRay(pixel, origin, primary, limit);
-    Hit hit = Trace(origin, primary, limit);
+    Hit hit = TracePrimarySurface(origin, primary, limit);
     uint group = SolidGroup;
     if (hit.primitive != 0xffffffff)
     {
@@ -1470,7 +1541,9 @@ void ShadeScene(uint2 pixel, uint group)
     float inverseSpp = rcp((float)SamplesPerPixel);
     float skyY = (pixel.y + .5) / SizeJitter.y;
     float3 d = 0, r = 0, dFactor = 1, sFactor = 1;
-    float3 skyColor = lerp(SkyWetness.rgb, SkyBottom.rgb, skyY * skyY) + CelestialDisk(primary);
+    float3 skyColor = (OceanParams.z > 0
+        ? MachiSkyGradient(primary, SkyBottom.rgb, SkyWetness.rgb)
+        : lerp(SkyWetness.rgb, SkyBottom.rgb, skyY * skyY)) + CelestialDisk(primary);
     float3 deterministic = skyColor;
     float3 dDirection = -primary, sDirection = -primary;
     float dDistance = 0, sDistance = 0;
@@ -1484,7 +1557,7 @@ void ShadeScene(uint2 pixel, uint group)
     reflection.normal = transmission.normal = -primary;
     reflection.roughness = transmission.roughness = 1;
 #if !MACHI_INLINE_TRACE
-    Hit hit = Trace(origin, primary, limit);
+    Hit hit = TracePrimarySurface(origin, primary, limit);
 #endif
     if (hit.primitive != 0xffffffff)
     {
@@ -1492,17 +1565,30 @@ void ShadeScene(uint2 pixel, uint group)
         deterministic = s.emission;
         neonPeak = s.neonPeak;
         bool opticalSurface = group == OpticalGroup || (group == AllGroups && IsOpticalMaterial(s.material));
+        bool oceanSurface = group == OceanGroup || (group == AllGroups && s.material == OceanMaterial);
+        float oceanBlend = oceanSurface ? OceanDistanceBlend(length(s.p.xz)) : 0;
+        float oceanDistance = 0;
+        float3 distantNormal = s.n;
+        if (oceanBlend > 0)
+        {
+            oceanDistance = length(s.p - RayBasis[3].xyz);
+            distantNormal = OceanDistanceNormal(s.p.xz, oceanDistance, OceanParams.w);
+        }
         if (needsGeometryGuides)
         {
-            worldNormal = s.n;
-            roughness = GuideRoughness(s);
+            worldNormal = oceanBlend > 0 ? normalize(lerp(s.n, distantNormal, oceanBlend)) : s.n;
+            roughness = lerp(GuideRoughness(s), DistantOceanRoughness(), oceanBlend);
             rawAlbedo = opticalSurface ? 0 : s.base * (1 - s.metal);
             rawSpecular = F0(s);
             // Glass has no primary SH lighting. Its reflection and transmission use their
             // own view depths, so exclude the empty lobes from neighboring surface histories.
-            if (!opticalSurface) z = SignedViewZ(s.p);
+            if (!opticalSurface)
+            {
+                z = SignedViewZ(s.p);
+                if (oceanSurface) z = max(z, -OceanViewDepthLimit());
+            }
         }
-        depth = DeviceDepth(s.p);
+        depth = oceanSurface ? OceanDeviceDepth(s.p) : DeviceDepth(s.p);
         if (writeMotion || writeRayReconstruction) motion = Reproject(s.p, s.previousP);
         if (opticalSurface)
         {
@@ -1541,14 +1627,14 @@ void ShadeScene(uint2 pixel, uint group)
             ReflectPlane(s, reflection);
             sDistance = reflection.hitDistance;
         }
-        else if (group == OceanGroup || (group == AllGroups && s.material == OceanMaterial))
+        else if (oceanBlend >= 1)
+        {
+            deterministic = DistantOceanRadiance(distantNormal, primary, oceanDistance);
+            sDistance = SunRadianceFar.w;
+        }
+        else if (oceanSurface)
         {
             float3 view = -primary;
-            // Only conceal the end of the finite water or the camera's far
-            // plane. Slant range alone fades the corners of a wide lens even
-            // when both the wave mesh and depth buffer still resolve them.
-            float farPlane = length(s.p-origin)/limit;
-            float horizonMix = OceanHorizonBlend(s.p.xz, farPlane);
             if (writeDenoiser)
                 NRD_MaterialFactors(s.n, view, 0, rawSpecular, roughness, dFactor, sFactor);
             float nv = saturate(dot(s.n, view));
@@ -1559,7 +1645,7 @@ void ShadeScene(uint2 pixel, uint group)
             float reflectionRadius = min(.5, 2 * WaterAlpha(s));
             float3 skyReflection = FilteredOceanSkyRadiance(reflected.y, reflectionRadius) * waterF;
             // Keep traced sky misses and ship hits in the same denoiser signal.
-            float reflectionWeight = CruiseReflectionWeight(s.p, reflected) * (1 - horizonMix);
+            float reflectionWeight = CruiseReflectionWeight(s.p, reflected) * (1 - oceanBlend);
             float nearShipSq = dot(s.p.xz, s.p.xz);
             float3 momentS = 0;
             uint specularRays = 0;
@@ -1579,10 +1665,23 @@ void ShadeScene(uint2 pixel, uint group)
                     sampleS += emitS;
                     if (writeDenoiser) momentS += lightDirection * _NRD_Luminance(emitS / sFactor);
                 }
-                if (reflectionWeight > 0.0)
+                d += sampleD;
+                r += sampleS;
+            }
+            if (reflectionWeight > 0)
+            {
+                // Balance a strong nearby hull reflection with the opposite azimuth of
+                // the same visible-normal sample.
+                float pairWeight = SamplesPerPixel == 1 && !writeRayReconstruction
+                    ? .5 * smoothstep(.15, .55, reflectionWeight) * (1 - smoothstep(18 * 18, 25 * 25, nearShipSq)) : 0;
+                uint reflectionSamples = SamplesPerPixel + (pairWeight > 0 ? 1u : 0u);
+                [loop] for (uint i = 0; i < reflectionSamples; ++i)
                 {
+                    bool paired = i == SamplesPerPixel;
+                    uint3 path = uint3(pixel, firstSample + (paired ? 0u : i));
                     float3 outgoingS = reflected;
                     float3 samples = PathSample(path, 0, 2);
+                    if (paired) samples.y = frac(samples.y + .5);
                     float3 direction = SampleSpecular(s, view, samples.xy, samples.z);
                     float3 sampledDiffuse, sampledSpecular;
                     float2 conditionalPdf = EvaluateBsdf(s, view, direction, sampledDiffuse, sampledSpecular);
@@ -1590,19 +1689,17 @@ void ShadeScene(uint2 pixel, uint group)
                     if (conditionalPdf.y > 0)
                     {
                         float3 weight = sampledSpecular * saturate(dot(s.n, direction)) / conditionalPdf.y;
-                        Plane sample = Follow(Offset(s, direction), direction, weight, conditionalPdf.y, path, 4,
+                        Plane sample = Follow(Offset(s, direction), direction, weight, conditionalPdf.y, path, paired ? 5u : 4u,
                             min(MaxBounces - 1, 3u), 1, true);
                         tracedReflection = sample.color;
                         AddSpecularHitDistance(sDistance, sample.hitDistance, writeDenoiser);
                         specularRays++;
                         outgoingS = direction;
                     }
-                    float3 reflectionSample = tracedReflection * reflectionWeight;
-                    sampleS += reflectionSample;
+                    float3 reflectionSample = tracedReflection * (reflectionWeight * (paired ? pairWeight : 1 - pairWeight));
+                    r += reflectionSample;
                     if (writeDenoiser) momentS += outgoingS * _NRD_Luminance(reflectionSample / sFactor);
                 }
-                d += sampleD;
-                r += sampleS;
             }
             if (writeDenoiser)
             {
@@ -1650,11 +1747,11 @@ void ShadeScene(uint2 pixel, uint group)
                 }
             }
             deterministic += volume;
-            if (horizonMix > 0.0)
+            if (oceanBlend > 0)
             {
-                d *= (1.0 - horizonMix);
-                r *= (1.0 - horizonMix);
-                deterministic = lerp(deterministic, skyColor, horizonMix);
+                d *= 1 - oceanBlend;
+                r *= 1 - oceanBlend;
+                deterministic = lerp(deterministic, DistantOceanRadiance(distantNormal, primary, oceanDistance), oceanBlend);
             }
         }
         else
@@ -1741,10 +1838,30 @@ void ShadeScene(uint2 pixel, uint group)
             }
         }
     }
-    else if (writeMotion || writeRayReconstruction)
+    else
     {
-        // A sky direction reprojects under camera rotation, independently of translation.
-        motion = MotionFromClip(mul(float4(primary, 0), ViewProjection), mul(float4(primary, 0), PreviousViewProjection));
+        float3 eye = RayBasis[3].xyz;
+        float oceanDistance;
+        if (OceanParams.z > 0 && IntersectDistantOcean(eye, primary, oceanDistance))
+        {
+            float3 position = eye + primary * oceanDistance;
+            worldNormal = OceanDistanceNormal(position.xz, oceanDistance, OceanParams.w);
+            deterministic = DistantOceanRadiance(worldNormal, primary, oceanDistance);
+            roughness = DistantOceanRoughness();
+            rawAlbedo = OceanBodyColor;
+            rawSpecular = WaterF0;
+            sDistance = SunRadianceFar.w;
+            // Separate the distant surface from sky in depth while reprojecting
+            // its actual world position, which lies beyond the finite camera range.
+            z = max(SignedViewZ(position), -OceanViewDepthLimit());
+            depth = OceanDeviceDepth(position);
+            if (writeMotion || writeRayReconstruction) motion = Reproject(position, position);
+        }
+        else if (writeMotion || writeRayReconstruction)
+        {
+            // A sky direction reprojects under camera rotation, independently of translation.
+            motion = MotionFromClip(mul(float4(primary, 0), ViewProjection), mul(float4(primary, 0), PreviousViewProjection));
+        }
     }
 
     bool validR = false, validT = false;

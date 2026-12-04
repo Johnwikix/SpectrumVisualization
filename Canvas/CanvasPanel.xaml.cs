@@ -194,7 +194,7 @@ public sealed partial class CanvasPanel : UserControl
     {
         if (_auroraCanvas != null) return;
 
-        var canvas = new CanvasAnimatedControl { Paused = true };
+        var canvas = new CanvasAnimatedControl { Paused = true, SyncInterval = 1 };
         canvas.CreateResources += SpectrumCanvasControl_CreateResources;
         canvas.Update += SpectrumCanvasControl_Update;
         canvas.Draw += SpectrumCanvasControl_Draw;
@@ -394,7 +394,7 @@ public sealed partial class CanvasPanel : UserControl
         _gpu.Configure(_analyzer, _hwnd, new GpuRenderSettings(width, height,
             effect.Host == EffectHost.Gpu && CanRender,
             _settings.HdrEnabled, _settings.HdrWhiteNits, _settings.HdrPeakNits, _settings.RefreshRate,
-            effect, effect.GetSceneOptions(_settings, (float)dpi, _wallpaperBottomInsetPixels)), dpi);
+            effect, effect.GetSceneOptions(_settings, (float)dpi, _wallpaperBottomInsetPixels), _settings.VerticalSyncEnabled), dpi);
     }
 
     private void ApplyActivity()
@@ -481,7 +481,7 @@ public sealed partial class CanvasPanel : UserControl
             return;
         }
         if (name is nameof(AppSettings.HdrEnabled) or nameof(AppSettings.HdrWhiteNits) or nameof(AppSettings.HdrPeakNits)
-            or nameof(AppSettings.GpuQuality) or nameof(AppSettings.SonicGridSize)) ConfigureGpu();
+            or nameof(AppSettings.GpuQuality) or nameof(AppSettings.SonicGridSize) or nameof(AppSettings.VerticalSyncEnabled)) ConfigureGpu();
     }
     private void OnSizeChanged(object sender, SizeChangedEventArgs args)
     {
@@ -534,7 +534,7 @@ public sealed partial class CanvasPanel : UserControl
             if (debugEnabled)
                 DebugOverlay.Statistics.Record(new RenderDebugFrame(false, false,
                     Stopwatch.GetElapsedTime(started).TotalMilliseconds, 0, 0, default,
-                    ReconstructionMode.Off, null, false, false, _settings.RefreshRate));
+                    ReconstructionMode.Off, null, false, false, _settings.RefreshRate, VerticalSync: true));
             _diagnostics.RecordFrame(AuroraRingEffect.EffectId, _analyzer.PublicationCount);
         }
         catch (Exception ex) { App.WriteCrashLog("Aurora draw", ex.Message, ex); }

@@ -331,6 +331,9 @@
   <data name="RefreshRateCombo.AutomationProperties.Name" xml:space="preserve"><value>Frame rate limit</value></data>
   <data name="RefreshRateUnlimited" xml:space="preserve"><value>Unlimited</value></data>
   <data name="RefreshRate.Description" xml:space="preserve"><value>Unlimited removes application pacing. Presentation still depends on the GPU and display system.</value></data>
+  <data name="VerticalSync.Header" xml:space="preserve"><value>Vertical sync</value></data>
+  <data name="VerticalSync.Description" xml:space="preserve"><value>Synchronize D3D12 visuals with the display refresh. The compositor may still limit presentation when this is off. Aurora Ring always uses vertical sync.</value></data>
+  <data name="VerticalSyncSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Vertical sync</value></data>
   <data name="GpuReconstructionPending" xml:space="preserve"><value>GPU capabilities not yet detected</value></data>
   <data name="GpuReconstructionFallback" xml:space="preserve"><value>Selected algorithm unavailable; FXAA is active</value></data>
   <data name="GpuReconstructionReady" xml:space="preserve"><value>Selected algorithm is active</value></data>
@@ -345,9 +348,10 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
 {14} {15}
 {12} | {13}</value></data>
   <data name="RenderDebugWin2D" xml:space="preserve"><value>Win2D DRAW {0:F1} FPS | CPU DRAW {1:F2} ms
-{2} | Scheduled by Win2D and the compositor</value></data>
-  <data name="RenderDebugTearing" xml:space="preserve"><value>Unsynchronized presentation enabled</value></data>
-  <data name="RenderDebugComposed" xml:space="preserve"><value>Compatibility presentation (may be compositor-limited)</value></data>
+{2} | {3} | Scheduled by Win2D and the compositor</value></data>
+  <data name="RenderDebugVSync" xml:space="preserve"><value>VSync requested</value></data>
+  <data name="RenderDebugTearing" xml:space="preserve"><value>VSync off, tearing allowed</value></data>
+  <data name="RenderDebugComposed" xml:space="preserve"><value>VSync off, compositor pacing may apply</value></data>
   <data name="ResetSettings.Header" xml:space="preserve"><value>Reset window settings</value></data>
   <data name="ResetSettings.Description" xml:space="preserve"><value>Restore visualizer settings for this window and turn off its wallpaper mode.</value></data>
   <data name="ResetSettingsButton.Content" xml:space="preserve"><value>Reset</value></data>

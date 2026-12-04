@@ -89,6 +89,7 @@ namespace WinExSpectrumTest.Model
         public string elementTheme { get; set; } = "Default";
         public bool ShowDebugOverlay { get; set; } = false;
         public float RefreshRate { get; set; } = 60.0f;
+        public bool VerticalSyncEnabled { get; set; } = false;
         public int SampleRate { get; set; } = 12000;
         public int BarCount { get; set; } = 512;
         public string VisualEffect { get; set; } = "aurora-ring";

@@ -203,15 +203,16 @@ internal sealed partial class FoliaMachi
     internal MachiCamera CreateCamera(float aspect, double ambientTime = 0, float motionWeight = 0,
         int focalLengthMm = AppSettings.MachiDefaultFocalLengthMm)
     {
+        if (SceneId == "cruise") return CreateCruiseCamera(aspect, ambientTime, motionWeight, focalLengthMm);
+
         const float Degrees = MathF.PI / 180;
         float portrait = 1 - FoliaPainter.Ease((aspect - FullPortraitAspect) / (1 - FullPortraitAspect));
-        bool cruise = SceneId == "cruise";
         Vector3 target = _fitCenter;
         float azimuth = _azimuth;
         float elevation = _elevation;
         float dolly = 1;
         float weight = motionWeight * motionWeight * (3 - 2 * motionWeight);
-        if (motionWeight > 0 && !cruise)
+        if (motionWeight > 0)
         {
             azimuth += Degrees * weight * (15 * Wave(ambientTime, 67, 0) + 5 * Wave(ambientTime, 29, 1.3));
             elevation = Math.Clamp(elevation + Degrees * weight * 4 * Wave(ambientTime, 47, .7), 20 * Degrees, 70 * Degrees);
@@ -226,40 +227,14 @@ internal sealed partial class FoliaMachi
         float halfFov = MathF.Atan(tanHalfFov);
         // A wider lens adds room below the set while keeping the top edge aimed
         // into the modeled district, even at the shallowest point of the orbit.
-        if (!cruise) elevation += MathF.Max(0, halfFov - DefaultHalfFov);
+        elevation += MathF.Max(0, halfFov - DefaultHalfFov);
         Vector3 lyricBoardCenter = (_lyricBoardMin + _lyricBoardMax) * .5f;
         if (portrait > 0)
         {
-            if (cruise)
-            {
-                // Let the ship run diagonally through tall frames, keeping the board face in view.
-                azimuth += 14 * Degrees * portrait;
-                elevation += 2 * Degrees * portrait;
-            }
             float zoomIn = FoliaPainter.Ease((focalLengthMm - AppSettings.MachiMinimumFocalLengthMm) /
                 (float)(AppSettings.MachiMaximumFocalLengthMm - AppSettings.MachiMinimumFocalLengthMm));
-            float boardPriority = cruise ? float.Lerp(.10f, .86f, zoomIn) : float.Lerp(.07f, .64f, zoomIn);
+            float boardPriority = float.Lerp(.07f, .64f, zoomIn);
             target += (lyricBoardCenter - _fitCenter) * (portrait * boardPriority);
-        }
-        if (cruise)
-        {
-            float wideLens = 1 - FoliaPainter.Ease((focalLengthMm - AppSettings.MachiMinimumFocalLengthMm) /
-                (float)(AppSettings.MachiDefaultFocalLengthMm - AppSettings.MachiMinimumFocalLengthMm));
-            // A shallow view keeps the promenade overhang clear of the cabin windows.
-            elevation = float.Lerp(elevation, 9 * Degrees, wideLens);
-            if (weight > 0)
-            {
-                const double OrbitSeconds = 88;
-                float bowToStern = (1 - (float)Math.Cos(ambientTime % OrbitSeconds * (Math.Tau / OrbitSeconds))) * .5f;
-                // Stay on the same side of the ship as the camera passes the broadside.
-                azimuth = float.Lerp(azimuth, float.Lerp(34, -48, bowToStern) * Degrees, weight);
-                float telephoto = FoliaPainter.Ease((focalLengthMm - AppSettings.MachiDefaultFocalLengthMm) /
-                    (float)(AppSettings.MachiMaximumFocalLengthMm - AppSettings.MachiDefaultFocalLengthMm));
-                float orbitElevation = 8 + 2 * MathF.Sin(MathF.PI * bowToStern) - 1.5f * telephoto;
-                elevation = float.Lerp(elevation, orbitElevation * Degrees, weight);
-                target.X -= (0.8f + 1.8f * portrait) * bowToStern * weight;
-                dolly = 1 + .05f * bowToStern * weight;
-            }
         }
         Vector3 back = OrbitDirection(azimuth, elevation);
         Vector3 right = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, back));
@@ -271,11 +246,6 @@ internal sealed partial class FoliaMachi
         if (portrait > 0)
             framingTanHalfFov = float.Lerp(framingTanHalfFov,
                 HalfFrameHeightMm / MathF.Sqrt(AppSettings.MachiMinimumFocalLengthMm * focalLengthMm), portrait);
-        if (cruise && framingTanHalfFov > tanHalfFov)
-        {
-            // Give the far end of the ship more room as a portrait orbit reaches the stern.
-            framingTanHalfFov = float.Lerp(framingTanHalfFov, tanHalfFov, weight * float.Lerp(.4f, .9f, portrait));
-        }
         float reserve = float.Lerp(SubtitleReserve, .025f, portrait);
         float verticalFill = float.Lerp(FramingLimit, .84f, portrait);
         float horizontalFill = float.Lerp(FramingLimit, .89f, portrait);
@@ -350,9 +320,15 @@ internal sealed partial class FoliaMachi
             distance = MathF.Min(float.Lerp(distance, boardDistance, portrait), Far - 20);
         }
         // Lower the optical axis so the set sits slightly above the subtitle area.
-        target -= up * (distance * tanHalfFov * reserve);
-        Vector3 eye = target + back * distance;
-        var view = Matrix4x4.CreateLookAt(eye, target, Vector3.UnitY);
+        Vector3 lookAt = target - up * (distance * tanHalfFov * reserve);
+        Vector3 eye = lookAt + back * distance;
+        float focusDistance = portrait == 0 ? distance : float.Lerp(distance, Vector3.Dot(eye - lyricBoardCenter, back), portrait);
+        return BuildCamera(eye, lookAt, aspect, halfFov, focusDistance);
+    }
+
+    private static MachiCamera BuildCamera(Vector3 eye, Vector3 lookAt, float aspect, float halfFov, float focusDistance)
+    {
+        var view = Matrix4x4.CreateLookAt(eye, lookAt, Vector3.UnitY);
         float verticalFieldOfView = 2 * halfFov;
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(verticalFieldOfView, aspect, Near, Far);
         var viewProjection = view * projection;
@@ -364,8 +340,92 @@ internal sealed partial class FoliaMachi
             view.M12 * invProjectionY, view.M22 * invProjectionY, view.M32 * invProjectionY, projection.M43,
             -view.M13, -view.M23, -view.M33, Near,
             eye.X, eye.Y, eye.Z, 0);
-        float focusDistance = portrait == 0 ? distance : float.Lerp(distance, Vector3.Dot(eye - lyricBoardCenter, back), portrait);
         return new(viewProjection, view, projection, rayBasis, verticalFieldOfView, focusDistance);
+    }
+
+    private MachiCamera CreateCruiseCamera(float aspect, double ambientTime, float motionWeight, int focalLengthMm)
+    {
+        const float Degrees = MathF.PI / 180;
+        const double OrbitSeconds = 88;
+        float portrait = 1 - FoliaPainter.Ease((aspect - FullPortraitAspect) / (1 - FullPortraitAspect));
+        float weight = motionWeight * motionWeight * (3 - 2 * motionWeight);
+        float bowToStern = (1 - (float)Math.Cos(ambientTime % OrbitSeconds * (Math.Tau / OrbitSeconds))) * .5f;
+        float azimuth = float.Lerp(_azimuth + 7 * Degrees * portrait,
+            float.Lerp(34, -48, bowToStern) * Degrees, weight);
+        float lens = (focalLengthMm - AppSettings.MachiMinimumFocalLengthMm) /
+            (float)(AppSettings.MachiMaximumFocalLengthMm - AppSettings.MachiMinimumFocalLengthMm);
+        float closeUp = FoliaPainter.Ease((focalLengthMm - AppSettings.MachiDefaultFocalLengthMm) /
+            (float)(AppSettings.MachiMaximumFocalLengthMm - AppSettings.MachiDefaultFocalLengthMm));
+        // Keep a shallow downward angle over the promenade through the bow-to-stern orbit.
+        float elevation = (float.Lerp(9.5f, 5.5f, closeUp) + weight * MathF.Sin(MathF.PI * bowToStern)) * Degrees;
+        Vector3 back = OrbitDirection(azimuth, elevation);
+        Vector3 right = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, back));
+        Vector3 up = Vector3.Cross(back, right);
+        float tanHalfFov = HalfFrameHeightMm / focalLengthMm;
+        // The long end is allowed to crop both ends of the hull in tall viewports.
+        float horizontalFill = .86f + .22f * lens + .22f * closeUp;
+        float verticalFill = .72f + .18f * lens;
+        var frameSlope = new Vector2(aspect * horizontalFill, verticalFill) * tanHalfFov;
+
+        Span<Vector3> localHull = stackalloc Vector3[_framingPoints.Length];
+        Vector2 minimum = new(float.PositiveInfinity);
+        Vector2 maximum = new(float.NegativeInfinity);
+        for (int i = 0; i < _framingPoints.Length; i++)
+        {
+            Vector3 offset = _framingPoints[i].World - _fitCenter;
+            var point = new Vector3(Vector3.Dot(offset, right), Vector3.Dot(offset, up), Vector3.Dot(offset, back));
+            localHull[i] = point;
+            var projected = new Vector2(point.X, point.Y);
+            // At distance d a point requires |point.xy - shift| <= slope * (d - point.z).
+            minimum = Vector2.Min(minimum, projected - frameSlope * point.Z);
+            maximum = Vector2.Max(maximum, projected + frameSlope * point.Z);
+        }
+        Vector2 fitDistance = (maximum - minimum) / (2 * frameSlope);
+        float distance = MathF.Max(34, MathF.Max(fitDistance.X, fitDistance.Y));
+        distance = MathF.Min(distance * (1 + .045f * bowToStern * weight), Far - 24);
+        foreach (ref var point in localHull)
+            point.Z = 1 / (distance - point.Z);
+
+        // Center the perspective silhouette by translating in the view plane.
+        // Refining the shift accounts for the defining projected vertices changing.
+        Vector2 shift = Vector2.Zero;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            minimum = new(float.PositiveInfinity);
+            maximum = new(float.NegativeInfinity);
+            Vector2 minimumInvDepth = default;
+            Vector2 maximumInvDepth = default;
+            foreach (ref readonly var point in localHull)
+            {
+                var projected = (new Vector2(point.X, point.Y) - shift) * point.Z;
+                if (projected.X < minimum.X)
+                {
+                    minimum.X = projected.X;
+                    minimumInvDepth.X = point.Z;
+                }
+                if (projected.Y < minimum.Y)
+                {
+                    minimum.Y = projected.Y;
+                    minimumInvDepth.Y = point.Z;
+                }
+                if (projected.X > maximum.X)
+                {
+                    maximum.X = projected.X;
+                    maximumInvDepth.X = point.Z;
+                }
+                if (projected.Y > maximum.Y)
+                {
+                    maximum.Y = projected.Y;
+                    maximumInvDepth.Y = point.Z;
+                }
+            }
+            shift += (minimum + maximum) / (minimumInvDepth + maximumInvDepth);
+        }
+
+        Vector3 lookAt = _fitCenter + right * shift.X + up * shift.Y;
+        Vector3 board = (_lyricBoardMin + _lyricBoardMax) * .5f;
+        float focusDistance = distance - Vector3.Dot(board - _fitCenter, back) * portrait;
+        return BuildCamera(lookAt + back * distance, lookAt, aspect, MathF.Atan(tanHalfFov), focusDistance);
     }
 
     private static Vector3 OrbitDirection(float azimuth, float elevation) =>

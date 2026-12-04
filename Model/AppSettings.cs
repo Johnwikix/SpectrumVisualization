@@ -201,6 +201,8 @@ namespace WinExSpectrumTest.Model
         public bool ShowDebugOverlay { get => _showDebugOverlay; set => Set(ref _showDebugOverlay, value); }
         private float _RefreshRate = 60.0f;
         public float RefreshRate { get => _RefreshRate; set => Set(ref _RefreshRate, FrameRateSettings.Normalize(value)); }
+        private bool _verticalSyncEnabled;
+        public bool VerticalSyncEnabled { get => _verticalSyncEnabled; set => Set(ref _verticalSyncEnabled, value); }
         private int _SampleRate = 12000;
         public int SampleRate { get => _SampleRate; set => Set(ref _SampleRate, value); }
         private int _BarCount = 512;

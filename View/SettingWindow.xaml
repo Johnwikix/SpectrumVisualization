@@ -298,6 +298,13 @@
                                 ItemsSource="{x:Bind ViewModel.RefreshRateChoices, Mode=OneWay}"
                                 SelectedIndex="{x:Bind ViewModel.RefreshRateIndex, Mode=TwoWay}" />
                         </controls:SettingsCard>
+                        <controls:SettingsCard x:Uid="VerticalSync" Margin="10,0,10,0">
+                            <ToggleSwitch
+                                x:Uid="VerticalSyncSwitch"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="VerticalSync"
+                                IsOn="{x:Bind ViewModel.VerticalSyncEnabled, Mode=TwoWay}" />
+                        </controls:SettingsCard>
                         <controls:SettingsCard x:Uid="ShaderManagement" Margin="10,0,10,0">
                             <StackPanel
                                 VerticalAlignment="Center"

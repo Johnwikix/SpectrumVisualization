@@ -26,6 +26,7 @@ internal static class ShaderCatalog
         Pair(FoliaShaderLibrary.Background("Machi"), "WeatherVS", "WeatherPS");
         Pair(FoliaShaderLibrary.Background("Machi"), "SteamVS", "SteamPS");
         Pair(FoliaShaderLibrary.Load("MachiStartup"), "PreviewVS", "PreviewPS");
+        Pair(FoliaShaderLibrary.Load("MachiStartup"), "PreviewHorizonVS", "PreviewHorizonPS");
         compile(FoliaShaderLibrary.Load("MachiOcean"), "Displace", "cs_6_0");
         Pair(FoliaShaderLibrary.Background("Stage"), "ClockworkVS", "ClockworkPS");
         Pair(FoliaShaderLibrary.Background("LyricMaterials"), "Fullscreen", "HanabiSkyPS", "InkDevelopPS", "NebbiaFogPS", "NebbiaPS");

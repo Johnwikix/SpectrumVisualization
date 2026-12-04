@@ -331,6 +331,9 @@
   <data name="RefreshRateCombo.AutomationProperties.Name" xml:space="preserve"><value>刷新率上限</value></data>
   <data name="RefreshRateUnlimited" xml:space="preserve"><value>无限帧率</value></data>
   <data name="RefreshRate.Description" xml:space="preserve"><value>无限帧率取消应用定时限速；实际呈现仍受 GPU 和显示系统影响。</value></data>
+  <data name="VerticalSync.Header" xml:space="preserve"><value>垂直同步</value></data>
+  <data name="VerticalSync.Description" xml:space="preserve"><value>让 D3D12 可视化与显示器刷新同步。关闭后，呈现仍可能受系统合成器限制。极光之环始终开启垂直同步。</value></data>
+  <data name="VerticalSyncSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>垂直同步</value></data>
   <data name="GpuReconstructionPending" xml:space="preserve"><value>尚未检测 GPU 能力</value></data>
   <data name="GpuReconstructionFallback" xml:space="preserve"><value>所选算法不可用，当前使用 FXAA</value></data>
   <data name="GpuReconstructionReady" xml:space="preserve"><value>所选算法已生效</value></data>
@@ -345,9 +348,10 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
 {14} {15}
 {12} | {13}</value></data>
   <data name="RenderDebugWin2D" xml:space="preserve"><value>Win2D 绘制 {0:F1} FPS | CPU 绘制 {1:F2} ms
-{2} | 由 Win2D 与合成器调度</value></data>
-  <data name="RenderDebugTearing" xml:space="preserve"><value>已启用无垂直同步呈现</value></data>
-  <data name="RenderDebugComposed" xml:space="preserve"><value>兼容呈现（可能受合成器限速）</value></data>
+{2} | {3} | 由 Win2D 与合成器调度</value></data>
+  <data name="RenderDebugVSync" xml:space="preserve"><value>已请求垂直同步</value></data>
+  <data name="RenderDebugTearing" xml:space="preserve"><value>垂直同步关闭，允许撕裂</value></data>
+  <data name="RenderDebugComposed" xml:space="preserve"><value>垂直同步关闭，合成呈现可能限速</value></data>
   <data name="ResetSettings.Header" xml:space="preserve"><value>重置窗口设置</value></data>
   <data name="ResetSettings.Description" xml:space="preserve"><value>恢复此窗口的默认可视化设置并关闭壁纸模式。</value></data>
   <data name="ResetSettingsButton.Content" xml:space="preserve"><value>重置</value></data>

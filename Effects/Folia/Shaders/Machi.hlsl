@@ -56,20 +56,83 @@ float3 SkyAtmosphere(float3 rgb,float2 uv) {
     rgb+=HorizonMist.rgb*(cloud*.55+wisp*.18)+float3(.58,.69,1)*Scene.z*(.18+1.1*cloud+.4*wisp);
     return lerp(rgb,HorizonMist.rgb,Weather.z*.7);
 }
+float CloudHash(uint2 cell) {
+    uint bits = cell.x * 0x6d2b79f5u + cell.y * 0x9e3779b9u;
+    bits ^= bits >> 16;
+    bits *= 0x7feb352du;
+    bits ^= bits >> 15;
+    return (bits >> 8) * (1.0 / 16777216.0);
+}
+float CloudNoise(float2 p, uint mask) {
+    uint2 cell = (uint2)(int2)floor(p);
+    float2 t = frac(p);
+    t = t * t * (3 - 2 * t);
+    return lerp(lerp(CloudHash(cell & mask), CloudHash((cell + uint2(1,0)) & mask), t.x),
+                lerp(CloudHash((cell + uint2(0,1)) & mask), CloudHash((cell + 1) & mask), t.x), t.y);
+}
+float3 CruiseSkyAtmosphere(float3 eye, float3 direction) {
+    float haze = smoothstep(.08,.42,Weather.z);
+    float daylight = Weather.w;
+    float3 horizon = HorizonMist.rgb;
+    float3 fog = horizon * (1.35 - .4 * daylight);
+    float3 sky = MachiSkyGradient(direction, horizon, SkyTop);
+
+    // Use an angular footprint for the small sun and moon disks at the output resolution.
+    float halfPixel = Scene.x / Screen.y;
+    float nearEdge = max(0,MachiCelestialRadius - halfPixel);
+    float farEdge = MachiCelestialRadius + halfPixel;
+    float cosineDistance = 1 - dot(direction,SteamSunDirection.xyz);
+    float disk = 1 - smoothstep(.5 * nearEdge * nearEdge,.5 * farEdge * farEdge,cosineDistance);
+    sky += SteamSunRadiance.rgb * (MachiDiskRadianceScale * disk);
+
+    float cloud = 0;
+    float cloudHeight = smoothstep(0,.125,direction.y);
+    [branch] if (cloudHeight > 0) {
+        // A distant layer in world directions. The bounded denominator limits
+        // the grazing-angle footprint and avoids an azimuth seam.
+        float2 p = direction.xz * float2(2.15,3.8) / (.24 + .76 * direction.y);
+        p += eye.xz * .001 + float2(Scene.y * (64.0 / 3600.0),11);
+        // Every octave repeats after the same 64-cell wind cycle.
+        float density = .60 * CloudNoise(p,63)
+                      + .28 * CloudNoise(p * 2 + float2(3.4,7.7),127)
+                      + .12 * CloudNoise(p * 4 + float2(9.2,4.6),255);
+        float overcast = max(max(Weather.x,Weather.y * .78),haze);
+        float edge = lerp(.50,.34,overcast);
+        float body = smoothstep(edge,edge + .22,density);
+        cloud = body * cloudHeight * lerp(.75,.95,overcast);
+        float lit = smoothstep(edge + .04,edge + .25,density);
+        float3 nightCloud = horizon * lerp(.42,1.12,lit);
+        float3 dayCloud = lerp(horizon * .55, horizon * .98 + .18,lit);
+        float silver = pow(saturate(dot(direction,SteamSunDirection.xyz)),10) * lit;
+        float3 radiance = lerp(nightCloud,dayCloud,daylight) + SteamSunRadiance.rgb * (.018 * silver);
+        sky = lerp(sky,radiance,cloud);
+    }
+
+    float stars = (1 - max(max(Weather.x,Weather.y),haze)) * (1 - smoothstep(.05,.35,daylight)) * (1 - cloud);
+    [branch] if (stars > .001 && direction.y > .08) {
+        float2 grid = direction.xz * 221;
+        float2 cell = floor(grid);
+        float seed = Hash(cell);
+        float2 starAt = .25 + .5 * float2(Hash(cell + 3.7),Hash(cell + 9.1));
+        float star = step(.992,seed) * (1 - smoothstep(0,.21,length(frac(grid) - starAt)));
+        sky += float3(.85,.9,1) * star * stars * smoothstep(.08,.32,direction.y) * .7;
+    }
+
+    sky = lerp(sky,fog,haze * lerp(1,.50,smoothstep(0,.30,direction.y)));
+    return sky + float3(.58,.69,1) * Scene.z * (.18 + 1.1 * cloud);
+}
 float4 AtmospherePS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
-    float3 background=BackdropTexture.SampleLevel(LinearClamp,uv,0).rgb;
     float depth=SampleDeviceDepth(uv);
+    float3 eye=RayBasis[3].xyz, ray=CameraRay(uv);
+    bool isCruise=SteamSunRadiance.w>.5;
+    // A fully uncovered depth footprint can use the analytic sky after reconstruction.
+    // Footprints containing geometry, including glass and thin silhouettes, keep reconstructed colour.
+    [branch] if (isCruise && depth>=1) return float4(CruiseSkyAtmosphere(eye,normalize(ray)),1);
+    float3 background=BackdropTexture.SampleLevel(LinearClamp,uv,0).rgb;
     if (depth>=1) return float4(SkyAtmosphere(background,uv),1);
 
     float distance=ViewDistance(depth);
-    float3 eye=RayBasis[3].xyz, ray=CameraRay(uv);
     float3 world=eye+ray*distance;
-    bool isCruise=SteamSunRadiance.w>.5;
-    // The ray-traced water already fades to the sky at the end of the mesh.
-    // Applying atmospheric colour by a depth threshold would put its edge back.
-    float nearDistance=RayBasis[2].w;
-    float horizon=isCruise ? OceanHorizonBlend(world.xz,(distance-nearDistance)/(ViewDistance(1)-nearDistance)) : 0;
-    if (horizon>=1) return float4(SkyAtmosphere(background,uv),1);
 
     float fogDistance=distance;
     float3 fogPoint=world;
@@ -100,8 +163,17 @@ float4 AtmospherePS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
         ? lerp(smoothstep(18,155,offset),smoothstep(-10,10,offset),weatherFog)
         : (.3+.7*smoothstep(-10,10,offset));
     float distanceFog=Weather.z*farRange;
-    float3 rgb=lerp(lerp(background,mist,groundFog),mist,distanceFog)*(1+.18*Scene.z);
-    [branch] if (horizon>0) rgb=lerp(rgb,SkyAtmosphere(background,uv),horizon);
+    float3 rgb=lerp(lerp(background,mist,groundFog),mist,distanceFog);
+    [branch] if (isCruise && distance>ViewDistance(1)*.99 && Weather.z>0) {
+        // The far-water guide stores proxy depth. Its aerial perspective
+        // converges to the same haze colour as the directional sky.
+        float oceanDistance;
+        if (IntersectDistantOcean(eye,normalize(ray),oceanDistance)) {
+            float haze=smoothstep(.08,.42,Weather.z);
+            rgb=lerp(rgb,lerp(background,mist,haze),smoothstep(300,1600,oceanDistance));
+        }
+    }
+    rgb*=1+.18*Scene.z;
     float neonPeak=0;
     [branch] if (Scene.w>1.5) {
         float transmittance=(1-groundFog)*(1-distanceFog);
@@ -169,7 +241,7 @@ float4 LensPS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     float2 v=centered*float2(Screen.x/Screen.y,1);
     float sky=SampleDeviceDepth(uv)>=1;
     float stars=(1-Weather.w)*(1-max(Weather.x,max(Weather.y,saturate(Weather.z/.42))))*(1-smoothstep(.05,.35,Weather.w));
-    if (stars>.001 && sky) {
+    if (stars>.001 && sky && SteamSunRadiance.w<=.5) {
         float2 grid=float2(uv.x*Screen.x/Screen.y,1-uv.y)*140;
         float2 cell=floor(grid);
         float seed=Hash(cell);

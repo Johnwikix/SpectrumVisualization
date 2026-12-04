@@ -72,10 +72,10 @@ internal sealed partial class FoliaMachi
         },
         ("cruise", 11) => vertex switch
         {
-            // Hull sheer-line & promenade cove lights, Lido sky-bar opal fascia, rooftop billboard accents, and funnel wing crest.
+            // Hull sheer-line, sky-bar fascia, tilted crown display rails, and funnel crest.
             { Y: < 2.30f } => BassNeonBand,
             { X: > -8.70f and < -8.05f, Y: > 4.98f and < 5.15f } => MidNeonBand,
-            { X: > -1.35f and < 3.55f, Y: > 5.28f and < 7.46f } => TrebleNeonBand,
+            { X: > -2.16f and < 3.49f, Y: > 5.57f and < 7.63f, Z: > -.42f and < .89f } => TrebleNeonBand,
             { X: > -7.28f and < -5.12f, Y: > 6.18f and < 7.30f } => LandmarkNeonBand | NeonCoreFlag,
             _ => NoNeonBand,
         },

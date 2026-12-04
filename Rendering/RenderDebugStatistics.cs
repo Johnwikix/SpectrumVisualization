@@ -6,7 +6,7 @@ namespace WinExSpectrumTest.Rendering;
 internal readonly record struct RenderDebugFrame(bool Gpu, bool Submitted, double CpuMilliseconds,
     double PresentMilliseconds, double WaitMilliseconds, GpuRenderSize Size, ReconstructionMode Mode,
     string? DlssPreset, bool Hdr, bool Tearing, float Limit, double? AntialiasMilliseconds = null,
-    bool RayReconstruction = false);
+    bool RayReconstruction = false, bool VerticalSync = false);
 
 internal readonly record struct RenderDebugSnapshot(long Frames, long Submissions, long Dropped, double Seconds,
     double CpuMilliseconds, double PresentMilliseconds, double WaitMilliseconds, RenderDebugFrame Last,

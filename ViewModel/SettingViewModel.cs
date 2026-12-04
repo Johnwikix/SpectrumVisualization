@@ -286,6 +286,11 @@ namespace WinExSpectrumTest.ViewModel
             get => _settings.ShowDebugOverlay;
             set { if (_isInitialized) _settings.ShowDebugOverlay = value; }
         }
+        public bool VerticalSyncEnabled
+        {
+            get => _settings.VerticalSyncEnabled;
+            set { if (_isInitialized) _settings.VerticalSyncEnabled = value; }
+        }
         private float _refreshRate = 60.0f;
         private float[] _refreshRates = [];
         public string[] RefreshRateChoices { get; private set; } = [];
@@ -766,9 +771,9 @@ namespace WinExSpectrumTest.ViewModel
                 OnPropertyChanged(nameof(HdrPeakLabel));
                 return;
             }
-            if (name == nameof(AppSettings.ShowDebugOverlay))
+            if (name is nameof(AppSettings.ShowDebugOverlay) or nameof(AppSettings.VerticalSyncEnabled))
             {
-                OnPropertyChanged(nameof(ShowDebugOverlay));
+                OnPropertyChanged(name);
                 return;
             }
             if (name == nameof(AppSettings.GpuQuality))
@@ -836,6 +841,7 @@ namespace WinExSpectrumTest.ViewModel
                                                  _settings.CustomColorBlue);
             IsUpdateBackDrop = _settings.IsUpdateBackDrop;
             RefreshRate = _settings.RefreshRate;
+            OnPropertyChanged(nameof(VerticalSyncEnabled));
             OnPropertyChanged(nameof(ShowDebugOverlay));
             OnPropertyChanged(nameof(SampleRate));
             BarCount = Math.Clamp(_settings.BarCount, 128, 512);

@@ -612,7 +612,8 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
     private bool PresentFrame()
     {
         long started = CaptureTimings ? Stopwatch.GetTimestamp() : 0;
-        var result = _swapChain.Present(0, PresentationFlags(nonblocking: true));
+        var result = _swapChain.Present(PresentationSyncInterval, PresentationFlags(nonblocking: true));
+        _presentationSlotReserved = false;
         if (CaptureTimings) LastPresentMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         bool submitted = result.Code != (int)Vortice.DXGI.ResultCode.WasStillDrawing;
         if (submitted) result.CheckError();

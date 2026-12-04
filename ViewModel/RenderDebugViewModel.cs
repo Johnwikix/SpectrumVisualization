@@ -61,7 +61,7 @@ public sealed class RenderDebugViewModel : ObservableObject, IDisposable
         if (!frame.Gpu)
         {
             renderBlock = string.Format(CultureInfo.CurrentCulture, _resources.GetString("RenderDebugWin2D"),
-                sample.Frames / seconds, sample.CpuMilliseconds, limit);
+                sample.Frames / seconds, sample.CpuMilliseconds, limit, _resources.GetString("RenderDebugVSync"));
         }
         else
         {
@@ -74,7 +74,8 @@ public sealed class RenderDebugViewModel : ObservableObject, IDisposable
                 sample.CpuMilliseconds, sample.PresentMilliseconds, sample.WaitMilliseconds,
                 frame.Size.Width, frame.Size.Height, frame.Size.OutputWidth, frame.Size.OutputHeight,
                 frame.Hdr ? "HDR10" : "SDR", aa, limit,
-                _resources.GetString(frame.Tearing ? "RenderDebugTearing" : "RenderDebugComposed"), timingLabel, timing);
+                _resources.GetString(frame.VerticalSync ? "RenderDebugVSync"
+                    : frame.Tearing ? "RenderDebugTearing" : "RenderDebugComposed"), timingLabel, timing);
         }
         Text = hardwareBlock.Length > 0 ? renderBlock + "\n" + hardwareBlock : renderBlock;
     }

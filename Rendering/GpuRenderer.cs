@@ -9,7 +9,7 @@ using WinExSpectrumTest.Service;
 namespace WinExSpectrumTest.Rendering;
 
 internal readonly record struct GpuRenderSettings(int Width, int Height, bool Active, bool Hdr, float WhiteNits, float PeakNits,
-    float FramesPerSecond, EffectDescriptor Effect, GpuSceneOptions Scene);
+    float FramesPerSecond, EffectDescriptor Effect, GpuSceneOptions Scene, bool VerticalSyncEnabled = false);
 
 /// <summary>Owns the GPU host and active effect on one explicitly started worker.</summary>
 internal sealed class GpuRenderer
@@ -182,7 +182,7 @@ internal sealed class GpuRenderer
                     continue;
                 }
                 long nextRebuild = long.MaxValue;
-                bool frameRendered;
+                bool needsFramePoll;
                 try
                 {
                     long currentGeneration = ShaderCacheMaintenance.Generation;
@@ -257,6 +257,13 @@ internal sealed class GpuRenderer
                         previousRequest = requested;
                     }
                     Publish(!settings.Hdr ? HdrOutputMode.Disabled : hdr ? HdrOutputMode.Active : HdrOutputMode.Unavailable);
+                    if (graphics.VerticalSyncEnabled != settings.VerticalSyncEnabled)
+                    {
+                        graphics.VerticalSyncEnabled = settings.VerticalSyncEnabled;
+                        pacer.Reset();
+                    }
+                    if (!graphics.WaitForPresentationSlot(_wake, nextRebuild)) continue;
+
                     now = Stopwatch.GetTimestamp();
                     double elapsed = Stopwatch.GetElapsedTime(previous, now).TotalSeconds;
                     previous = now;
@@ -264,7 +271,8 @@ internal sealed class GpuRenderer
                     graphics.CaptureTimings = debugEnabled;
                     long renderStarted = debugEnabled ? Stopwatch.GetTimestamp() : 0;
                     bool submitted = graphics.Render(elapsed, settings.WhiteNits, settings.PeakNits);
-                    frameRendered = graphics.LastFrameRendered;
+                    bool frameRendered = graphics.LastFrameRendered;
+                    needsFramePoll = !frameRendered || settings.VerticalSyncEnabled && !submitted;
                     if (submitted) _diagnostics.RecordFrame(activeEffect, _analyzer.PublicationCount);
                     var reconstruction = graphics.Reconstruction;
                     if (debugEnabled && frameRendered)
@@ -272,8 +280,9 @@ internal sealed class GpuRenderer
                             Math.Max(0, Stopwatch.GetElapsedTime(renderStarted).TotalMilliseconds
                                 - graphics.LastPresentMilliseconds - graphics.LastGpuWaitMilliseconds),
                             graphics.LastPresentMilliseconds, graphics.LastGpuWaitMilliseconds, graphics.RenderSize,
-                            reconstruction.Active, settings.Scene.DlssPreset, hdr, graphics.AllowsTearing, settings.FramesPerSecond,
-                            graphics.LastAntialiasMilliseconds, reconstruction.Machi == MachiRenderStatus.RayReconstruction));
+                            reconstruction.Active, settings.Scene.DlssPreset, hdr, graphics.PresentAllowsTearing, settings.FramesPerSecond,
+                            graphics.LastAntialiasMilliseconds, reconstruction.Machi == MachiRenderStatus.RayReconstruction,
+                            graphics.VerticalSyncEnabled));
                     if (!graphics.ReconstructionDeferred && _lastReconstruction != reconstruction)
                     {
                         _lastReconstruction = reconstruction;
@@ -297,9 +306,9 @@ internal sealed class GpuRenderer
                     continue;
                 }
                 double fps = Model.FrameRateSettings.Normalize(settings.FramesPerSecond);
-                // A waiting effect still advances uploads each poll. Bound idle polling when
-                // the configured rate is unlimited and no output was submitted this iteration.
-                pacer.Wait(fps == 0 && !frameRendered ? PendingFramePollRate : fps, nextRebuild);
+                // Bound polling for pending uploads or synchronized presents rejected by DXGI
+                // even when the application's frame-rate limit is disabled.
+                pacer.Wait(fps == 0 && needsFramePoll ? PendingFramePollRate : fps, nextRebuild);
             }
         }
         catch (Exception ex)

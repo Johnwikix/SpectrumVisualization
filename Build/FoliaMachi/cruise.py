@@ -1168,66 +1168,85 @@ def panel_shell(g,x,y,z,w,h,depth,corner,mat):
     g.skin(rings,mat,False)
 
 
+CROWN_BOARD_POSITION = (.66,0,.22)
+CROWN_BOARD_CENTER_Y = 6.38
+CROWN_CABINET_RISE = .40
+
+
 def billboard(g):
-    with g.frame((1.10,0,0),AZIMUTH):
-        panel_shell(g,0,6.38,-.026,5.65,2.35,.32,.091,DARK)
-        panel_shell(g,0,6.38,-.008,5.49,2.23,.075,.035,NAVY)
-        g.screen((0,6.38,0),5.40,2.15,"Lyrics")
-        panel_shell(g,0,5.08,-.019,5.34,.406,.20,.045,DARK)
-        g.screen((0,5.08,.003),5.20,.34,"Ticker")
-        g.box((0,7.568,-.12),(5.82,.105,.51),DARK)
-        g.box((0,7.616,-.12),(5.82,.012,.51),BRASS)
-        for i in range(4):
-            g.disc(-2.16+i*1.44,7.506,.042,.051,.019,"Opal lamp",20)
+    # Both screens stand vertically in the ship's starboard plane.
+    with g.frame(CROWN_BOARD_POSITION,0):
+        with g.frame((0,CROWN_CABINET_RISE,0),0):
+            panel_shell(g,0,CROWN_BOARD_CENTER_Y,-.026,5.65,2.35,.32,.091,DARK)
+            panel_shell(g,0,CROWN_BOARD_CENTER_Y,-.008,5.49,2.23,.075,.035,NAVY)
+            g.screen((0,CROWN_BOARD_CENTER_Y,0),5.40,2.15,"Lyrics")
+            panel_shell(g,0,5.08,-.019,5.34,.406,.20,.045,DARK)
+            g.screen((0,5.08,.003),5.20,.34,"Ticker")
+            g.box((0,7.568,-.12),(5.82,.105,.51),DARK)
+            g.box((0,7.616,-.12),(5.82,.012,.51),BRASS)
+            for i in range(4):
+                g.disc(-2.16+i*1.44,7.506,.042,.051,.019,"Opal lamp",20)
+            for side in (-1,1):
+                x = side*2.772
+                g.rod((x,5.32,-.015),(x,7.43,-.015),.037,STEEL,14)
+                g.rod((x,5.34,.012),(x,7.41,.012),.023,"Ice neon",14)
+                for h in (5.32,6.38,7.43):
+                    g.disc(x,h,-.013,.044,.044,BRASS,16)
+            # The Warren girder follows the cabinet so its equipment stays aligned.
+            for zz in (-.41,-.82):
+                for h in (5.40,6.38,7.34):
+                    g.rod((-2.65,h,zz),(2.65,h,zz),.035,STEEL,14)
+                for i in range(12):
+                    x = -2.65+i*5.30/11
+                    g.rod((x,5.40,zz),(x,7.34,zz),.025,STEEL,10)
+                    if i<11:
+                        for h in (5.40,6.38):
+                            g.rod((x,h+.96*(i%2),zz),(x+5.30/11,h+.96*((i+1)%2),zz),.022,STEEL)
+                    if zz<-.6:
+                        for h in (5.40,7.34):
+                            g.rod((x,h,zz),(x,h,-.40),.027,STEEL)
+
+        # The deck mounts stay level, ahead of the pool cutout and clear of the compass.
         for s in (-1,1):
-            x = s*2.772
-            g.rod((x,5.32,-.015),(x,7.43,-.015),.037,STEEL,14)
-            g.rod((x,5.34,.012),(x,7.41,.012),.023,"Ice neon",14)
-            for h in (5.32,6.38,7.43):
-                g.disc(x,h,-.013,.044,.044,BRASS,16)
-            x = 1.65 if s>0 else -.58
+            x = 1.10 if s>0 else -.50
             g.slab(rounded(x-.31,x+.31,-.89,-.24,.055),4.679,4.755,STEEL)
             for dx in (-.239,.239):
                 for zz in (-.80,-.33):
                     g.disc(x+dx,4.771,zz,.028,.032,BRASS,6)
             layers = []
             for h,xx,zz,w,d in [(4.75,x,-.565,.21,.24),(4.88,x,-.57,.19,.21),
-                                 (5.62,x+s*.14,-.62,.12,.17),(6.39,x+s*.23,-.42,.10,.11)]:
+                                 (5.62,x+s*.14,-.62,.12,.17),
+                                 (CROWN_BOARD_CENTER_Y+CROWN_CABINET_RISE,x+s*.23,-.41,.10,.11)]:
                 layers.append((h,rounded(xx-w,xx+w,zz-d,zz+d,.043)))
             g.loft(layers,[WHITE,WHITE,STEEL])
             for dx in (-.16,.16):
                 g.rod((x+dx,4.80,-.78),(x+s*.06,5.23,-.625),.032,BRASS)
-        # Three-dimensional Warren girder: two chords and cross-webs in depth.
-        for zz in (-.41,-.82):
-            for h in (5.40,6.38,7.34):
-                g.rod((-2.65,h,zz),(2.65,h,zz),.035,STEEL,14)
-            for i in range(12):
-                x = -2.65+i*5.30/11
-                g.rod((x,5.40,zz),(x,7.34,zz),.025,STEEL,10)
-                if i<11:
-                    for h in (5.40,6.38):
-                        g.rod((x,h+.96*(i%2),zz),(x+5.30/11,h+.96*((i+1)%2),zz),.022,STEEL)
-                if zz<-.6:
-                    for h in (5.40,7.34):
-                        g.rod((x,h,zz),(x,h,-.40),.027,STEEL)
+        # Stand-offs connect the catwalk to the raised girder.
+        for x in (-2.40,0,2.40):
+            g.rod((x,5.32,-.626),(x,5.40+CROWN_CABINET_RISE,-.82),.033,STEEL)
         for i in range(91):
             g.box((-2.68+i*5.36/90,5.345,-.85),(.027,.035,.53),STEEL)
         for zz in (-.626,-.85,-1.09):
             g.box((0,5.316,zz),(5.44,.042,.029),DARK)
-        railing(g,[(-2.7,5.36,-.60),(-2.7,5.36,-1.11),(2.7,5.36,-1.11),
-                   (2.7,5.36,-.60)],.31,.30)
-        xx = 2.45
+        xx = 1.25
+        ladder_z = -1.13
+        railing(g,[(-2.7,5.36,-.60),(-2.7,5.36,-1.11),(xx-.22,5.36,-1.11)],.31,.30)
+        railing(g,[(xx+.22,5.36,-1.11),(2.7,5.36,-1.11),(2.7,5.36,-.60)],.31,.30)
+        g.box((xx,4.697,ladder_z),(.31,.036,.10),STEEL)
         for dx in (-.101,.101):
-            g.rod((xx+dx,4.69,-.96),(xx+dx,7.32,-.96),.016,STEEL)
+            g.rod((xx+dx,4.68,ladder_z),(xx+dx,7.32,ladder_z),.016,STEEL)
         for i in range(19):
             h = 4.78+i*.139
-            g.rod((xx-.106,h,-.96),(xx+.106,h,-.96),.012,STEEL)
+            g.rod((xx-.106,h,ladder_z),(xx+.106,h,ladder_z),.012,STEEL)
         for h in np.linspace(5.47,7.22,7):
-            g.pipe([(xx+.162*cos(t),h,-.96-.216*sin(t)) for t in np.linspace(0,pi,17)],
+            g.pipe([(xx+.162*cos(t),h,ladder_z-.216*sin(t)) for t in np.linspace(0,pi,17)],
                    .012,STEEL,8)
         for t in (pi*.18,pi*.50,pi*.82):
-            g.rod((xx+.162*cos(t),5.47,-.96-.216*sin(t)),
-                  (xx+.162*cos(t),7.22,-.96-.216*sin(t)),.010,STEEL,8)
+            g.rod((xx+.162*cos(t),5.47,ladder_z-.216*sin(t)),
+                  (xx+.162*cos(t),7.22,ladder_z-.216*sin(t)),.010,STEEL,8)
+        for h in (5.62,7.10):
+            for dx in (-.10,.10):
+                g.rod((xx+dx,h,ladder_z),(xx+dx,h,-.82),.019,STEEL)
     g.finish("Crown theatre • lyrics, ticker, pylons and service truss")
 
 
@@ -1384,7 +1403,7 @@ def crown_details(g):
 def service_details(g):
     # Field-replaceable LED modules face the catwalk; all heat-sink blades and
     # latch heads stand proud of the cabinet and are visible through the truss.
-    with g.frame((1.10,0,0),AZIMUTH):
+    with g.frame(CROWN_BOARD_POSITION,0), g.frame((0,CROWN_CABINET_RISE,0),0):
         for i in range(9):
             for j in range(3):
                 x,y = -2.40+.60*i,5.70+.65*j
@@ -1590,6 +1609,21 @@ def pack_object(ob,deps):
         ev.to_mesh_clear()
 
 
+def hull_framing_points(parts):
+    # Keep silhouette support points for perspective fitting without walking the hull each frame.
+    points = np.unique(np.concatenate([rows[:,:3] for rows in parts]),axis=0)
+    indices = {points[:,1].argmin(),points[:,1].argmax()}
+    for heading in range(0,360,15):
+        yaw = heading*pi/180
+        for angle in (-80,-65,-45,-25,0,25,45,65,80):
+            pitch = angle*pi/180
+            direction = (cos(yaw)*cos(pitch),sin(pitch),sin(yaw)*cos(pitch))
+            indices.add((points@direction).argmax())
+    if len(indices)>128:
+        raise ValueError("Hull framing exceeds the packed scene's 128-point limit")
+    return points[sorted(indices)].tolist()
+
+
 def export_raw(groups,mats,directory):
     out = Path(directory)
     out.mkdir(parents=True,exist_ok=True)
@@ -1602,6 +1636,7 @@ def export_raw(groups,mats,directory):
     for ai,group in enumerate(groups,-1):
         chunks = defaultdict(list)
         first = ni
+        first_part = len(vertices)
         for ob in group.objects:
             for mat,rows,idx,fixtures in pack_object(ob,deps):
                 mi = mat_id[mat]
@@ -1620,14 +1655,14 @@ def export_raw(groups,mats,directory):
             static = ni
         else:
             name,kind,pivot = ACTORS[ai]
+            if kind == 7:
+                framing_points = hull_framing_points(vertices[first_part:])
             actors.append(dict(name=name,kind=kind,pivot=pivot,axis=[0,1,0],
                                firstIndex=first,indexCount=ni-first))
     manifest = dict(sceneId="cruise",vertexCount=nv,indexCount=ni,triangleCount=ni//3,
                     staticIndexCount=static,materials=specs,batches=batches,actors=actors,
                     framing=dict(azimuth=AZIMUTH,elevation=ELEVATION,zoom=.86,sceneHalf=18.,
-                                 points=[[-13,.54,0],[13.55,-.92,0],[12.63,2.55,0],
-                                         [5.96,8.26,0],[-7.3,7.05,-1.51],[8.2,4.25,3.45],
-                                         [8.2,4.25,-3.45],[-11,-1.70,1.05]]),
+                                 points=framing_points),
                     steam=[dict(name=name,position=p) for name,p in
                        zip(("FunnelPort","FunnelStarboard"),STEAM)],
                     neonBounds=bounds,weather=weather_layout(),lights=[])
@@ -1641,7 +1676,7 @@ def export_raw(groups,mats,directory):
 VIEWS = {
     "hero": ((.70,2.70,-.16),AZIMUTH,ELEVATION,44.0,55),
     "bow": ((8.55,1.48,.42),.79,.238,16.9,46),
-    "lido_billboard": ((-2.18,5.46,0),-.35,.68,20.9,48),
+    "lido_billboard": ((-.70,5.75,.20),0,.58,20.9,48),
     "stern_wake": ((-7.73,2.80,.18),-.89,.245,28.5,46),
 }
 

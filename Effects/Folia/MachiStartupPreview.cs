@@ -11,12 +11,12 @@ namespace WinExSpectrumTest.Effects.Folia;
 /// <summary>Draws the requested scene geometry while the hardware ray tracing driver initializes.</summary>
 internal sealed unsafe class MachiStartupPreview : IDisposable
 {
-    private readonly record struct Frame(Matrix4x4 ViewProjection, Vector4 Sky, Vector4 Ground,
-        Vector4 SunDirection, Vector4 SunRadiance, Vector4 HorizonHeadlights, Vector4 ClearSkyFar);
+    private readonly record struct Frame(Matrix4x4 ViewProjection, Matrix4x4 RayBasis, Vector4 Sky, Vector4 Ground,
+        Vector4 SunDirection, Vector4 SunRadiance, Vector4 HorizonHeadlights, Vector4 SkyTopHaze);
 
     private readonly ID3D12Device _device;
     private ID3D12RootSignature? _root;
-    private ID3D12PipelineState? _pipeline;
+    private ID3D12PipelineState? _pipeline, _horizonPipeline;
     private ID3D12Resource? _vertices, _indices, _constants, _depth;
     private ID3D12DescriptorHeap? _depthView;
     private Frame* _frame;
@@ -52,7 +52,24 @@ internal sealed unsafe class MachiStartupPreview : IDisposable
                 SampleMask = uint.MaxValue,
                 RasterizerState = new() { CullMode = CullMode.None, FillMode = FillMode.Solid, DepthClipEnable = true },
                 DepthStencilState = new() { DepthEnable = true, DepthWriteMask = DepthWriteMask.All, DepthFunc = ComparisonFunction.Less }
-            }, "Machi/Startup/root-v2/mesh64/v2");
+            }, "Machi/Startup/root-v2/mesh64/v3");
+            if (scene.SceneId == "cruise")
+            {
+                _horizonPipeline = GpuPipelineCache.Create(device, new GraphicsPipelineStateDescription
+                {
+                    RootSignature = _root,
+                    VertexShader = ShaderCompiler.Compile(shader, "PreviewHorizonVS", "vs_5_0"),
+                    PixelShader = ShaderCompiler.Compile(shader, "PreviewHorizonPS", "ps_5_0"),
+                    PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
+                    RenderTargetFormats = [Format.R16G16B16A16_Float],
+                    DepthStencilFormat = Format.D32_Float,
+                    BlendState = BlendDescription.Opaque,
+                    SampleDescription = new(1, 0),
+                    SampleMask = uint.MaxValue,
+                    RasterizerState = new() { CullMode = CullMode.None, FillMode = FillMode.Solid, DepthClipEnable = true },
+                    DepthStencilState = new() { DepthEnable = true, DepthWriteMask = DepthWriteMask.Zero, DepthFunc = ComparisonFunction.Less }
+                }, "Machi/Startup/root-v2/horizon/v2");
+            }
             _vertices = Upload<FoliaMachi.Vertex>(scene.Mesh);
             _indices = Upload<uint>(scene.Indices);
             _constants = Buffer(256);
@@ -84,9 +101,9 @@ internal sealed unsafe class MachiStartupPreview : IDisposable
     {
         // 每帧只写已映射的常量，复用预览网格和深度缓冲。
         var sky = Vector3.Lerp(environment.SkyTop, environment.SkyBottom, .42f);
-        *_frame = new(camera.ViewProjection, new(environment.HemiSky, 0), new(environment.HemiGround, 0),
-            new(environment.SunDirection, 0), new(environment.SunRadiance, 0),
-            new(environment.SkyBottom, environment.Artificial > 0 ? environment.Headlights : 0), new(sky, FoliaMachi.Far));
+        *_frame = new(camera.ViewProjection, camera.RayBasis, new(environment.HemiSky, 0), new(environment.HemiGround, 0),
+            new(environment.SunDirection, (float)ambientTime), new(environment.SunRadiance, 0),
+            new(environment.SkyBottom, environment.Artificial > 0 ? environment.Headlights : 0), new(environment.SkyTop, environment.Haze));
         var depth = _depthView!.GetCPUDescriptorHandleForHeapStart();
         commands.ClearDepthStencilView(depth, ClearFlags.Depth, 1, 0, 0, null);
         commands.ClearRenderTargetView(target, new Color4(sky.X, sky.Y, sky.Z, 1));
@@ -96,6 +113,11 @@ internal sealed unsafe class MachiStartupPreview : IDisposable
         commands.OMSetRenderTargets(target, depth);
         commands.SetGraphicsRootSignature(_root!);
         commands.SetGraphicsRootConstantBufferView(0, _constants!.GPUVirtualAddress);
+        if (_horizonPipeline != null)
+        {
+            commands.SetPipelineState(_horizonPipeline);
+            commands.DrawInstanced(3, 1, 0, 0);
+        }
         commands.SetPipelineState(_pipeline!);
         var vertices = new VertexBufferView(_vertices!.GPUVirtualAddress, (uint)(Scene.Mesh.Length * sizeof(FoliaMachi.Vertex)), (uint)sizeof(FoliaMachi.Vertex));
         var indices = new IndexBufferView(_indices!.GPUVirtualAddress, (uint)(Scene.Indices.Length * sizeof(uint)), Format.R32_UInt);
@@ -145,10 +167,12 @@ internal sealed unsafe class MachiStartupPreview : IDisposable
         GpuGraphics.DisposeResource(_constants);
         GpuGraphics.DisposeResource(_indices);
         GpuGraphics.DisposeResource(_vertices);
+        GpuGraphics.DisposeResource(_horizonPipeline);
         GpuGraphics.DisposeResource(_pipeline);
         GpuGraphics.DisposeResource(_root);
         _depth = _constants = _indices = _vertices = null;
         _depthView = null;
+        _horizonPipeline = null;
         _pipeline = null;
         _root = null;
     }

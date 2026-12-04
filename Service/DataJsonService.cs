@@ -179,6 +179,7 @@ namespace WinExSpectrumTest.Service
             runtime.AppTheme = settings.AppTheme ?? "Default";
             runtime.elementTheme = settings.elementTheme == "Light" ? Microsoft.UI.Xaml.ElementTheme.Light : settings.elementTheme == "Dark" ? Microsoft.UI.Xaml.ElementTheme.Dark : Microsoft.UI.Xaml.ElementTheme.Default;
             runtime.RefreshRate = settings.RefreshRate;
+            runtime.VerticalSyncEnabled = settings.VerticalSyncEnabled;
             runtime.ShowDebugOverlay = settings.ShowDebugOverlay;
             runtime.SampleRate = settings.SampleRate;
             runtime.BarCount = Math.Clamp(settings.BarCount, 128, 512);
@@ -345,6 +346,7 @@ namespace WinExSpectrumTest.Service
                 AppTheme = runtime.AppTheme,
                 elementTheme = runtime.elementTheme == Microsoft.UI.Xaml.ElementTheme.Light ? "Light" : runtime.elementTheme == Microsoft.UI.Xaml.ElementTheme.Dark ? "Dark" : "Default",
                 RefreshRate = runtime.RefreshRate,
+                VerticalSyncEnabled = runtime.VerticalSyncEnabled,
                 ShowDebugOverlay = runtime.ShowDebugOverlay,
                 SampleRate = runtime.SampleRate,
                 BarCount = runtime.BarCount,
