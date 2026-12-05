@@ -9,25 +9,43 @@
     <winex:WindowEx.SystemBackdrop>
         <MicaBackdrop />
     </winex:WindowEx.SystemBackdrop>
-    <NavigationView
-        x:Name="Navigation"
-        AlwaysShowHeader="False"
-        IsBackButtonVisible="Collapsed"
-        IsSettingsVisible="False"
-        OpenPaneLength="224"
-        PaneDisplayMode="Auto"
-        SelectionChanged="OnSelectionChanged">
-        <NavigationView.MenuItems>
-            <NavigationViewItem x:Name="ManageWindowsItem" x:Uid="SettingsNavigationManageWindows">
-                <NavigationViewItem.Icon>
-                    <FontIcon Glyph="&#xE7F4;" />
-                </NavigationViewItem.Icon>
-            </NavigationViewItem>
-            <NavigationViewItemHeader x:Uid="SettingsNavigationWindowGroup" />
-        </NavigationView.MenuItems>
-        <ContentControl
-            x:Name="PageHost"
-            HorizontalContentAlignment="Stretch"
-            VerticalContentAlignment="Stretch" />
-    </NavigationView>
+    <Grid RowDefinitions="Auto,*">
+        <TitleBar
+            x:Name="SettingsTitleBar"
+            IsPaneToggleButtonVisible="True"
+            PaneToggleRequested="OnPaneToggleRequested"
+            Visibility="Collapsed">
+            <TitleBar.IconSource>
+                <ImageIconSource>
+                    <ImageIconSource.ImageSource>
+                        <BitmapImage UriSource="ms-appx:///Assets/icon.ico" />
+                    </ImageIconSource.ImageSource>
+                </ImageIconSource>
+            </TitleBar.IconSource>
+        </TitleBar>
+        <NavigationView
+            x:Name="Navigation"
+            Grid.Row="1"
+            AlwaysShowHeader="False"
+            IsBackButtonVisible="Collapsed"
+            IsSettingsVisible="False"
+            IsTitleBarAutoPaddingEnabled="False"
+            OpenPaneLength="224"
+            PaneDisplayMode="Auto"
+            SelectionChanged="OnSelectionChanged">
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="ManageWindowsItem" x:Uid="SettingsNavigationManageWindows">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE7F4;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItemSeparator />
+                <NavigationViewItemHeader x:Uid="SettingsNavigationWindowGroup" />
+            </NavigationView.MenuItems>
+            <ContentControl
+                x:Name="PageHost"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch" />
+        </NavigationView>
+    </Grid>
 </winex:WindowEx>

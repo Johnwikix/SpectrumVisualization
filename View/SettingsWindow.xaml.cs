@@ -25,8 +25,10 @@ public sealed partial class SettingsWindow : WindowEx
         _windows = windows;
         try
         {
+            string title = new ResourceLoader().GetString("SettingsNavigationTitle");
+            Title = title;
             InitializeComponent();
-            Title = new ResourceLoader().GetString("SettingsNavigationTitle");
+            InitializeTitleBar(title);
             string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets/icon.ico");
             if (File.Exists(iconPath)) this.SetIcon(iconPath);
             RefreshWindowItems();
@@ -42,6 +44,21 @@ public sealed partial class SettingsWindow : WindowEx
             throw;
         }
     }
+
+    private void InitializeTitleBar(string title)
+    {
+        if (!AppWindowTitleBar.IsCustomizationSupported()) return;
+
+        SettingsTitleBar.Title = title;
+        SettingsTitleBar.Visibility = Visibility.Visible;
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(SettingsTitleBar);
+        AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
+        Navigation.IsPaneToggleButtonVisible = false;
+    }
+
+    private void OnPaneToggleRequested(Microsoft.UI.Xaml.Controls.TitleBar sender, object args) =>
+        Navigation.IsPaneOpen = !Navigation.IsPaneOpen;
 
     internal bool CanEditWindow(MainWindow window) => !_closed && _windows.IsOpen(window);
 
@@ -64,6 +81,7 @@ public sealed partial class SettingsWindow : WindowEx
     {
         if (_closed || _updatingItems) return;
         var item = args.SelectedItem as NavigationViewItem ?? args.SelectedItemContainer as NavigationViewItem;
+        if (item is null) return;
         if (item == ManageWindowsItem)
         {
             SelectWindowManagement();
