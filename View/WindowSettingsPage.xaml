@@ -8,7 +8,6 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:model="using:WinExSpectrumTest.Model"
-    xmlns:ui="using:CommunityToolkit.WinUI"
     xmlns:vm="using:WinExSpectrumTest.ViewModel"
     mc:Ignorable="d">
     <Grid RowDefinitions="Auto,*">
@@ -55,10 +54,6 @@
                         x:Uid="SettingsSectionRayscape"
                         FontSize="16"
                         Tag="Rayscape" />
-                    <SelectorBarItem
-                        x:Uid="SettingsSectionAbout"
-                        FontSize="16"
-                        Tag="About" />
                 </SelectorBar>
             </ScrollViewer>
         </StackPanel>
@@ -422,6 +417,45 @@
                             Margin="10,6,10,0"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Text="{x:Bind ViewModel.FoliaLyricsStatus, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            x:Uid="LyricsCacheTitle"
+                            Margin="10,20,10,10"
+                            FontSize="16" />
+                        <controls:SettingsCard x:Uid="LyricsCacheEnabled" Margin="10,0,10,0">
+                            <ToggleSwitch
+                                x:Uid="LyricsCacheToggle"
+                                VerticalAlignment="Center"
+                                IsOn="{x:Bind ViewModel.LyricsCacheEnabled, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+                        <controls:SettingsCard
+                            x:Uid="LyricsCacheFolder"
+                            Margin="10,4,10,0"
+                            IsEnabled="{x:Bind ViewModel.LyricsCacheEnabled, Mode=OneWay}">
+                            <Grid
+                                MaxWidth="430"
+                                ColumnDefinitions="*,Auto"
+                                ColumnSpacing="8">
+                                <TextBox
+                                    x:Name="LyricsCacheFolderInput"
+                                    x:Uid="LyricsCacheFolderInput"
+                                    Width="220"
+                                    GotFocus="OnLyricsCacheFolderGotFocus"
+                                    LostFocus="OnLyricsCacheFolderLostFocus"
+                                    Text="{x:Bind ViewModel.LyricsCacheFolder, Mode=OneWay}" />
+                                <Button
+                                    x:Uid="LyricsCacheBrowse"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.AutomationId="LyricsCacheBrowse"
+                                    Click="OnBrowseLyricsCacheClick" />
+                            </Grid>
+                        </controls:SettingsCard>
+                        <TextBlock
+                            Margin="10,8,10,0"
+                            FontSize="12"
+                            IsTextSelectionEnabled="True"
+                            Text="{x:Bind ViewModel.LyricsCacheLocation, Mode=OneWay}"
                             TextWrapping="Wrap" />
                         <TextBlock
                             x:Uid="GeneralAdvancedSection"
@@ -2162,103 +2196,6 @@
                                 </controls:SettingsCard>
                             </controls:SettingsExpander.Items>
                         </controls:SettingsExpander>
-                    </StackPanel>
-                </ScrollView>
-            </controls:Case>
-            <!--  关于  -->
-            <controls:Case Value="About">
-                <ScrollView>
-                    <StackPanel Margin="32,0,32,24">
-                        <StackPanel.ChildrenTransitions>
-                            <EntranceThemeTransition FromVerticalOffset="100" IsStaggeringEnabled="True" />
-                            <RepositionThemeTransition IsStaggeringEnabled="False" />
-                        </StackPanel.ChildrenTransitions>
-                        <TextBlock
-                            x:Uid="MusicPlayer"
-                            Margin="10,10,0,10"
-                            FontSize="16" />
-                        <controls:SettingsCard
-                            x:Name="OriginalSound"
-                            x:Uid="OriginalSound"
-                            Margin="10,0,10,0"
-                            Command="{x:Bind ViewModel.OpenOriginalSoundCommand}"
-                            Description="{x:Bind ViewModel.CopyrightNotice}"
-                            HeaderIcon="{ui:BitmapIcon Source=ms-appx:///Assets/HQPlayer.png}"
-                            IsClickEnabled="True" />
-                        <TextBlock
-                            x:Uid="SettingsAbout"
-                            Margin="10,10,0,10"
-                            FontSize="16" />
-                        <controls:SettingsExpander
-                            x:Uid="AppTitleHeader"
-                            Margin="10,0,10,0"
-                            Description="{x:Bind ViewModel.CopyrightNotice}"
-                            HeaderIcon="{ui:BitmapIcon Source=ms-appx:///Assets/Square44x44Logo.altform-unplated_targetsize-32.png}">
-                            <TextBlock
-                                x:Name="Version"
-                                Margin="10"
-                                VerticalAlignment="Center"
-                                FontSize="14"
-                                Text="{x:Bind ViewModel.AppVersion, Mode=OneWay}" />
-                            <controls:SettingsExpander.Items>
-                                <controls:SettingsCard ContentAlignment="Left">
-                                    <StackPanel Orientation="Horizontal">
-                                        <HyperlinkButton
-                                            x:Name="Github"
-                                            Content="Github"
-                                            NavigateUri="https://github.com/Johnwikix/SpectrumVisualization.git" />
-                                        <HyperlinkButton
-                                            x:Name="Gitee"
-                                            Content="Gitee"
-                                            NavigateUri="https://gitee.com/people_1/win-ex-spectrum-test" />
-                                    </StackPanel>
-                                </controls:SettingsCard>
-                            </controls:SettingsExpander.Items>
-                        </controls:SettingsExpander>
-                        <TextBlock
-                            x:Uid="LyricsCacheTitle"
-                            Margin="10,20,10,10"
-                            FontSize="16" />
-                        <controls:SettingsCard x:Uid="LyricsCacheEnabled" Margin="10,0,10,0">
-                            <ToggleSwitch
-                                x:Uid="LyricsCacheToggle"
-                                VerticalAlignment="Center"
-                                IsOn="{x:Bind ViewModel.LyricsCacheEnabled, Mode=TwoWay}" />
-                        </controls:SettingsCard>
-                        <controls:SettingsCard
-                            x:Uid="LyricsCacheFolder"
-                            Margin="10,4,10,0"
-                            IsEnabled="{x:Bind ViewModel.LyricsCacheEnabled, Mode=OneWay}">
-                            <Grid
-                                MaxWidth="430"
-                                ColumnDefinitions="*,Auto"
-                                ColumnSpacing="8">
-                                <TextBox
-                                    x:Name="LyricsCacheFolderInput"
-                                    x:Uid="LyricsCacheFolderInput"
-                                    Width="220"
-                                    GotFocus="OnLyricsCacheFolderGotFocus"
-                                    LostFocus="OnLyricsCacheFolderLostFocus"
-                                    Text="{x:Bind ViewModel.LyricsCacheFolder, Mode=OneWay}" />
-                                <Button
-                                    x:Uid="LyricsCacheBrowse"
-                                    Grid.Column="1"
-                                    VerticalAlignment="Center"
-                                    AutomationProperties.AutomationId="LyricsCacheBrowse"
-                                    Click="OnBrowseLyricsCacheClick" />
-                            </Grid>
-                        </controls:SettingsCard>
-                        <TextBlock
-                            Margin="10,8,10,0"
-                            FontSize="12"
-                            IsTextSelectionEnabled="True"
-                            Text="{x:Bind ViewModel.LyricsCacheLocation, Mode=OneWay}"
-                            TextWrapping="Wrap" />
-                        <TextBlock
-                            x:Uid="GraphicsAttribution"
-                            Margin="10,16,10,0"
-                            FontSize="12"
-                            TextWrapping="Wrap" />
                     </StackPanel>
                 </ScrollView>
             </controls:Case>

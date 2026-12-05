@@ -30,7 +30,6 @@
             x:Name="NotifyIcon"
             x:FieldModifier="public"
             IconSource="ms-appx:///Assets/icon.ico"
-            NoLeftClickDelay="True"
-            ToolTipText="Spectrum" />
+            NoLeftClickDelay="True" />
     </Grid>
 </UserControl>

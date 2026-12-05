@@ -27,7 +27,7 @@
     <None Remove="Canvas\CanvasPanel.xaml" />
     <None Remove="Style\ConverterDictionary.xaml" />
     <None Remove="Style\ComboBoxNMenuFlyoutStyle.xaml" />
-    <None Remove="View\SettingsWindow.xaml;View\WindowSettingsPage.xaml;View\WindowManagementPage.xaml" />
+    <None Remove="View\SettingsWindow.xaml;View\WindowSettingsPage.xaml;View\WindowManagementPage.xaml;View\AboutPage.xaml" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="External\Lyricify.Lyrics.Helper\Lyricify.Lyrics.Helper.csproj" />
@@ -90,7 +90,7 @@
     </Page>
   </ItemGroup>
   <ItemGroup>
-    <Page Update="View\SettingsWindow.xaml;View\WindowSettingsPage.xaml;View\WindowManagementPage.xaml">
+    <Page Update="View\SettingsWindow.xaml;View\WindowSettingsPage.xaml;View\WindowManagementPage.xaml;View\AboutPage.xaml">
       <Generator>MSBuild:Compile</Generator>
     </Page>
   </ItemGroup>
@@ -128,6 +128,8 @@
 	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <AssemblyName>Spectrum</AssemblyName>
+    <AssemblyTitle>LightRhymes</AssemblyTitle>
+    <Product>LightRhymes</Product>
     <DefaultLanguage>en-US</DefaultLanguage>
     <GenerateTemporaryStoreCertificate>False</GenerateTemporaryStoreCertificate>
     <GenerateAppInstallerFile>False</GenerateAppInstallerFile>

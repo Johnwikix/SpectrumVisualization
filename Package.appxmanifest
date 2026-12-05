@@ -15,7 +15,7 @@
   <mp:PhoneIdentity PhoneProductId="9bf0696b-08cc-432c-b4da-6bc9941200cd" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
-    <DisplayName>音频可视化</DisplayName>
+    <DisplayName>ms-resource:AppMainTitle</DisplayName>
     <PublisherDisplayName>Sennpai Studio</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>

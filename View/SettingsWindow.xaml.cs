@@ -15,6 +15,7 @@ public sealed partial class SettingsWindow : WindowEx
     private readonly VisualizerWindowManager _windows;
     private readonly Dictionary<MainWindow, NavigationViewItem> _windowItems = [];
     private WindowManagementPage? _managementPage;
+    private AboutPage? _aboutPage;
     private WindowSettingsPage? _editor;
     private string? _section;
     private bool _updatingItems;
@@ -82,9 +83,9 @@ public sealed partial class SettingsWindow : WindowEx
         if (_closed || _updatingItems) return;
         var item = args.SelectedItem as NavigationViewItem ?? args.SelectedItemContainer as NavigationViewItem;
         if (item is null) return;
-        if (item == ManageWindowsItem)
+        if (item == ManageWindowsItem || item == AboutItem)
         {
-            SelectWindowManagement();
+            Navigate(item, null);
             return;
         }
 
@@ -98,21 +99,26 @@ public sealed partial class SettingsWindow : WindowEx
 
     private void Navigate(NavigationViewItem item, MainWindow? window)
     {
-        if (_editor?.Target != window || PageHost.Content is null)
+        if (_editor is { } previousEditor && previousEditor.Target != window)
         {
-            if (_editor is { } previousEditor)
-            {
-                if (CanEditWindow(previousEditor.Target)) previousEditor.CommitPendingInput();
-                _section = previousEditor.Section ?? _section;
-            }
+            if (CanEditWindow(previousEditor.Target)) previousEditor.CommitPendingInput();
+            _section = previousEditor.Section ?? _section;
+        }
 
-            var editor = window is null ? null : new WindowSettingsPage(this, window, _section);
-            if (editor is null) _managementPage ??= new WindowManagementPage(_windows, SelectWindow);
+        UserControl page;
+        if (window is not null)
+            page = _editor is { } editor && editor.Target == window ? editor : new WindowSettingsPage(this, window, _section);
+        else if (item == AboutItem)
+            page = _aboutPage ??= new AboutPage();
+        else
+            page = _managementPage ??= new WindowManagementPage(_windows, SelectWindow);
 
-            if (_editor is not null) _editor.Disconnect();
-            else if (window is not null) _managementPage?.CancelPendingConfirmation();
-            _editor = editor;
-            PageHost.Content = editor is null ? _managementPage : editor;
+        if (!ReferenceEquals(PageHost.Content, page))
+        {
+            _editor?.Disconnect();
+            if (ReferenceEquals(PageHost.Content, _managementPage)) _managementPage?.CancelPendingConfirmation();
+            _editor = page as WindowSettingsPage;
+            PageHost.Content = page;
         }
 
         if (!ReferenceEquals(Navigation.SelectedItem, item)) Navigation.SelectedItem = item;
@@ -122,7 +128,11 @@ public sealed partial class SettingsWindow : WindowEx
     {
         if (_closed || App.IsExiting) return;
         RefreshWindowItems();
-        if (_editor is { } editor && CanEditWindow(editor.Target))
+        if (_aboutPage is not null && ReferenceEquals(PageHost.Content, _aboutPage))
+        {
+            Navigate(AboutItem, null);
+        }
+        else if (_editor is { } editor && CanEditWindow(editor.Target))
         {
             editor.RefreshTitle();
             SelectWindow(editor.Target);
@@ -181,6 +191,7 @@ public sealed partial class SettingsWindow : WindowEx
         try { _managementPage?.Disconnect(); }
         catch (Exception error) { AppLog.Caught(error, "Window management bindings shutdown"); }
         _editor = null;
+        _aboutPage = null;
         _managementPage = null;
         _windowItems.Clear();
     }

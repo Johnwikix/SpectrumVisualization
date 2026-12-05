@@ -31,6 +31,7 @@ public sealed partial class NotifyIconControl : UserControl
     {
         _windows = windows;
         InitializeComponent();
+        NotifyIcon.ToolTipText = _resources.GetString("AppMainTitle");
         NotifyIcon.LeftClickCommand = ShowMainWindowCommand;
         SettingsItem.Command = ShowSettingsCommand;
         CreateWindowItem.Command = CreateWindowCommand;

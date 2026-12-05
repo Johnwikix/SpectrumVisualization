@@ -1,9 +1,11 @@
 [**English**](README.en.md) | **中文**
 
 <div align="center">
-  <img src="Assets/spectrumLogo.png" alt="SpectrumVisualization Logo" width="160">
+  <img src="Assets/spectrumLogo.png" alt="LightRhymes 映律图标" width="160">
 
-  <h1>SpectrumVisualization</h1>
+  <h1>LightRhymes · 映律</h1>
+
+  <p><strong>让每一次鼓点都看得见</strong></p>
 
   <h3>首款将原生 DXR 实时路径追踪、同步歌词与实时音频响应融入同一场景的 Windows 动态壁纸应用</h3>
 
@@ -55,8 +57,8 @@
 
 ### 歌词匹配与 GPU 字形
 
-- 根据 SMTC 的歌曲信息匹配歌词。播放来源为原音HQ播放器时，优先按其设置只读获取歌词，再按允许的来源查找 Spectrum 缓存和网络。在线来源依次为 QQ 音乐逐字、酷狗逐字、网易云音乐逐行和 LRCLIB。支持 KRC、QRC、LRC、TTML，以及译文和播放器配置的时间偏移。
-- 「通用 → 歌词来源」可重新匹配，就绪后卡片下方显示原音HQ播放器、Spectrum 缓存或在线匹配。网络歌词缓存默认开启，只保存成功结果，缓存目录在「关于」页设置。
+- 根据 SMTC 的歌曲信息匹配歌词。播放来源为原音HQ播放器时，优先按其设置只读获取歌词，再按允许的来源查找映律缓存和网络。在线来源依次为 QQ 音乐逐字、酷狗逐字、网易云音乐逐行和 LRCLIB。支持 KRC、QRC、LRC、TTML，以及译文和播放器配置的时间偏移。
+- 「通用 → 歌词来源」可重新匹配，就绪后卡片下方显示原音HQ播放器、映律缓存或在线匹配。网络歌词缓存默认开启，只保存成功结果，缓存目录在各窗口的「通用 → 歌词缓存」中设置。
 - 极光之环和音域回响可显示底部同步字幕。字幕字体与 12–48 px 字号在「通用」中独立设置，辞曲新境的舞台字体另有 50–200% 缩放和 100–900 字重。
 - GPU 字形采用带边缘纠错和高斯阴影的半精度 MTSDF，跨歌曲复用图集，必要时在后台回退 CPU 生成。辞曲新境在后台用 C# 准备歌曲的排版和动画，场景就绪后整组切换。
 
@@ -79,7 +81,7 @@
 
 ### 设置与诊断
 
-- 单个设置窗口的侧栏可切换编辑目标。选中窗口后，可访问通用、极光之环、音域回响、辞曲新境、光迹万象和关于六个分类。界面提供中文和英文。
+- 设置侧栏可以切换编辑目标。每个窗口有通用、极光之环、音域回响、辞曲新境和光迹万象五个分类。「关于」位于侧栏底部。界面提供中文和英文。
 - 通用页集中配置 HDR、渲染比例、抗锯齿、垂直同步、歌词来源、字幕和精准定位。刷新率默认 60，预设最高 240，也可取消应用帧率上限。
 - 调试覆盖层显示渲染与提交速率、CPU 和 GPU 时间、硬件占用、功耗、温度、显存、渲染尺寸及实际重建模式。
 
@@ -91,7 +93,7 @@
 
 | Microsoft Store (推荐) | 手动安装 |
 | :---: | :---: |
-| <a href="https://apps.microsoft.com/detail/9PL2DSHJ79W7"><picture><source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/zh-cn%20dark.svg"><img src="https://get.microsoft.com/images/zh-cn%20light.svg" width="200" alt="从 Microsoft Store 获取音频可视化"></picture></a><br>[音频可视化 · Microsoft Store](https://apps.microsoft.com/detail/9PL2DSHJ79W7) | **从源码构建 Release NativeAOT**：见下方 [贡献与构建](#贡献与构建) |
+| <a href="https://apps.microsoft.com/detail/9PL2DSHJ79W7"><picture><source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/zh-cn%20dark.svg"><img src="https://get.microsoft.com/images/zh-cn%20light.svg" width="200" alt="从 Microsoft Store 获取映律"></picture></a><br>[映律 · Microsoft Store](https://apps.microsoft.com/detail/9PL2DSHJ79W7) | **从源码构建 Release NativeAOT**：见下方 [贡献与构建](#贡献与构建) |
 
 商店版本以 MSIX 分发，由 Microsoft Store 提供更新。项目清单声明最低版本为 Windows 10 1809（10.0.17763.0），仅 x64。光迹万象另有 DXR 硬件要求。
 

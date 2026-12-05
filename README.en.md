@@ -1,9 +1,11 @@
 **English** | [**中文**](README.md)
 
 <div align="center">
-  <img src="Assets/spectrumLogo.png" alt="SpectrumVisualization Logo" width="160">
+  <img src="Assets/spectrumLogo.png" alt="LightRhymes logo" width="160">
 
-  <h1>SpectrumVisualization</h1>
+  <h1>LightRhymes</h1>
+
+  <p><strong>See every beat</strong></p>
 
   <h3>The first Windows live wallpaper app to combine native DXR real-time path tracing, synchronized lyrics, and real-time audio reactivity in the same scene</h3>
 
@@ -20,7 +22,7 @@
     <img src="https://img.shields.io/badge/Platform-Windows_10%2F11-0078D4?logo=windows" alt="Windows 10/11">
   </p>
 
-  <img src="doc/pic/example.gif" alt="SpectrumVisualization Demo" width="100%" style="border-radius: 10px; margin-top: 20px; margin-bottom: 20px;">
+  <img src="doc/pic/example.gif" alt="LightRhymes demo" width="100%" style="border-radius: 10px; margin-top: 20px; margin-bottom: 20px;">
 
 </div>
 
@@ -57,8 +59,8 @@
 
 ### Lyrics matching and GPU glyphs
 
-- Song metadata comes from SMTC. For OriginalSound HQ Player sessions, Spectrum reads lyrics in the player's configured order using read-only access, then checks the Spectrum cache or online providers as allowed. Online sources are QQ Music word timings, Kugou word timings, NetEase Music line timings and LRCLIB. Supported formats include KRC, QRC, LRC and TTML, with translations and the player's configured timing offset.
-- **General → Lyrics source** offers a retry button. Once lyrics are ready, the line below the card identifies OriginalSound HQ Player, the Spectrum cache or an online match. The online cache is enabled by default, stores successful matches only and has a configurable folder on the About page.
+- Song metadata comes from SMTC. For OriginalSound HQ Player sessions, LightRhymes reads lyrics in the player's configured order using read-only access, then checks its cache or online providers as allowed. Online sources are QQ Music word timings, Kugou word timings, NetEase Music line timings and LRCLIB. Supported formats include KRC, QRC, LRC and TTML, with translations and the player's configured timing offset.
+- **General → Lyrics source** offers a retry button. Once lyrics are ready, the line below the card identifies OriginalSound HQ Player, the LightRhymes cache or an online match. The online cache is enabled by default and stores successful matches only. Set its folder under **General → Lyrics cache** for each window.
 - Aurora Ring and Sonic Topography can show synced subtitles along the bottom. General settings offer a separate subtitle font and 12–48 px size. Folia's stage has its own 50–200% font scale and 100–900 font weight.
 - GPU glyphs use half-precision MTSDF with edge correction and Gaussian shadows. Atlases are reused across songs, with background CPU generation when needed. Folia prepares each song's layout and animation in C# and switches to the new scene when it is ready.
 
@@ -81,7 +83,7 @@
 
 ### Settings and diagnostics
 
-- The settings sidebar switches between visualizer windows. Each window has General, Aurora Ring, Sonic Topography, Folia, Rayscape and About pages. The interface is available in English and Chinese.
+- The settings sidebar switches between visualizer windows. Each window has General, Aurora Ring, Sonic Topography, Folia, and Rayscape tabs. About is available at the bottom of the sidebar. The interface is available in English and Chinese.
 - General manages HDR, render scale, AA, vertical sync, lyrics, subtitles and precise location. The default frame limit is 60, with presets up to 240 and an unlimited option.
 - The debug overlay reports render and submit rates, CPU and GPU timings, utilization, power, temperature, VRAM, render dimensions and the active reconstruction mode.
 
@@ -93,7 +95,7 @@
 
 | Microsoft Store (Recommended) | Manual Install |
 | :---: | :---: |
-| <a href="https://apps.microsoft.com/detail/9PL2DSHJ79W7?hl=en-us&gl=US"><picture><source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/en-us%20dark.svg"><img src="https://get.microsoft.com/images/en-us%20light.svg" width="200" alt="Get Audio Visualization from Microsoft Store"></picture></a><br>[Audio Visualization · Microsoft Store](https://apps.microsoft.com/detail/9PL2DSHJ79W7?hl=en-us&gl=US) | **Build from source (Release NativeAOT):** see [Contribute & Build](#contribute--build) below |
+| <a href="https://apps.microsoft.com/detail/9PL2DSHJ79W7?hl=en-us&gl=US"><picture><source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/en-us%20dark.svg"><img src="https://get.microsoft.com/images/en-us%20light.svg" width="200" alt="Get LightRhymes from Microsoft Store"></picture></a><br>[LightRhymes · Microsoft Store](https://apps.microsoft.com/detail/9PL2DSHJ79W7?hl=en-us&gl=US) | **Build from source (Release NativeAOT):** see [Contribute & Build](#contribute--build) below |
 
 The Store build ships as MSIX and updates through Microsoft Store. The project manifest sets a minimum of Windows 10 1809 (10.0.17763.0), x64 only. Rayscape also requires DXR-capable hardware.
 

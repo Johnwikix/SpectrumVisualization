@@ -18,7 +18,7 @@
             <TitleBar.IconSource>
                 <ImageIconSource>
                     <ImageIconSource.ImageSource>
-                        <BitmapImage UriSource="ms-appx:///Assets/icon.ico" />
+                        <BitmapImage UriSource="ms-appx:///Assets/Square44x44Logo.targetsize-64_altform-unplated.png" />
                     </ImageIconSource.ImageSource>
                 </ImageIconSource>
             </TitleBar.IconSource>
@@ -42,6 +42,13 @@
                 <NavigationViewItemSeparator />
                 <NavigationViewItemHeader x:Uid="SettingsNavigationWindowGroup" />
             </NavigationView.MenuItems>
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem x:Name="AboutItem" x:Uid="SettingsNavigationAbout">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE946;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
             <ContentControl
                 x:Name="PageHost"
                 HorizontalContentAlignment="Stretch"

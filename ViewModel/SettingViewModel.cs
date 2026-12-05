@@ -3,7 +3,6 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Dispatching;
 using System;
 using System.Diagnostics;
-using System.Reflection;
 using System.Threading.Tasks;
 using Windows.UI;
 using WinExSpectrumTest.Model;
@@ -13,8 +12,6 @@ namespace WinExSpectrumTest.ViewModel
 {
     public partial class SettingViewModel : ObservableObject, IDisposable
     {
-        public string CopyrightNotice => $"© {DateTime.Now.Year} Sennpei Studio";
-
         private readonly MainWindow _owner;
         private readonly AppSettings _settings;
         private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
@@ -348,13 +345,6 @@ namespace WinExSpectrumTest.ViewModel
                 OnPropertyChanged(nameof(RefreshRateIndex));
             }
         }
-        private string _appVersion = "";
-        public string AppVersion
-        {
-            get => _appVersion;
-            set => SetProperty(ref _appVersion, value);
-        }
-
         private readonly WinExSpectrumTest.Audio.SpectrumAnalyzer _analyzer;
         public int SampleRate => _analyzer.SampleRate;
         private int _barCount = 128;
@@ -663,20 +653,6 @@ namespace WinExSpectrumTest.ViewModel
             _settingsSaveTimer.IsRepeating = false;
             _analyzer = analyzer;
             ReloadSettings();
-            try
-            {
-                AppVersion = $"{Windows.ApplicationModel.Package.Current.Id.Version.Major}.{Windows.ApplicationModel.Package.Current.Id.Version.Minor}.{Windows.ApplicationModel.Package.Current.Id.Version.Build}.{Windows.ApplicationModel.Package.Current.Id.Version.Revision}";
-            }
-            catch (global::System.Exception caughtException)
-            {
-                AppLog.Caught(caughtException);
-                if (Environment.ProcessPath is { } executablePath)
-                {
-                    FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(executablePath);
-                    AppVersion = $"{fvi.FileMajorPart}.{fvi.FileMinorPart}.{fvi.FileBuildPart}.{fvi.FilePrivatePart}";
-                }
-                else AppVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.0.0.0";
-            }
             _isInitialized = true;
             _settingsSaveTimer.Tick += OnSaveSettingsTick;
             _settings.Changed += OnSettingsChanged;
@@ -931,16 +907,6 @@ namespace WinExSpectrumTest.ViewModel
         }
 
         public static bool IsBackdrop(string current, string option) => current == option;
-
-        [RelayCommand]
-        private async Task OpenOriginalSoundAsync()
-        {
-            await Windows.System.Launcher.LaunchUriAsync(new Uri("originalsoundhqplayer:"),
-                new Windows.System.LauncherOptions
-                {
-                    FallbackUri = new Uri("ms-windows-store://pdp/?ProductId=9NFW1RPPT999")
-                });
-        }
 
         [RelayCommand]
         private void ShowSettings() => _owner.ShowSettings();

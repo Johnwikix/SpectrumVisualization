@@ -8,8 +8,7 @@
     xmlns:local="using:WinExSpectrumTest"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:myCanvas="using:WinExSpectrumTest.Canvas"
-    xmlns:winex="using:WinUIEx"
-    Title="WinExSpectrumTest">
+    xmlns:winex="using:WinUIEx">
 
     <Grid x:Name="MyMainwindow">
         <Grid

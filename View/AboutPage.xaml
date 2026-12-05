@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="WinExSpectrumTest.View.AboutPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+    xmlns:ui="using:CommunityToolkit.WinUI">
+    <ScrollView>
+        <StackPanel MaxWidth="900" Margin="32,18,32,24" Spacing="12">
+            <TextBlock
+                x:Uid="SettingsAbout"
+                AutomationProperties.HeadingLevel="Level1"
+                Style="{ThemeResource TitleTextBlockStyle}"
+                TextWrapping="Wrap" />
+            <controls:SettingsExpander
+                x:Uid="AppTitleHeader"
+                Description="{x:Bind ViewModel.CopyrightNotice}"
+                HeaderIcon="{ui:BitmapIcon Source=ms-appx:///Assets/Square44x44Logo.targetsize-64_altform-unplated.png, ShowAsMonochrome=False}">
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Text="{x:Bind ViewModel.AppVersion}" />
+                <controls:SettingsExpander.Items>
+                    <controls:SettingsCard ContentAlignment="Left">
+                        <StackPanel Orientation="Horizontal">
+                            <HyperlinkButton
+                                Content="GitHub"
+                                NavigateUri="https://github.com/Johnwikix/SpectrumVisualization.git" />
+                            <HyperlinkButton
+                                Content="Gitee"
+                                NavigateUri="https://gitee.com/people_1/win-ex-spectrum-test" />
+                        </StackPanel>
+                    </controls:SettingsCard>
+                </controls:SettingsExpander.Items>
+            </controls:SettingsExpander>
+            <TextBlock
+                x:Uid="MusicPlayer"
+                AutomationProperties.HeadingLevel="Level2"
+                Style="{ThemeResource SubtitleTextBlockStyle}" />
+            <controls:SettingsCard
+                x:Uid="OriginalSound"
+                Command="{x:Bind ViewModel.OpenOriginalSoundCommand}"
+                Description="{x:Bind ViewModel.CopyrightNotice}"
+                HeaderIcon="{ui:BitmapIcon Source=ms-appx:///Assets/HQplayer.png}"
+                IsClickEnabled="True" />
+            <TextBlock
+                x:Uid="GraphicsAttribution"
+                Style="{ThemeResource CaptionTextBlockStyle}"
+                TextWrapping="Wrap" />
+        </StackPanel>
+    </ScrollView>
+</UserControl>
