@@ -12,7 +12,9 @@
                 <ResourceDictionary Source="/Style/ComboBoxNMenuFlyoutStyle.xaml" />
                 <!--  Other merged dictionaries here  -->
             </ResourceDictionary.MergedDictionaries>
-            <!--  Other app resources here  -->
+            <Thickness x:Key="SettingsPageMargin">32,18,32,24</Thickness>
+            <Thickness x:Key="SettingsPageHeaderMargin">32,18,32,4</Thickness>
+            <Thickness x:Key="SettingsPageContentMargin">32,0,32,24</Thickness>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

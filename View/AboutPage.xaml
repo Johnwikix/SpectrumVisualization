@@ -6,7 +6,7 @@
     xmlns:controls="using:CommunityToolkit.WinUI.Controls"
     xmlns:ui="using:CommunityToolkit.WinUI">
     <ScrollView>
-        <StackPanel MaxWidth="900" Margin="32,18,32,24" Spacing="12">
+        <StackPanel Margin="{StaticResource SettingsPageMargin}" Spacing="12">
             <TextBlock
                 x:Uid="SettingsAbout"
                 AutomationProperties.HeadingLevel="Level1"
