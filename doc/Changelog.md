@@ -2,6 +2,16 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-05 光迹万象按设备日期与位置计算日月轨迹
+
+- `MachiAstronomy.cs` 和 `FoliaMachi.Environment.cs` 根据设备时钟与经纬度分别计算日月方位，纳入季节、月相与极昼极夜。四分钟循环保留，自动时段跟随实时，固定时段继续使用预设光照。
+- `MachiLocationService.cs` 与 `VisualizerWindowManager.cs` 在启用 DXR 动态时段时读取 Windows 定位。定位不可用时采用北纬 30°，经度取设备标准时区的中央经线。
+- `RayscapeGpuEffect.cs`、`MachiDxrBackend.cs` 和町景着色器同步两套天光，覆盖便利店、加油站、九龙与海上邮轮的预览、天空与环境照明。
+
+## 2026-12-05 修复海上邮轮雨天远海色带
+
+- `Machi.hlsl` 按真实远海交点计算雨雾光程，并按像素覆盖范围过滤远处的雾噪声，消除雨天远海的台阶状色带。
+
 ## 2026-12-05 调整设置窗口标题栏与导航
 
 - `SettingsWindow` 将 Mica 延伸到 WinUI 标题栏，保留系统窗口按钮，并在窗口管理与可视化窗口组之间加入分割线。

@@ -11,6 +11,8 @@ namespace WinExSpectrumTest.Effects.Folia;
 internal readonly record struct MachiDxrFrame(MachiCamera Camera, Vector3 Sky, Vector3 SunDirection,
     Vector3 SunRadiance, float Wetness, float DeltaSeconds, bool ResetHistory, bool RequestRayReconstruction)
 {
+    internal Vector3 MoonDirection { get; init; }
+    internal Vector3 MoonRadiance { get; init; }
     internal Vector3? SkyBottom { get; init; }
     internal float Artificial { get; init; } = 1;
     internal float SnowCover { get; init; }
@@ -80,6 +82,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         public Vector4 OceanParams;
         public Vector4 CruiseWindowAudio;
         public MachiCruiseSpectrum CruiseSpectrum;
+        public Vector4 MoonDirection, MoonRadiance;
     }
 
     private int _width, _height;
@@ -155,7 +158,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             {
                 RootSignature = _resolveRoot,
                 ComputeShader = ShaderCompiler.Compile(resolveShader, entry, "cs_6_0")
-            }, "Machi/Resolve/root-v6/" + entry));
+            }, "Machi/Resolve/root-v6/celestial-v2/" + entry));
             _constantBuffer = Buffer(FrameSlots * 2 * ConstantsStride);
             _mapped = _constantBuffer.Map<byte>(0);
             ReplaceScene(vertices, indices, signPixels, signWidth, signHeight, staticIndexCount, actors, lights, dynamicLights);
@@ -450,6 +453,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         var camera = frame.Camera;
         var previous = reset ? camera : _previous;
         Vector3 sun = frame.SunDirection.LengthSquared() > 1e-6f ? Vector3.Normalize(frame.SunDirection) : Vector3.UnitY;
+        Vector3 moon = frame.MoonDirection.LengthSquared() > 1e-6f ? Vector3.Normalize(frame.MoonDirection) : Vector3.UnitY;
         int offset = frameSlot * 2 * ConstantsStride;
         // Temporal SR sees different subpixel samples each frame. Filter surface detail at
         // the target pixel footprint while rays, motion and denoising stay on the input grid.
@@ -476,7 +480,9 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             ShadingSize = shadingSize,
             OceanParams = frame.OceanParams,
             CruiseWindowAudio = frame.CruiseWindowAudio,
-            CruiseSpectrum = frame.CruiseSpectrum
+            CruiseSpectrum = frame.CruiseSpectrum,
+            MoonDirection = new(moon, 0),
+            MoonRadiance = new(frame.MoonRadiance, 0)
         };
 
         if (_lyrics[frameSlot] != lyrics.NativePointer)

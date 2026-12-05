@@ -95,7 +95,7 @@ internal sealed unsafe partial class MachiDxrBackend
                         RootSignature = TraceRoot,
                         ComputeShader = ShaderCompiler.Compile(MachiDxrShaders.InlineTrace, pass, "cs_6_5")
                     };
-                    passes[i] = GpuPipelineCache.CreateBackgroundCompute(device, description, "Machi/Trace/root-v6/sea-v2/" + pass, cacheGeneration);
+                    passes[i] = GpuPipelineCache.CreateBackgroundCompute(device, description, "Machi/Trace/root-v6/sea-v2/celestial-v2/" + pass, cacheGeneration);
                 });
                 _owned.AddRange(passes);
                 complete = true;

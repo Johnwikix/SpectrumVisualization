@@ -94,6 +94,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     private MachiCamera _machiStaticCamera;
     private Matrix4x4[] _actorTransforms = [];
     private FoliaMachi.EnvironmentState _machiEnvironment;
+    private MachiObserver _machiObserver;
     private float _machiChorus, _machiVacancyChorus, _machiMotionWeight;
     private float? _machiDoor;
     private double _machiCycleSeconds;
@@ -617,9 +618,11 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             }
             _machiPreview!.Resize(_size.Width, _size.Height);
             _previewCamera = MachiCameraFor(asset);
-            _previewFrame = FoliaMachi.UpdateEnvironment(ref _previewEnvironment, _settings.FoliaMachiTimeOfDay,
-                _settings.FoliaMachiWeather, request.Song, DateTime.Now, (float)delta, _previewEnvironment.TimeOfDay == null,
-                asset.SceneId, cycleSeconds: 0);
+            string timeOfDay = _settings.FoliaMachiTimeOfDay;
+            var (now, observer, standardOffset) = GetEnvironmentInputs(timeOfDay);
+            _previewFrame = FoliaMachi.UpdateEnvironment(ref _previewEnvironment, timeOfDay,
+                _settings.FoliaMachiWeather, request.Song, now, observer, (float)delta,
+                _previewEnvironment.TimeOfDay == null, asset.SceneId, standardOffset: standardOffset);
         }
         catch (Exception error)
         {
@@ -829,17 +832,29 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         }
     }
 
+    private static (DateTimeOffset Now, MachiObserver Observer, TimeSpan StandardOffset) GetEnvironmentInputs(string timeOfDay)
+    {
+        if (!FoliaMachi.UsesAstronomicalTime(timeOfDay)) return default;
+        TimeSpan standardOffset = TimeZoneInfo.Local.BaseUtcOffset;
+        var observer = MachiLocationService.Shared.Current ?? MachiObserver.FromStandardOffset(standardOffset);
+        return (DateTimeOffset.Now, observer, standardOffset);
+    }
+
     private void UpdateMachiFrame(FoliaSong song, double position, int anchor, int board, bool resetLyrics, ReadOnlySpan<float> features)
     {
         bool firstEnvironmentFrame = _machiEnvironment.TimeOfDay == null;
         float delta = Math.Clamp(_data[1].W, 0, .1f);
         string timeOfDay = _settings.FoliaMachiTimeOfDay;
         bool cycling = timeOfDay == "cycle";
-        bool startCycle = cycling && _machiEnvironment.TimeOfDay != timeOfDay;
+        bool timeChanged = _machiEnvironment.TimeOfDay != timeOfDay;
         if (cycling)
-            _machiCycleSeconds = startCycle ? 0 : (_machiCycleSeconds + delta) % FoliaMachi.CycleDurationSeconds;
+            _machiCycleSeconds = timeChanged ? 0 : (_machiCycleSeconds + delta) % MachiAstronomy.CycleDurationSeconds;
+        var (now, observer, standardOffset) = GetEnvironmentInputs(timeOfDay);
+        bool observerChanged = _machiObserver != observer;
+        _machiObserver = observer;
         var environment = FoliaMachi.UpdateEnvironment(ref _machiEnvironment, timeOfDay,
-            _settings.FoliaMachiWeather, song, DateTime.Now, delta, firstEnvironmentFrame, _machiPlan!.SceneId, _machiCycleSeconds);
+            _settings.FoliaMachiWeather, song, now, observer, delta, firstEnvironmentFrame,
+            _machiPlan!.SceneId, _machiCycleSeconds, standardOffset);
 
         var asset = _machi!;
         var camera = MachiCameraFor(asset);
@@ -868,6 +883,8 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             + environment.CityGlow + new Vector3(.014f, .02f, .028f), isCruise ? FoliaMachi.CruiseSea.ShipSpeed : 0);
         _lightData[MachiSteamLighting + 1] = new(environment.SunDirection, 0);
         _lightData[MachiSteamLighting + 2] = new(environment.SunRadiance, isCruise ? 1f : 0f);
+        _lightData[MachiSteamLighting + 7] = new(environment.MoonDirection, 0);
+        _lightData[MachiSteamLighting + 8] = new(environment.MoonRadiance, 0);
         _lightData[11] = new(environment.SkyTop, camera.FocusDistance);
         float neonStrength = _settings.FoliaMachiNeonStrength;
         long audioPublication = _analyzer.PublicationCount;
@@ -891,8 +908,9 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         _lightData[10] = new(1 / camera.Projection.M22, weatherTime, flash, neonPeakEnabled ? 2 : 0);
 
         _machiFrame = new(camera, environment.SkyTop, environment.SunDirection, environment.SunRadiance,
-            environment.Wetness, (float)_data[1].W, firstEnvironmentFrame || startCycle || projectionChanged, MachiRayReconstructionRequested)
+            environment.Wetness, (float)_data[1].W, timeChanged || observerChanged || projectionChanged, MachiRayReconstructionRequested)
         {
+            MoonDirection = environment.MoonDirection, MoonRadiance = environment.MoonRadiance,
             SamplesPerPixel = _settings.FoliaMachiSamplesPerPixel, MaxBounces = _settings.FoliaMachiMaxBounces,
             HemiSky = environment.HemiSky, HemiGround = environment.HemiGround, CityGlow = environment.CityGlow,
             NoVacancy = _machiPlan.UpdateVacancy(board, delta, resetLyrics || firstEnvironmentFrame, ref _machiChorus, ref _machiVacancyChorus),
@@ -1024,7 +1042,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     private ID3D12PipelineState Pipeline(string file, string vs, string ps, bool sprites = false)
     {
         string shader = FoliaShaderLibrary.Background(file);
-        int pipelineVersion = ps == "AtmospherePS" ? 17 : file == "Machi" ? 16 : ps is "MachiPanelPS" or "CopyPS" ? 12 : 10;
+        int pipelineVersion = ps == "AtmospherePS" ? 18 : file == "Machi" ? 17 : ps is "MachiPanelPS" or "CopyPS" ? 12 : 10;
         return GpuPipelineCache.Create(_device, new GraphicsPipelineStateDescription
         {
             RootSignature = _root,
@@ -1048,8 +1066,8 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         bool mesh = multipleTargets && depth;
         int pipelineVersion = (file, vs) switch
         {
-            ("Machi", "WeatherVS") => 15,
-            ("Machi", _) => 13,
+            ("Machi", "WeatherVS") => 16,
+            ("Machi", _) => 14,
             _ => 10
         };
         return GpuPipelineCache.Create(_device, new GraphicsPipelineStateDescription

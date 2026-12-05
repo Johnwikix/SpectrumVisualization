@@ -13,6 +13,7 @@ using WinExSpectrumTest.Control;
 using WinExSpectrumTest.Helper;
 using WinExSpectrumTest.Model;
 using WinExSpectrumTest.Service;
+using WinExSpectrumTest.Services;
 using WinExSpectrumTest.View;
 using WinUIEx;
 
@@ -31,6 +32,7 @@ internal sealed class VisualizerWindowManager
     private SettingsWindow? _settingsWindow;
     private NotifyIconControl? _tray;
     private Window? _trayHost;
+    private DispatcherQueueTimer? _machiLocationTimer;
 
     internal VisualizerWindowManager(DispatcherQueue dispatcher, SpectrumAnalyzer analyzer)
     {
@@ -165,6 +167,7 @@ internal sealed class VisualizerWindowManager
         if (window.WallpaperDisplay is { } wallpaper) _closingWallpapers.Add(window, wallpaper);
         _windows.Remove(window);
         if (_activeWindow == window) _activeWindow = null;
+        RefreshMachiLocation();
         // Remove the closing window from settings and tray commands before yielding to its in-flight frame.
         RunCleanup(UpdateWindowTitles, "Window titles refresh");
         RunCleanup(() => WindowsChanged?.Invoke(this, EventArgs.Empty), "Window list change notification");
@@ -177,8 +180,35 @@ internal sealed class VisualizerWindowManager
 
     internal void MarkActive(MainWindow window)
     {
-        if (IsOpen(window)) _activeWindow = window;
+        if (!IsOpen(window)) return;
+        _activeWindow = window;
+        RefreshMachiLocation();
     }
+
+    internal void RefreshMachiLocation()
+    {
+        if (App.IsExiting || FoliaPlaybackService.PreviewEnabled) return;
+        if (!_windows.Exists(static window => window.NeedsMachiLocation))
+        {
+            if (_machiLocationTimer is { IsRunning: true })
+            {
+                _machiLocationTimer.Stop();
+                MachiLocationService.Shared.Pause();
+            }
+            return;
+        }
+
+        if (_machiLocationTimer is null)
+        {
+            _machiLocationTimer = _dispatcher.CreateTimer();
+            _machiLocationTimer.Interval = TimeSpan.FromMinutes(1);
+            _machiLocationTimer.Tick += OnMachiLocationTick;
+        }
+        if (!_machiLocationTimer.IsRunning) _machiLocationTimer.Start();
+        MachiLocationService.Shared.Refresh();
+    }
+
+    private void OnMachiLocationTick(DispatcherQueueTimer sender, object args) => RefreshMachiLocation();
 
     internal void ShowFromActivation()
     {
@@ -221,6 +251,7 @@ internal sealed class VisualizerWindowManager
         editor.Restore();
         editor.Activate();
         WindowHelper.SetForegroundWindow(editor);
+        RefreshMachiLocation();
     }
 
     private void OnSettingsWindowClosed(object sender, WindowEventArgs args)
@@ -332,6 +363,14 @@ internal sealed class VisualizerWindowManager
         await _sessionChanges.WaitAsync();
         try
         {
+            if (_machiLocationTimer is { } timer)
+            {
+                timer.Stop();
+                timer.Tick -= OnMachiLocationTick;
+                _machiLocationTimer = null;
+                try { await MachiLocationService.Shared.StopAsync(); }
+                catch (Exception error) { AppLog.Caught(error, "Rayscape location shutdown"); }
+            }
             if (_settingsWindow is { } editor)
             {
                 RunCleanup(() => editor.CommitPendingInput(), "Settings input shutdown");

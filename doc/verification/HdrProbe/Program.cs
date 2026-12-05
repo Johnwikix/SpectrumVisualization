@@ -7,6 +7,7 @@ using WinExSpectrumTest.Model;
 using WinExSpectrumTest.Rendering;
 using System.Diagnostics;
 
+if (args.Contains("--machi-astronomy")) return MachiAstronomyChecks.Run();
 if (args.Contains("--device-capabilities")) return ReconstructionChecks.DeviceCapabilities();
 if (args.Contains("--dlss-native")) return DlssNativeChecks.Run(args.Contains("--debug"));
 if (args.Contains("--pipeline-checks")) return PipelineChecks.Run();

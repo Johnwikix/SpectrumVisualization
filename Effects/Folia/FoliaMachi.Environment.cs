@@ -43,7 +43,6 @@ internal sealed partial class FoliaMachi
     ];
 
     private const float Dusk = .45f;
-    internal const double CycleDurationSeconds = 240;
     private static readonly Vector3 NightDirection = Vector3.Normalize(new(-7, 13, 8));
     private static readonly Vector3 DuskDirection = Vector3.Normalize(new(-11, 3, 6));
     private static readonly Vector3 DayDirection = Vector3.Normalize(new(-6, 16, 8));
@@ -70,6 +69,7 @@ internal sealed partial class FoliaMachi
         internal (string? Title, string? Artist) WeatherSong;
         internal string? AutomaticWeather;
         internal string? TimeOfDay;
+        internal MachiAstronomy Astronomy;
         internal float Daylight, Rain, Snow, Fog, CloudCover, Wetness, PuddleFill, SnowCover;
         internal Vector3 PuddlePattern { get; private set; }
 
@@ -85,10 +85,17 @@ internal sealed partial class FoliaMachi
 
     internal readonly record struct EnvironmentFrame(Vector3 SkyTop, Vector3 SkyBottom, Vector3 SunDirection, Vector3 SunRadiance,
         float Artificial, float Wetness, float PuddleFill, float SnowCover, float Rain, float Snow, float Mist, float Haze, float Daylight,
-        Vector3 HemiSky, Vector3 HemiGround, Vector3 CityGlow, float Headlights);
+        Vector3 HemiSky, Vector3 HemiGround, Vector3 CityGlow, float Headlights)
+    {
+        internal Vector3 MoonDirection { get; init; }
+        internal Vector3 MoonRadiance { get; init; }
+    }
+
+    internal static bool UsesAstronomicalTime(string timeOfDay) => timeOfDay is "auto" or "cycle";
 
     internal static EnvironmentFrame UpdateEnvironment(ref EnvironmentState state, string timeOfDay, string weather,
-        FoliaSong song, DateTime now, float delta, bool reset, string? sceneId = null, double cycleSeconds = 0)
+        FoliaSong song, DateTimeOffset now, MachiObserver observer, float delta, bool reset,
+        string? sceneId = null, double cycleSeconds = 0, TimeSpan standardOffset = default)
     {
         bool freshGround = state.TimeOfDay == null;
         var weatherSong = (song.Title, song.Artist);
@@ -100,32 +107,32 @@ internal sealed partial class FoliaMachi
         }
         bool startCycle = timeOfDay == "cycle" && state.TimeOfDay != timeOfDay;
         state.TimeOfDay = timeOfDay;
-        Vector3 solarAxis;
-        float daylight;
-        bool dawn = false;
+        Vector3 sunDirection, moonDirection = -Vector3.UnitY;
+        float daylight, moonIllumination = 0, dawnWeight = 0;
         switch (timeOfDay)
         {
             case "day":
-                solarAxis = DayDirection;
+                sunDirection = DayDirection;
                 daylight = 1;
                 break;
             case "dusk":
-                solarAxis = DuskDirection;
+                sunDirection = DuskDirection;
                 daylight = Dusk;
                 break;
             case "night":
-                solarAxis = -NightDirection;
+                sunDirection = -NightDirection;
+                moonDirection = NightDirection;
                 daylight = 0;
+                moonIllumination = 1;
                 break;
             default:
-                // Phase zero is sunrise. Begin the cycle in the evening half of the night.
-                float phase = timeOfDay == "cycle"
-                    ? (float)((cycleSeconds % CycleDurationSeconds) * (Math.Tau / CycleDurationSeconds) + 5 * Math.PI / 4)
-                    : LocalSolarPhase((float)now.TimeOfDay.TotalHours);
-                (float height, float east) = MathF.SinCos(phase);
-                solarAxis = new Vector3(.8f, 0, .6f) * east + new Vector3(-.3f, .8660254f, .4f) * height;
-                daylight = Smooth(-.14f, .55f, solarAxis.Y);
-                dawn = east > 0;
+                var skyPosition = state.Astronomy.GetDirections(now, observer,
+                    timeOfDay == "cycle" ? cycleSeconds : null, standardOffset);
+                sunDirection = skyPosition.SunDirection;
+                moonDirection = skyPosition.MoonDirection;
+                daylight = Smooth(-.14f, .55f, sunDirection.Y);
+                moonIllumination = skyPosition.MoonIllumination;
+                dawnWeight = Smooth(-.20f, .20f, skyPosition.SunEast);
                 break;
         }
         string? kind = weather == "auto" ? state.AutomaticWeather : weather;
@@ -169,15 +176,15 @@ internal sealed partial class FoliaMachi
         float overcast = state.CloudCover;
         float night = 1 - Smooth(0, Dusk, d);
         float clear = 1 - overcast;
-        float elevation = solarAxis.Y;
-        // Both disks vanish at the horizon. The solar axis and its opposite
-        // follow continuous orbits, including while their disks are hidden.
-        float moon = .035f * night * clear * Smooth(0, .10f, -elevation);
+        float elevation = sunDirection.Y;
+        // 云雨雾雪遮住月亮；晴朗白天仍可看到升起的月亮。
+        float moonVisibility = UsesAstronomicalTime(timeOfDay) ? .25f + .75f * night : night;
+        float moon = .035f * moonIllumination * moonVisibility * clear * Smooth(0, .10f, moonDirection.Y);
         float sun = (1.9f * Smooth(0, Dusk, d) + 3.2f * Smooth(Dusk, 1, d)) * (1 - .80f * overcast)
             * Smooth(0, .10f, elevation);
         float twilight = Smooth(-.20f, .06f, elevation) * (1 - Smooth(.24f, .60f, elevation));
         float warmSun = 1 - Smooth(.15f, .62f, elevation);
-        Vector3 sunColor = Overcast(Vector3.Lerp(DaySun, dawn ? DawnSun : DuskSun, warmSun), overcast * .45f, 1);
+        Vector3 sunColor = Overcast(Vector3.Lerp(DaySun, Vector3.Lerp(DuskSun, DawnSun, dawnWeight), warmSun), overcast * .45f, 1);
         float mist = .16f * (1 - .4f * d) + .1f * state.Rain + .45f * state.Fog + .06f * state.Snow;
         float haze = .42f * state.Fog + .08f * state.Snow;
         float grayGain = .9f + .35f * d;
@@ -185,7 +192,7 @@ internal sealed partial class FoliaMachi
         // environment emits radiance E / pi to deliver that same irradiance.
         float hemisphere = ((2.1f + .35f * d + .25f * overcast * d) * (1 - night)
             + (.10f + .24f * clear) * night) / MathF.PI;
-        Vector3 hemiSky = Vector3.Lerp(Vector3.Lerp(NightHemiSky, DayHemiSky, d), dawn ? DawnHemiSky : DuskHemiSky, .8f * twilight);
+        Vector3 hemiSky = Vector3.Lerp(Vector3.Lerp(NightHemiSky, DayHemiSky, d), Vector3.Lerp(DuskHemiSky, DawnHemiSky, dawnWeight), .8f * twilight);
         hemiSky = Overcast(hemiSky, overcast * .7f, grayGain);
         Vector3 hemiGround = Vector3.Lerp(Vector3.Lerp(NightHemiGround, DayHemiGround, d), TwilightHemiGround, twilight);
         hemiGround = Overcast(hemiGround, overcast * .7f, grayGain);
@@ -200,29 +207,21 @@ internal sealed partial class FoliaMachi
         };
         Vector3 cityGlow = glow * ((1 - .75f * d) * (1 - .85f * d) / MathF.PI);
         float skyGain = 1 - night * (.55f + .24f * overcast);
-        Vector3 sky = Vector3.Lerp(Vector3.Lerp(nightSky, DaySky, d), dawn ? DawnSky : DuskSky, .9f * twilight);
-        Vector3 horizon = Vector3.Lerp(Vector3.Lerp(nightHorizon, DayHorizon, d), dawn ? DawnHorizon : DuskHorizon, twilight);
+        Vector3 sky = Vector3.Lerp(Vector3.Lerp(nightSky, DaySky, d), Vector3.Lerp(DuskSky, DawnSky, dawnWeight), .9f * twilight);
+        Vector3 horizon = Vector3.Lerp(Vector3.Lerp(nightHorizon, DayHorizon, d), Vector3.Lerp(DuskHorizon, DawnHorizon, dawnWeight), twilight);
         float twilightOn = Smooth(.88f, .18f, d);
         float headlights = MathF.Max(twilightOn, .28f * overcast) * (1 + .10f * night * overcast);
         return new EnvironmentFrame(
             Overcast(sky, overcast * .7f, grayGain) * skyGain,
             Overcast(horizon, overcast * .7f, grayGain) * skyGain,
-            elevation >= 0 ? solarAxis : -solarAxis,
-            MoonColor * moon + sunColor * sun,
+            sunDirection, sunColor * sun,
             .55f + .45f * Smooth(.85f, .2f, d) + night * (.45f + .20f * overcast),
             state.Wetness, state.PuddleFill, state.SnowCover, state.Rain, state.Snow, mist, haze, d,
-            hemiSky * hemisphere, hemiGround * hemisphere, cityGlow, headlights);
-    }
-
-    private static float LocalSolarPhase(float hour)
-    {
-        const float Sunrise = 5.5f, Sunset = 18;
-        const float DayHours = Sunset - Sunrise;
-        float hoursSinceSunrise = hour - Sunrise;
-        if (hoursSinceSunrise < 0) hoursSinceSunrise += 24;
-        return hoursSinceSunrise <= DayHours
-            ? MathF.PI * (hoursSinceSunrise / DayHours)
-            : MathF.PI * (1 + (hoursSinceSunrise - DayHours) / (24 - DayHours));
+            hemiSky * hemisphere, hemiGround * hemisphere, cityGlow, headlights)
+        {
+            MoonDirection = moonDirection,
+            MoonRadiance = MoonColor * moon
+        };
     }
 
     private static float Smooth(float from, float to, float value)

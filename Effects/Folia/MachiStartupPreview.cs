@@ -12,7 +12,8 @@ namespace WinExSpectrumTest.Effects.Folia;
 internal sealed unsafe class MachiStartupPreview : IDisposable
 {
     private readonly record struct Frame(Matrix4x4 ViewProjection, Matrix4x4 RayBasis, Vector4 Sky, Vector4 Ground,
-        Vector4 SunDirection, Vector4 SunRadiance, Vector4 HorizonHeadlights, Vector4 SkyTopHaze, Vector4 Ocean);
+        Vector4 SunDirection, Vector4 SunRadiance, Vector4 HorizonHeadlights, Vector4 SkyTopHaze, Vector4 Ocean,
+        Vector4 MoonDirection, Vector4 MoonRadiance);
 
     private readonly ID3D12Device _device;
     private ID3D12RootSignature? _root;
@@ -52,7 +53,7 @@ internal sealed unsafe class MachiStartupPreview : IDisposable
                 SampleMask = uint.MaxValue,
                 RasterizerState = new() { CullMode = CullMode.None, FillMode = FillMode.Solid, DepthClipEnable = true },
                 DepthStencilState = new() { DepthEnable = true, DepthWriteMask = DepthWriteMask.All, DepthFunc = ComparisonFunction.Less }
-            }, "Machi/Startup/root-v2/mesh64/v4");
+            }, "Machi/Startup/root-v2/mesh64/v5");
             if (scene.SceneId == "cruise")
             {
                 _horizonPipeline = GpuPipelineCache.Create(device, new GraphicsPipelineStateDescription
@@ -68,11 +69,11 @@ internal sealed unsafe class MachiStartupPreview : IDisposable
                     SampleMask = uint.MaxValue,
                     RasterizerState = new() { CullMode = CullMode.None, FillMode = FillMode.Solid, DepthClipEnable = true },
                     DepthStencilState = new() { DepthEnable = true, DepthWriteMask = DepthWriteMask.Zero, DepthFunc = ComparisonFunction.Less }
-                }, "Machi/Startup/root-v2/horizon/v3");
+                }, "Machi/Startup/root-v2/horizon/v4");
             }
             _vertices = Upload<FoliaMachi.Vertex>(scene.Mesh);
             _indices = Upload<uint>(scene.Indices);
-            _constants = Buffer(256);
+            _constants = Buffer((uint)((sizeof(Frame) + 255) & ~255));
             _frame = _constants.Map<Frame>(0);
             _depthView = device.CreateDescriptorHeap(new(DescriptorHeapType.DepthStencilView, 1));
         }
@@ -109,7 +110,8 @@ internal sealed unsafe class MachiStartupPreview : IDisposable
         }
         *_frame = new(camera.ViewProjection, camera.RayBasis, new(environment.HemiSky, 0), new(environment.HemiGround, 0),
             new(environment.SunDirection, (float)ambientTime), new(environment.SunRadiance, 0),
-            new(environment.SkyBottom, environment.Artificial > 0 ? environment.Headlights : 0), new(environment.SkyTop, environment.Haze), ocean);
+            new(environment.SkyBottom, environment.Artificial > 0 ? environment.Headlights : 0), new(environment.SkyTop, environment.Haze), ocean,
+            new(environment.MoonDirection, 0), new(environment.MoonRadiance, 0));
         var depth = _depthView!.GetCPUDescriptorHandleForHeapStart();
         commands.ClearDepthStencilView(depth, ClearFlags.Depth, 1, 0, 0, null);
         commands.ClearRenderTargetView(target, new Color4(sky.X, sky.Y, sky.Z, 1));

@@ -5,6 +5,7 @@ cbuffer PreviewFrame : register(b0)
     float4 Sky, Ground, SunDirection, SunRadiance, HorizonHeadlights;
     float4 SkyTopHaze;
     float4 Ocean; // Pixel angle, sea strength, rain and daylight.
+    float4 MoonDirection, MoonRadiance;
 };
 
 cbuffer PreviewActor : register(b1)
@@ -56,7 +57,9 @@ float3 PreviewOceanColor(float3 position, float3 direction, float distance)
     float alpha = roughness * roughness;
     float3 reflectedSky = MachiOceanSkyLobe(reflected.y, 2 * alpha, HorizonHeadlights.rgb, SkyTopHaze.rgb);
     float fresnel = .02 + .55 * pow(1 - saturate(dot(normal, -direction) + .5 * alpha), 5);
-    float3 body = float3(.008, .051, .083) * (.78 * Sky.rgb + .18 * SunRadiance.rgb * saturate(dot(normal, SunDirection.xyz)));
+    float3 direct = SunRadiance.rgb * saturate(dot(normal, SunDirection.xyz))
+        + MoonRadiance.rgb * saturate(dot(normal, MoonDirection.xyz));
+    float3 body = float3(.008, .051, .083) * (.78 * Sky.rgb + .18 * direct);
     float3 horizon = OceanAirRadiance(HorizonHeadlights.rgb, SkyTopHaze.w, Ocean.w);
     return lerp(horizon, lerp(body, reflectedSky, fresnel), OceanAirTransmittance(distance, SkyTopHaze.w));
 }
@@ -65,8 +68,9 @@ float4 PreviewPS(PreviewPixel pixel) : SV_Target
 {
     float3 normal = normalize(pixel.Normal);
     float3 ambient = lerp(Ground.rgb, Sky.rgb, 0.5 + 0.5 * normal.y);
-    float3 sun = SunRadiance.rgb * (0.31831 * saturate(dot(normal, SunDirection.xyz)));
-    float3 color = pixel.Color * (ambient + sun);
+    float3 direct = SunRadiance.rgb * saturate(dot(normal, SunDirection.xyz))
+        + MoonRadiance.rgb * saturate(dot(normal, MoonDirection.xyz));
+    float3 color = pixel.Color * (ambient + 0.31831 * direct);
     if (pixel.Material == 11 || pixel.Material == 19)
         color += pixel.Emission * (pixel.Headlight != 0 ? HorizonHeadlights.w : 1.0);
     if (pixel.Material == 17)

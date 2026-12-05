@@ -9,6 +9,8 @@ using System.Threading.Tasks;
 using Windows.Graphics;
 using WinExSpectrumTest.Audio;
 using WinExSpectrumTest.Backdrop;
+using WinExSpectrumTest.Effects.Folia;
+using WinExSpectrumTest.Effects.Rayscape;
 using WinExSpectrumTest.Helper;
 using WinExSpectrumTest.Model;
 using WinExSpectrumTest.Rendering;
@@ -60,6 +62,9 @@ namespace WinExSpectrumTest
         internal bool CanShowFromTray => !Visible ||
             (_wallpaperHost is null && (!Settings.IsLocked || IsWidgetHidden || IsWidgetMinimized));
         internal event EventHandler? PresentationChanged;
+        internal bool NeedsMachiLocation => !_closing && !_hiddenToTray && (_wallpaperHost != null || !IsWidgetMinimized)
+            && Settings.VisualEffect == RayscapeGpuEffect.EffectId && FoliaMachi.UsesAstronomicalTime(Settings.FoliaMachiTimeOfDay)
+            && Reconstruction.Known && Reconstruction.Status.HardwareRaytracing;
 
         /// <summary>标题栏命令与图标状态；实现按项目约定回跳本窗口的公共入口。</summary>
         public ViewModel.MainViewModel MainViewModel { get; }
@@ -87,6 +92,8 @@ namespace WinExSpectrumTest
             MyCanvas.Initialize(Settings, _hwnd, analyzer, FoliaPlayback, HdrStatus, Reconstruction, _wallpaperBackdrop);
             _canvasInitialized = true;
             Settings.Changed += OnSettingsChanged;
+            Reconstruction.Changed += RefreshMachiLocation;
+            PresentationChanged += OnLocationPresentationChanged;
             MyMainwindow.ActualThemeChanged += MyMainwindow_ActualThemeChanged;
             string iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets/icon.ico");
             if (File.Exists(iconPath))
@@ -530,12 +537,21 @@ namespace WinExSpectrumTest
         private void OnSettingsChanged(string name)
         {
             if (_closing) return;
+            if (name is nameof(AppSettings.VisualEffect) or nameof(AppSettings.FoliaMachiTimeOfDay))
+            {
+                if (DispatcherQueue.HasThreadAccess) RefreshMachiLocation();
+                else DispatcherQueue.TryEnqueue(RefreshMachiLocation);
+            }
             if (name is nameof(AppSettings.VisualEffect) or nameof(AppSettings.AppStyle) or nameof(AppSettings.AppTheme))
             {
                 if (DispatcherQueue.HasThreadAccess) UpdateSurfaceBackdrop(immediate: true);
                 else DispatcherQueue.TryEnqueue(() => UpdateSurfaceBackdrop(immediate: true));
             }
         }
+
+        private void RefreshMachiLocation() => _windows.RefreshMachiLocation();
+
+        private void OnLocationPresentationChanged(object? sender, EventArgs args) => RefreshMachiLocation();
 
         private void MyMainwindow_ActualThemeChanged(FrameworkElement sender, object args) =>
             UpdateSurfaceBackdrop(immediate: true);
@@ -593,6 +609,8 @@ namespace WinExSpectrumTest
             _appWindow.Changed -= AppWindow_Changed;
             Activated -= MainWindow_Activated;
             Settings.Changed -= OnSettingsChanged;
+            Reconstruction.Changed -= RefreshMachiLocation;
+            PresentationChanged -= OnLocationPresentationChanged;
             if (MyMainwindow is not null) MyMainwindow.ActualThemeChanged -= MyMainwindow_ActualThemeChanged;
             _wallpaperBackdrop?.Dispose();
             _wallpaperBackdrop = null;

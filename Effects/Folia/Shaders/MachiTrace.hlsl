@@ -130,8 +130,10 @@ void AddSpecularHitDistance(inout float distance, float hitDistance, bool nrd)
 }
 float3 CelestialDisk(float3 direction)
 {
-    // The packed source RGB is normal-incidence irradiance integrated over the disk.
-    return dot(direction, SunDirectionFrame.xyz) >= cos(MachiCelestialRadius) ? SunRadianceFar.rgb * MachiDiskRadianceScale : 0;
+    // Each packed source RGB is normal-incidence irradiance integrated over its disk.
+    float3 sun = dot(direction, SunDirectionFrame.xyz) >= cos(MachiCelestialRadius) ? SunRadianceFar.rgb : 0;
+    float3 moon = dot(direction, MoonDirection.xyz) >= cos(MachiCelestialRadius) ? MoonRadiance.rgb : 0;
+    return (sun + moon) * MachiDiskRadianceScale;
 }
 float3 EnvironmentRadiance(float3 direction)
 {
@@ -910,31 +912,44 @@ float3 AnalyticVisibility(Surface s, float3 direction, float limit, uint instanc
     return limit <= Epsilon ? transmission : 0;
 }
 
+float3 OceanVolumeLight(Surface s, float3 view, float3 lightDirection, float3 irradiance)
+{
+    [branch] if (!any(irradiance > 0)) return 0;
+    float height = saturate(lightDirection.y);
+    // The ship can only shadow surfaces within reach of the light's elevation.
+    float shadowReach = 14.0 + 9.0 / max(0.05, height);
+    if (height > 0.0 && dot(s.p.xz, s.p.xz) < shadowReach * shadowReach)
+        irradiance *= AnalyticVisibility(s, lightDirection, SunRadianceFar.w, 1);
+    float incidence = saturate(dot(s.n, lightDirection));
+    // Sloping wave shoulders transmit more light into the shallow side of the crest.
+    float forwardScatter = .35 + .65 * saturate(-dot(view, lightDirection));
+    float shoulder = smoothstep(-.24, .52, s.p.y) * saturate(.35 + 2.2 * (incidence - height));
+    return irradiance * (OceanBodyColor * (.18 * incidence) + float3(.008, .051, .054) * (shoulder * forwardScatter));
+}
+
 float3 OceanVolumeRadiance(Surface s, float3 view)
 {
     // Broad in-scattering averages over the ripples. Use the surface angle for transmission,
     // so the sky-lit water stays visible when a single wave facet turns away from the eye.
     float transmitted = s.wetCoverage * (1.0 - OceanSkyReflectance(s, saturate(dot(s.n, view))));
-    float3 sunDirection = SunDirectionFrame.xyz;
-    float sunHeight = saturate(sunDirection.y);
-    float3 sunlight = SunRadianceFar.rgb;
-    // Only surfaces within reach of the ship's shadow need to trace its sunlight visibility.
-    float shadowReach = 14.0 + 9.0 / max(0.05, sunHeight);
-    if (any(sunlight > 0.0) && sunHeight > 0.0 && dot(s.p.xz, s.p.xz) < shadowReach * shadowReach)
-        sunlight *= AnalyticVisibility(s, sunDirection, SunRadianceFar.w, 1);
-    float incidence = saturate(dot(s.n, sunDirection));
-    float3 illumination = HemiSkyRain.rgb * .78 + sunlight * (.18 * incidence);
-    // Sloping, sun-facing wave shoulders transmit more light into the shallow
-    // side of the crest. This follows the displaced geometry in the swell and wake.
-    float forwardScatter = .35 + .65*saturate(-dot(view, sunDirection));
-    float shoulder = smoothstep(-.24,.52,s.p.y) * saturate(.35 + 2.2*(incidence-sunHeight));
-    float3 crestLight = float3(.008,.051,.054) * sunlight * (shoulder*forwardScatter);
-    return transmitted * (OceanBodyColor * illumination + crestLight);
+    return transmitted * (OceanBodyColor * (HemiSkyRain.rgb * .78)
+        + OceanVolumeLight(s, view, SunDirectionFrame.xyz, SunRadianceFar.rgb)
+        + OceanVolumeLight(s, view, MoonDirection.xyz, MoonRadiance.rgb));
 }
 
 float DistantOceanRoughness()
 {
     return OceanRoughness(OceanWindSlopeVariance(OceanParams.y), HemiSkyRain.w);
+}
+
+float3 DistantOceanLight(Surface water, float3 view, float3 lightDirection, float3 irradiance, inout float3 illumination)
+{
+    [branch] if (!any(irradiance > 0)) return 0;
+    float incidence = saturate(dot(water.n, lightDirection));
+    float3 diffuse, specular;
+    EvaluateBsdf(water, view, lightDirection, diffuse, specular);
+    illumination += irradiance * (.18 * incidence);
+    return specular * irradiance * incidence;
 }
 
 float3 DistantOceanRadiance(float3 normal, float3 direction)
@@ -948,12 +963,10 @@ float3 DistantOceanRadiance(float3 normal, float3 direction)
     float3 reflected = reflect(direction, water.n);
     float fresnel = OceanSkyReflectance(water, saturate(dot(water.n, view)));
     float3 sky = FilteredOceanSkyRadiance(reflected.y, 2 * WaterAlpha(water));
-    float incidence = saturate(dot(water.n, SunDirectionFrame.xyz));
-    float3 diffuse, sunSpecular;
-    EvaluateBsdf(water, view, SunDirectionFrame.xyz, diffuse, sunSpecular);
-    float3 body = OceanBodyColor * (HemiSkyRain.rgb * .78 + .18 * incidence * SunRadianceFar.rgb);
-    float3 reflectedSun = sunSpecular * SunRadianceFar.rgb * incidence;
-    return lerp(body, sky, fresnel) + reflectedSun;
+    float3 illumination = HemiSkyRain.rgb * .78;
+    float3 highlights = DistantOceanLight(water, view, SunDirectionFrame.xyz, SunRadianceFar.rgb, illumination);
+    highlights += DistantOceanLight(water, view, MoonDirection.xyz, MoonRadiance.rgb, illumination);
+    return lerp(OceanBodyColor * illumination, sky, fresnel) + highlights;
 }
 
 float3 DistantOceanNormal(float2 position, float3 direction, float distance)
@@ -1144,26 +1157,41 @@ void DirectHeadlights(Surface s, float3 view, uint3 path, uint vertex, bool accu
     }
 }
 
-void DirectSun(Surface s, float3 view, float2 sample, out float3 d, out float3 r, out float3 l)
+void DirectCelestialLighting(Surface s, float3 view, float2 sample, bool accumulateMoments, float3 dFactor, float3 sFactor,
+    out float3 d, out float3 r, out float3 momentD, out float3 momentS)
 {
-    d = r = l = 0;
-    if (!any(SunRadianceFar.rgb > 0)) return;
-    // Uniform solid angle on the cap. The half-angle form avoids subtracting near-equal cosines.
+    d = r = momentD = momentS = 0;
+    bool hasSun = any(SunRadianceFar.rgb > 0);
+    bool hasMoon = any(MoonRadiance.rgb > 0);
+    [branch] if (!hasSun && !hasMoon) return;
+    // Uniform solid angle on each cap. Reuse the 2D sample since the disks are integrated separately.
     float height = 2 * sin(.5 * MachiCelestialRadius) * sin(.5 * MachiCelestialRadius) * sample.x;
     float radial = sqrt(height * (2 - height));
     float phi = 2 * Pi * sample.y;
-    l = FromLocal(float3(radial * cos(phi), radial * sin(phi), 1 - height), SunDirectionFrame.xyz);
-    float cosine = dot(s.n, l);
-    if (cosine > 0)
+    float3 cap = float3(radial * cos(phi), radial * sin(phi), 1 - height);
+    [loop]
+    for (uint source = hasSun ? 0 : 1; source < (hasMoon ? 2 : 1); source++)
     {
+        float3 irradiance = source == 0 ? SunRadianceFar.rgb : MoonRadiance.rgb;
+        float3 center = source == 0 ? SunDirectionFrame.xyz : MoonDirection.xyz;
+        float3 lightDirection = FromLocal(cap, center);
+        float cosine = dot(s.n, lightDirection);
+        if (cosine <= 0) continue;
+
         float3 ds, rs;
-        EvaluateBsdf(s, view, l, ds, rs);
-        if (any(ds + rs > 0))
+        EvaluateBsdf(s, view, lightDirection, ds, rs);
+        if (!any(ds + rs > 0)) continue;
+
+        float3 energy = irradiance * (cosine / (cos(.5 * MachiCelestialRadius) * cos(.5 * MachiCelestialRadius)))
+            * AnalyticVisibility(s, lightDirection, SunRadianceFar.w);
+        ds *= energy;
+        rs *= energy;
+        d += ds;
+        r += rs;
+        if (accumulateMoments)
         {
-            float3 energy = SunRadianceFar.rgb * (cosine / (cos(.5 * MachiCelestialRadius) * cos(.5 * MachiCelestialRadius)))
-                * AnalyticVisibility(s, l, SunRadianceFar.w);
-            d += ds * energy;
-            r += rs * energy;
+            momentD += lightDirection * _NRD_Luminance(ds / dFactor);
+            momentS += lightDirection * _NRD_Luminance(rs / sFactor);
         }
     }
 }
@@ -1306,10 +1334,11 @@ Plane Follow(float3 origin, float3 direction, float3 throughput, float bsdfPdf,
         bool isOptical = s.material == 1 || s.material == 18;
         if (!isOptical)
         {
-            float3 d, r, sunD, sunR, unusedDirection;
+            float3 d, r, celestialD, celestialR, unusedDirection, unusedMomentD, unusedMomentS;
             DirectEmitters(s, -direction, PathSample(path, vertex, 3), false, 0, false, d, r, unusedDirection);
-            DirectSun(s, -direction, PathSample(path, vertex, 4).xy, sunD, sunR, unusedDirection);
-            result.color += throughput * (d + r + sunD + sunR);
+            DirectCelestialLighting(s, -direction, PathSample(path, vertex, 4).xy, false, 1, 1,
+                celestialD, celestialR, unusedMomentD, unusedMomentS);
+            result.color += throughput * (d + r + celestialD + celestialR);
         }
         priorAnalytic = false;
         if (!Scatter(s, PathSample(path, vertex, 1), direction, throughput, bsdfPdf)) break;
@@ -1388,10 +1417,11 @@ Plane FollowOptical(float3 origin, float3 direction, float3 throughput, uint3 pa
             result.deterministic += throughput * OceanVolumeRadiance(s, -direction);
         if (depth == MaxBounces) return result;
         result.deterministic += throughput * TotalAnalyticLighting(s, -direction);
-        float3 sunDiffuse, sunSpecular, hlDiffuse, hlSpecular, unusedMomentD, unusedMomentS, unusedDirection;
-        DirectSun(s, -direction, PathSample(path, vertex, 4).xy, sunDiffuse, sunSpecular, unusedDirection);
+        float3 celestialD, celestialS, hlDiffuse, hlSpecular, unusedMomentD, unusedMomentS, unusedDirection;
+        DirectCelestialLighting(s, -direction, PathSample(path, vertex, 4).xy, false, 1, 1,
+            celestialD, celestialS, unusedMomentD, unusedMomentS);
         DirectHeadlights(s, -direction, path, vertex, false, 1, 1, hlDiffuse, hlSpecular, unusedMomentD, unusedMomentS);
-        result.color += throughput * (sunDiffuse + sunSpecular + hlDiffuse + hlSpecular);
+        result.color += throughput * (celestialD + celestialS + hlDiffuse + hlSpecular);
         // Stratify the triangle alias-table sample. Use the same number of
         // light samples in the matching BSDF-path MIS weight.
         [loop]
@@ -1644,9 +1674,10 @@ void ShadeScene(uint2 pixel, uint group)
             for (uint i = 0; i < SamplesPerPixel; i++)
             {
                 uint3 path = uint3(pixel, firstSample + i);
-                float3 sampleD, sampleS, sunDirection;
-                DirectSun(s, view, PathSample(path, 0, 4).xy, sampleD, sampleS, sunDirection);
-                if (writeDenoiser) momentS += sunDirection * _NRD_Luminance(sampleS / sFactor);
+                float3 sampleD, sampleS, unusedMomentD, celestialMomentS;
+                DirectCelestialLighting(s, view, PathSample(path, 0, 4).xy, writeDenoiser, 1, sFactor,
+                    sampleD, sampleS, unusedMomentD, celestialMomentS);
+                if (writeDenoiser) momentS += celestialMomentS;
                 if (nearShipSq < 40.0 * 40.0)
                 {
                     float3 emitD, emitS, lightDirection;
@@ -1726,12 +1757,24 @@ void ShadeScene(uint2 pixel, uint group)
                         if (sub.material != 17)
                         {
                             // Light crosses the surface twice on its way to and from the hull.
-                            float illuminationDepth = max(0, s.p.y-sub.p.y) / max(.45, SunDirectionFrame.y);
-                            float3 atten = exp(-(subHit.t + illuminationDepth) * float3(1.45, .36, .18));
+                            float depth = max(0, s.p.y - sub.p.y);
+                            bool hasSun = any(SunRadianceFar.rgb > 0);
+                            float3 keyDirection = hasSun ? SunDirectionFrame.xyz : MoonDirection.xyz;
+                            float3 keyRadiance = hasSun ? SunRadianceFar.rgb : MoonRadiance.rgb;
+                            float keyDepth = depth / max(.45, keyDirection.y);
+                            const float3 extinction = float3(1.45, .36, .18);
+                            float3 atten = exp(-(subHit.t + keyDepth) * extinction);
                             float3 subLight = HemiSkyRain.rgb * 0.56
-                                + SunRadianceFar.rgb * saturate(dot(sub.n, SunDirectionFrame.xyz)) * 0.45;
+                                + keyRadiance * saturate(dot(sub.n, keyDirection)) * 0.45;
                             // A submerged hit replaces light from beyond that depth with its own radiance.
                             volume = lerp(volume, clearWater * sub.base * subLight, atten);
+                            [branch] if (hasSun && any(MoonRadiance.rgb > 0))
+                            {
+                                float moonDepth = depth / max(.45, MoonDirection.y);
+                                float3 moonAtten = exp(-(subHit.t + moonDepth) * extinction);
+                                float moonIncidence = saturate(dot(sub.n, MoonDirection.xyz));
+                                volume += clearWater * sub.base * MoonRadiance.rgb * (.45 * moonIncidence) * moonAtten;
+                            }
                         }
                     }
                 }
@@ -1758,18 +1801,19 @@ void ShadeScene(uint2 pixel, uint group)
             for (uint i = 0; i < SamplesPerPixel; i++)
             {
                 uint3 path = uint3(pixel, firstSample + i);
-                float3 sampleD, sampleS, sunD, sunS, hlD, hlS, hlMomentD, hlMomentS;
-                float3 lightDirection, sunDirection;
+                float3 sampleD, sampleS, celestialD, celestialS, celestialMomentD, celestialMomentS;
+                float3 lightDirection, hlD, hlS, hlMomentD, hlMomentS;
                 DirectEmitters(s, view, PathSample(path, 0, 3), true, wetRoad ? -1 : specularRate, true, sampleD, sampleS, lightDirection);
-                DirectSun(s, view, PathSample(path, 0, 4).xy, sunD, sunS, sunDirection);
+                DirectCelestialLighting(s, view, PathSample(path, 0, 4).xy, writeDenoiser, dFactor, sFactor,
+                    celestialD, celestialS, celestialMomentD, celestialMomentS);
                 DirectHeadlights(s, view, path, 0, writeDenoiser, dFactor, sFactor, hlD, hlS, hlMomentD, hlMomentS);
                 if (writeDenoiser)
                 {
-                    momentD += lightDirection * _NRD_Luminance(sampleD / dFactor) + sunDirection * _NRD_Luminance(sunD / dFactor) + hlMomentD;
-                    momentS += lightDirection * _NRD_Luminance(sampleS / sFactor) + sunDirection * _NRD_Luminance(sunS / sFactor) + hlMomentS;
+                    momentD += lightDirection * _NRD_Luminance(sampleD / dFactor) + celestialMomentD + hlMomentD;
+                    momentS += lightDirection * _NRD_Luminance(sampleS / sFactor) + celestialMomentS + hlMomentS;
                 }
-                sampleD += sunD;
-                sampleS += sunS;
+                sampleD += celestialD;
+                sampleS += celestialS;
                 bool selectSpecular = (writeDenoiser ? NrdLobeSample(path) : PathSample(path, 0, 5).x) < specularRate;
                 // Wet surfaces sample both lobes. Other surfaces importance-sample one.
                 [loop]

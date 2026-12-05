@@ -44,6 +44,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../../Effects/Folia/MachiDxrShaders.cs" LinkBase="Folia" />
+    <Compile Include="../../../Effects/Folia/MachiAstronomy.cs" LinkBase="Folia" />
   </ItemGroup>
   <Import Project="../../../Rendering/DxcAssets.targets" />
   <Import Project="../../../Rendering/ReconstructionAssets.targets" />

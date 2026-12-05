@@ -19,6 +19,7 @@ cbuffer MachiPost : register(b1) {
     float ShipSpeed;
     float4 SteamSunDirection, SteamSunRadiance;
     row_major float4x4 HullToWorld;
+    float4 SteamMoonDirection, SteamMoonRadiance;
 };
 float Noise2(float2 p) {
     float2 cell=floor(p), t=frac(p);
@@ -48,7 +49,7 @@ float SurfaceDepth(float2 position) {
     return BackgroundHistoryTexture.Load(int3(clamp(texel,0,int2(size)-1),0)).x;
 }
 float3 SkyAtmosphere(float3 rgb,float2 uv) {
-    // DXR supplies the sky gradient and the finite solar or lunar disk.
+    // DXR supplies the sky gradient and the finite solar and lunar disks.
     float2 p=float2(uv.x*Screen.x/Screen.y,1-uv.y)*2.4+float2(Scene.y*.012,0);
     float overcast=max(Weather.x,max(Weather.y,Weather.z));
     float cloud=smoothstep(lerp(.62,.38,overcast),.85,Fbm(p))*smoothstep(0,.55,1-uv.y)*(.35+.65*overcast);
@@ -78,11 +79,11 @@ float3 CruiseSkyAtmosphere(float3 eye, float3 direction) {
 
     // Use an angular footprint for the small sun and moon disks at the output resolution.
     float halfPixel = Scene.x / Screen.y;
-    float nearEdge = max(0,MachiCelestialRadius - halfPixel);
+    float nearEdge = max(0, MachiCelestialRadius - halfPixel);
     float farEdge = MachiCelestialRadius + halfPixel;
-    float cosineDistance = 1 - dot(direction,SteamSunDirection.xyz);
-    float disk = 1 - smoothstep(.5 * nearEdge * nearEdge,.5 * farEdge * farEdge,cosineDistance);
-    sky += SteamSunRadiance.rgb * (MachiDiskRadianceScale * disk);
+    float2 cosineDistance = 1 - float2(dot(direction, SteamSunDirection.xyz), dot(direction, SteamMoonDirection.xyz));
+    float2 disk = 1 - smoothstep(.5 * nearEdge * nearEdge, .5 * farEdge * farEdge, cosineDistance);
+    sky += (SteamSunRadiance.rgb * disk.x + SteamMoonRadiance.rgb * disk.y) * MachiDiskRadianceScale;
 
     float cloud = 0;
     float cloudHeight = smoothstep(0,.125,direction.y);
@@ -102,8 +103,9 @@ float3 CruiseSkyAtmosphere(float3 eye, float3 direction) {
         float lit = smoothstep(edge + .04,edge + .25,density);
         float3 nightCloud = horizon * lerp(.42,1.12,lit);
         float3 dayCloud = lerp(horizon * .55, horizon * .98 + .18,lit);
-        float silver = pow(saturate(dot(direction,SteamSunDirection.xyz)),10) * lit;
-        float3 radiance = lerp(nightCloud,dayCloud,daylight) + SteamSunRadiance.rgb * (.018 * silver);
+        float3 silver = SteamSunRadiance.rgb * pow(saturate(dot(direction, SteamSunDirection.xyz)), 10)
+            + SteamMoonRadiance.rgb * pow(saturate(dot(direction, SteamMoonDirection.xyz)), 10);
+        float3 radiance = lerp(nightCloud,dayCloud,daylight) + silver * (.018 * lit);
         sky = lerp(sky,radiance,cloud);
     }
 
@@ -146,27 +148,37 @@ float4 AtmospherePS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
 
     float fogDistance=distance;
     float3 fogPoint=world;
-    if (isCruise && Weather.z>.08 && eye.y>1.65) {
-        // Sea mist follows the mean waterline. A crest should shade and reflect
-        // with its real geometry without cutting a moving groove into the fog.
-        float seaLevelWeight=(1-smoothstep(.65,1.65,world.y))*smoothstep(.08,.34,Weather.z);
+    float seaMistFootprint=0;
+    if (isCruise && (Weather.x>0 || Weather.z>.08)) {
+        // Distant water stores a depth just below the far plane for reconstruction.
+        // Rain has its own near-surface extinction even when the haze setting is zero.
+        float proxyWeight=smoothstep(.96,.99,distance/ViewDistance(1));
+        float nearWaterWeight=(1-smoothstep(.65,1.65,world.y))*smoothstep(.08,.34,Weather.z)*step(1.65,eye.y);
+        float seaLevelWeight=max(proxyWeight,nearWaterWeight);
         float oceanDistance;
-        if (IntersectDistantOcean(eye,direction,oceanDistance)) {
-            bool distantWater=distance>ViewDistance(1)*.99;
-            float fogLength=lerp(length(world-eye),oceanDistance,distantWater ? 1 : seaLevelWeight);
-            fogDistance=fogLength/length(ray);
-            fogPoint=eye+direction*fogLength;
+        if (seaLevelWeight>0 && IntersectDistantOcean(eye,direction,oceanDistance)) {
+            float rayLength=length(ray);
+            fogDistance=lerp(distance,oceanDistance/rayLength,seaLevelWeight);
+            fogPoint=eye+ray*fogDistance;
+            // Adjacent rays separate rapidly at grazing angles. Average mist
+            // noise once that footprint spans multiple noise cells.
+            float3 meanNormal=normalize(float3(OceanCurvature*fogPoint.x,1,OceanCurvature*fogPoint.z));
+            seaMistFootprint=seaLevelWeight*oceanDistance*(2*Scene.x/Screen.y)/max(.0001,dot(meanNormal,-direction));
         }
     }
     float2 wind=float2(.04,.024)*Scene.y;
-    float drift=.65*Fbm(fogPoint.xz*.32+wind)+.35*Fbm(fogPoint.xz*.9-wind*1.7);
-    float h=max(fogPoint.y,0);
+    float lowNoise=1-smoothstep(.25,1,seaMistFootprint*.32);
+    float highNoise=1-smoothstep(.25,1,seaMistFootprint*.9);
+    float drift=.5;
+    if (lowNoise>0) drift+=.65*lowNoise*(Fbm(fogPoint.xz*.32+wind)-.5);
+    if (highNoise>0) drift+=.35*highNoise*(Fbm(fogPoint.xz*.9-wind*1.7)-.5);
+    float h=max(fogPoint.y-(isCruise?OceanCurvedHeight(fogPoint.xz):0),0);
     float3 mist=isCruise ? OceanAirRadiance(HorizonMist.rgb,Weather.z,Weather.w) : HorizonMist.rgb*(1.35-.4*Weather.w);
     float weatherFog=isCruise?saturate((Weather.z-.28)*2.5):1;
     float groundFog=saturate((.65*Weather.z+.025*Weather.x)*exp(-h/.55)*(.35+.9*drift));
     if (isCruise) {
         // Integrate the exponential height profile along the fog ray.
-        float eyeHeight=max(eye.y,0), scaleHeight=2.8;
+        float eyeHeight=max(eye.y-OceanCurvedHeight(eye.xz),0), scaleHeight=2.8;
         float altitude=(eyeHeight-h)/scaleHeight;
         float meanDensity=abs(altitude)<.01 ? exp(-.5*(eyeHeight+h)/scaleHeight)
             : (exp(-h/scaleHeight)-exp(-eyeHeight/scaleHeight))/altitude;
@@ -563,12 +575,13 @@ float4 SteamPS(SteamVertex i):SV_Target {
     float3 densityPosition=densityOrigin+densityRay*(start+.5*stepLength);
     float moisture = max(Weather.x, max(Weather.y, Weather.z));
     float strength = 1 + source.Profile.w * moisture;
-    // Single scattering uses daylight and one nearby practical light per emitter.
+    // Single scattering uses both celestial sources and one nearby practical light per emitter.
     const float g = .38;
-    float angle = 1 + g*g - 2*g*dot(ray, SteamSunDirection.xyz);
-    float phase = ((1 - g*g) / 12.56637) * rsqrt(angle * angle * angle);
+    float2 angle = 1 + g*g - 2*g*float2(dot(ray, SteamSunDirection.xyz), dot(ray, SteamMoonDirection.xyz));
+    float2 phase = ((1 - g*g) / 12.56637) * rsqrt(angle * angle * angle);
     float3 sky = SteamAmbient.rgb * lerp(.48, 1, source.Flow.w)
-               + SteamSunRadiance.rgb * (phase * source.Flow.w) + float3(.070, .086, .12) * Scene.z;
+               + (SteamSunRadiance.rgb * phase.x + SteamMoonRadiance.rgb * phase.y) * source.Flow.w
+               + float3(.070, .086, .12) * Scene.z;
     float3 scattering = 0;
     float transmission = 1;
     [loop] for (int stepIndex = 0; stepIndex < sampleCount; ++stepIndex) {
