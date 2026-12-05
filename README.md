@@ -5,17 +5,17 @@
 
   <h1>SpectrumVisualization</h1>
 
-  <h3>让每一次鼓点都看得见</h3>
+  <h3>首款将原生 DXR 实时路径追踪、同步歌词与实时音频响应融入同一场景的 Windows 动态壁纸应用</h3>
 
   <p>
-    基于 WinUI 3 / Win2D / D3D12 / ComputeSharp 的轻量级音频频谱可视化工具<br>
-    WASAPI 环回 · 三大效果 · HDR10 · 抗锯齿 / 时域重建 · 硬件路径追踪 · GPU 歌词 · 壁纸模式
+    基于 WinUI 3 / Win2D / D3D12 / ComputeSharp 的 Windows 音频可视化应用<br>
+    WASAPI 环回 · 四种可视化效果 · HDR10 · 多显示器壁纸
   </p>
 
   <p>
     <a href="https://github.com/Johnwikix/SpectrumVisualization"><img src="https://img.shields.io/badge/GitHub-Johnwikix%2FSpectrumVisualization-181717?logo=github" alt="GitHub"></a>
     <img src="https://img.shields.io/badge/C%23-WinUI_3-purple?logo=dotnet" alt="C# / WinUI 3">
-    <img src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet" alt=".NET 10">
+    <img src="https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet" alt=".NET 11">
     <a href="LICENSE.txt"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue" alt="AGPL-3.0 License"></a>
     <img src="https://img.shields.io/badge/Platform-Windows_10%2F11-0078D4?logo=windows" alt="Windows 10/11">
   </p>
@@ -37,60 +37,51 @@
 
 ## 核心特性
 
-### 三套渲染效果，共用一条画质管线
-- **极光之环（Aurora Ring，默认）：** 基于 Win2D 的 SDR 内嵌小组件。封面主色 + 4 色调色板为频谱条着色，节拍触发涟漪圆环并让封面随低音做"呼吸"缩放，自动读取 SMTC 封面与标题。
-- **音域回响（Sonic Topography）：** 基于 D3D12 + ComputeSharp 的独立渲染线程。FP16 线性场景，可输出 SDR 或 HDR10；地形高度场随 15 维音频特征实时起伏，节拍与流星在场景里留下涟漪与粒子。
-- **辞曲新境（Folia）：** 基于 D3D12 的 GPU 歌词舞台。17 种歌词模式（流光 / 心境 / 云阶 / 烟岚 / 清唱 / 倾斜 / 环抱 / 印象 / 镜台 / 钟摆 / 商籁 / 凝彩 / 绘光 / 花火 / 隐喻 / 雾笺 / 町景）、5 种动态背景（封面流光 / 流动渐变 / 印象 / 封面滤镜 / 星空）与 5 种封面滤镜（抖色 / 长虹玻璃 / 纸张肌理 / 半调网点 / 镜头畸变）。町景使用硬件 DXR，以透视相机渲染便利店、加油站和九龙城寨。默认使用跨厂商 NRD，支持 DLSS Ray Reconstruction 的设备也可选用 RR。三种布景都接入现有 HDR / SDR 输出。
+### 四种可视化效果
 
-### 町景的硬件路径追踪
-- **统一后端与设备门槛：** 便利店、加油站与九龙城寨共用一个硬件 DXR 后端（Tier 1.0 / SM 6.3，NRD 为 SM 6.0 DXIL）；支持 DXR 1.1 与 Shader Model 6.5 的设备改用内联射线查询，并复用全息歌词的透明度测试，旧设备保留 TraceRay 管线。软件适配器被拒绝，无 DXR 时设置页禁用町景并显示原因。
-- **布景与场景时钟：** 便利店、加油站和九龙由 Blender 重建，各街区含周边建筑与动态道具，合计上限 60 万个三角形。这三处布景与海上邮轮共用独立的太阳、月亮轨迹。四分钟昼夜循环从虚拟当地标准时间 21:00 开始，按设备当前日期的近似轨道推进；自动时段跟随设备实际时钟。晴天可同时看到日月，雨、雾、雪仍会遮蔽月亮。
-- **定位：** 动态时段使用 Windows 提供的经纬度。需要新授权时，Windows 只在应用位于前台时提示。定位不可用时使用北纬 30°，经度取设备标准时区的中央经线。应用只在内存中使用坐标。
-- **灯光与材质：** 灯罩保留线性 HDR 发光，按灯具实际面积分配上游光通量，街灯以发光网格参与追踪，不再叠加解析光锥与地面补色；柏油、铺装、墙砖与金属屋面读取带粗糙度、凹凸的平铺贴图，车漆使用独立清漆反射层。
-- **湿地、积水与玻璃：** 路面湿润与积水深度分开计算，雨中低洼连片扩张、停雨后逐渐退水；雨地反射按空气与水的折射率、表面粗糙度和真实可见光源求解；玻璃解析闭合薄窗的反射与透射，保留厚度、封闭性与内外法线，灯面穿玻璃的贡献只按折射路径计入一次。
-- **降噪与重建：** 默认跨厂商 NRD，兼容设备可选 DLSS Ray Reconstruction，也可选择无降噪、直接使用原始追踪辐亮度；RR 某一帧执行失败时用当帧采样、运动与抖动补齐 NRD 输入。NRD 可接 DLSS / XeSS / FSR，RR 直接重建到输出分辨率，町景独占自己的去噪与重建，不再执行宿主全局时域重建。
-- **采样与镜头**设置可将每像素采样调为 1–16 次、最大反弹调为 1–32 次，旧配置默认 1 SPP 与 8 次反弹。镜头焦距可在 28–105 mm 间调节，默认 55 mm，按 35 mm 全画幅的 24 mm 成像高度换算。色散、景深、泛光各自独立开关，景深与降雨在降噪后按输出尺寸合成。町景默认启用独立画质，渲染比例为 67%，已保存的画质选择继续生效。状态文本显示当前实际运行的重建算法。
-- **切歌、运镜与画质稳定：** 街区相机、车辆与风扇按场景时钟运行，同一布景中切歌、跳播与补载封面保留追踪与降噪历史。光追、降噪和超分使用同一透视镜头，字幕预留空间计入相机取景。
-- **实测帧耗：** RTX 5070 Ti、1080p、夜雨、1 SPP、8 次反弹与 NRD 下，三处布景含后期与歌词的 GPU 帧耗从 14.91 / 16.59 / 17.89 ms 降至 7.14 / 7.12 / 6.93 ms（离屏测量，每场景两轮各 84 个稳态帧取中位数；不代表屏幕呈现帧率，实机观感仍需自行验收）。
+- **极光之环（Aurora Ring，默认）**是基于 Win2D 的 SDR 频谱小组件。频谱采用 SMTC 专辑封面配色，节拍触发涟漪圆环，封面随低音缩放。
+- **音域回响（Sonic Topography）**在独立的 D3D12 + ComputeSharp 渲染线程中绘制起伏地形、节拍涟漪与流星粒子，支持 SDR 和 HDR10。
+- **辞曲新境（Folia）**是基于 D3D12 的 GPU 歌词舞台，提供 16 种歌词模式、5 种动态背景和 5 种封面滤镜。支持封面配色与预设主题、关键词着色，以及舞台字体、缩放和字重设置。烟岚的几何背景和镜台的渐变跟唱默认开启。
+- **光迹万象（Rayscape）**是独立的硬件路径追踪效果。便利店街角、加油站停车场、九龙城寨酒吧和海上邮轮均可显示同步歌词，支持小组件和多显示器壁纸模式。
+
+### 光迹万象的硬件路径追踪
+
+- **硬件要求**为 DXR Tier 1.0 与 Shader Model 6.3。支持 DXR 1.1 和 Shader Model 6.5 的设备可使用内联射线查询。设置页显示硬件能力与实际运行的降噪和重建状态。
+- **四套布景**可手动选取或按歌曲自动选择。街区有车辆、发光招牌、雨地积水和玻璃反射。邮轮带波浪驱动的船体运动、甲板歌词屏，两舷客舱窗格随频谱点亮。资源规格见 [布景资产说明](External/Folia/Machi/README.md)。
+- **时段与天气**支持跟随设备时钟、四分钟昼夜循环、固定时段，以及晴、雨、雪、雾。太阳和月亮轨迹按设备日期计算。在「通用 → 高级」开启「使用精准地理位置」后，动态时段可用 Windows 坐标。开关默认关闭，关闭或定位不可用时，使用北纬 30° 和系统标准时区的中央经线。坐标仅在内存中使用。
+- **降噪**默认自动选择，兼容设备优先使用 DLSS Ray Reconstruction，其余设备使用 NRD。也可手动选择 NRD、DLSS Ray Reconstruction 或无降噪。光线重建失败时可回退 NRD。
+- **独立画质**默认开启，渲染比例为 **67%**。抗锯齿在 NRD 或无降噪路径下按 GPU 能力自动选择 DLSS、FSR 3.1 或 XeSS，超分不可用时回退 FXAA。已保存的选项继续生效。
+- **镜头与采样**提供 28–105 mm 焦距（默认 55 mm）、1–16 SPP（默认 1）和 1–32 次最大反弹（默认 8），色散、景深和泛光可单独开关。启动期间可先显示当前布景的几何预览，光追资源就绪后接续渲染。
 
 ### 歌词匹配与 GPU 字形
-- 通过 SMTC 按歌名 / 艺术家 / 专辑 / 时长匹配歌词：先按 OriginalSound 播放器设置的来源优先级**只读**读取其歌词库（禁止可写打开，不调用播放器服务、不写回数据库与配置），再回退 Spectrum 网络缓存与在线来源；在线按 QQ 逐字、网易云逐行、QQ 逐行依次匹配，本地与缓存歌词支持 KRC / QRC / LRC / TTML，支持译文与时间偏移，无匹配时显示歌曲信息。
-- 网络歌词缓存默认开启，只保存成功结果，按标题 / 艺术家 / 专辑独立 JSON 存储，缓存目录可在"关于"页指定；OriginalSound 的歌词目录不被修改。
-- 字形由 D3D12 计算着色器生成半精度 MTSDF，并做边缘纠错与高斯阴影；按字体 / 字重 / 斜体 / 字素分页缓存、跨歌曲增量复用。设备不支持或轮廓过于复杂时保留后台 CPU 生成，CPU 回退只上传缺失图块。
-- 切歌在后台准备场景：准备期间继续绘制上一首及其独立播放时钟，歌词与动画连续推进；就绪后整组切换，快速切歌丢弃过时结果。选装字体带预览，歌词大小 50–200%、字重 100–900。
+
+- 根据 SMTC 的歌曲信息匹配歌词。播放来源为原音HQ播放器时，优先按其设置只读获取歌词，再按允许的来源查找 Spectrum 缓存和网络。在线来源依次为 QQ 音乐逐字、酷狗逐字、网易云音乐逐行和 LRCLIB。支持 KRC、QRC、LRC、TTML，以及译文和播放器配置的时间偏移。
+- 「通用 → 歌词来源」可重新匹配，就绪后卡片下方显示原音HQ播放器、Spectrum 缓存或在线匹配。网络歌词缓存默认开启，只保存成功结果，缓存目录在「关于」页设置。
+- 极光之环和音域回响可显示底部同步字幕。字幕字体与 12–48 px 字号在「通用」中独立设置，辞曲新境的舞台字体另有 50–200% 缩放和 100–900 字重。
+- GPU 字形采用带边缘纠错和高斯阴影的半精度 MTSDF，跨歌曲复用图集，必要时在后台回退 CPU 生成。辞曲新境在后台用 C# 准备歌曲的排版和动画，场景就绪后整组切换。
 
 ### 抗锯齿与时域重建
-- **关闭 / FXAA 3.11 / SMAA 1x HIGH** 三档空间 AA，主机壳无任何 DLL 依赖。
-- **XeSS / FSR 3.1 / DLSS + DLAA** 时域重建，DLSS J / K / L / M 模型可独立选择；SDK 头与 DLL 固定 SHA-256，初始化失败自动回退 FXAA 但保留用户选择。
-- **DLSS RR 复用同一原生重建桥**：与 SR 共用设备、命令列表与纹理借用方式，不额外创建交换链或帧循环；町景的去噪与重建由效果自行拥有，见上方路径追踪一节。
-- **公共输出流水线** 统一处理 SDR / HDR10 亮度映射、PQ / sRGB 编码与抖动；切换 HDR 与 AA 不重写用户设置。
-- **着色器生命周期** 由正式构建预编译全部内置 HLSL，字节码按完整源码 / 入口 / 目标 / 编译选项失效；驱动管线缓存按显卡、驱动与系统标识重建，设置页"着色器管理"可一键清理并重建，重建完成后由渲染工作线程在安全边界重新加载。
+
+- D3D12 效果共用 **1–100% 渲染比例**和全局画质设置。抗锯齿可选关闭、FXAA 3.11、SMAA 1x、XeSS、FSR 3.1 或 DLSS，DLSS 可选择 J / K / L / M 模型。超分初始化失败时可回退 FXAA，并保留保存的选择。
+- 公共输出流水线负责 SDR / HDR10 亮度映射、PQ / sRGB 编码与抖动。光迹万象将路径追踪场景的降噪和重建接到这条输出流水线。
+- 构建时预编译内置 HLSL。「通用 → 着色器管理」可清除并重建缓存，渲染线程在安全边界重新加载。
 
 ### HDR10 输出与硬件探测
-- 白点 80–1000 nit、峰值 80–4000 nit，按窗口所在显示器自动探测；非 HDR 显示器静默回退 SDR。
+
+- 白点范围为 80–1000 nit，峰值范围为 80–4000 nit。应用按窗口所在显示器探测 HDR 能力，必要时回退 SDR。
 - 用户意图（开关）与实际输出状态（HdrStatus）分离，设置页可直接看到当前显示器在 HDR10 / SDR / Unavailable / Failed 之间的实际状态。
 
-### 壁纸模式与自动暂停
-- 托盘一键将当前效果铺满主屏桌面图标下方；退出恢复小组件原位置 / 锁定 / 全屏状态。
-- 同屏最大化或全屏窗口完整覆盖壁纸时自动暂停渲染，恢复后立即继续；副屏变化、显示桌面、隐藏 / 透明窗口均不会误暂停。
+### 多窗口、壁纸和托盘
 
-### 自定义标题栏与锁定
-- 自绘拖动区 + 最小化 / 最大化 / 关闭按钮，悬停显隐。
-- 锁定态使用 `WS_EX_LAYERED` 点击穿透，按钮组通过慢轮询 + 快轮询两档定时器按需放行；不抢焦点、不进任务栏。
+- 从托盘的「设置」进入「窗口管理」，可以新建、重命名、显示、隐藏和关闭可视化窗口，也可为每个窗口选择显示器、切换小组件与壁纸或调整锁定。这些窗口各自保存效果、画质、位置与外观。
+- 壁纸绘制在目标显示器的桌面图标下方，每台显示器同时使用一个壁纸窗口。显示器断开时回退小组件，重新连上后可恢复壁纸。同屏最大化或全屏窗口完整覆盖壁纸时自动暂停渲染。
+- 托盘的各窗口菜单可切换效果与壁纸模式。小组件支持悬停显示标题栏、全屏和锁定穿透点击。
 
-### 系统托盘 + SMTC
-- 托盘图标右键菜单：切换壁纸模式、解锁、切换效果、设置、退出。
-- SMTC 朗读支持：优先 HQPlayer，新会话空枚举双次去重，切回 Aurora 时从缓存恢复信息避免"切歌即丢字"。
-- 调试覆盖层：FPS、提交 / 丢弃、CPU / Present / GPU 等待、输入输出尺寸、AA 模式、HDR、呈现方式，按 0.5 Hz 在 UI 线程采样。
+### 设置与诊断
 
-### 本地化与设置
-- 中 / 英双语 resw，提交前静态检查键集合一致；首启语言按 `Windows.System.UserProfile.GlobalizationPreferences` 自动切换。
-- 三层设置：`AppSettings`（运行时 + `Changed` 事件）、`SaveSetting`（持久化 DTO，属性名即 JSON 字段名）、`SettingManager` + 源生成 `SettingsJsonContext`；新增设置项至少同步 4 处，默认值在 `AppSettings` 与 `SaveSetting` 各写一份并保持一致。
-- 设置页分为通用 / 极光之环 / 音域回响 / 辞曲新境 / 关于：HDR、刷新率、渲染比例、抗锯齿 / DLSS 预设与着色器管理归通用页；辞曲新境页提供歌词模式、动态背景、封面滤镜、封面流光叠加、字体 / 字号 / 字重、歌词来源状态与手动重试，并将町景子项收入默认折叠的设置组：布景 / 时段 / 天气 / 运镜、镜头焦距、降噪方式、每像素采样与反弹次数、色散 / 景深 / 泛光、独立画质覆盖。
-
-### NativeAOT 与裁剪
-- Release 启用 `PublishAot=true` / `PublishTrimmed=true` / `SelfContained=true` / `BuiltInComInteropSupport=true` / `PublishReadyToRun=true`，仅 x64。
-- 原生桥 (`Native/Reconstruction/`) 通过 C ABI 借用宿主 D3D12 设备、命令列表与纹理，不创建交换链 / 音频端点 / UI 线程 / 帧循环。以 Win2D 效果启动时，独立低优先级线程离屏预热空间 AA 与可用 SR，设备与缓存按需移交。以 GPU 效果启动时，后台仅探测设备的重建能力，渲染线程提交首帧后初始化所选重建模式。
+- 单个设置窗口的侧栏可切换编辑目标。选中窗口后，可访问通用、极光之环、音域回响、辞曲新境、光迹万象和关于六个分类。界面提供中文和英文。
+- 通用页集中配置 HDR、渲染比例、抗锯齿、垂直同步、歌词来源、字幕和精准定位。刷新率默认 60，预设最高 240，也可取消应用帧率上限。
+- 调试覆盖层显示渲染与提交速率、CPU 和 GPU 时间、硬件占用、功耗、温度、显存、渲染尺寸及实际重建模式。
 
 ---
 
@@ -102,7 +93,7 @@
 | :---: | :---: |
 | <a href="https://apps.microsoft.com/detail/9PL2DSHJ79W7"><picture><source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/zh-cn%20dark.svg"><img src="https://get.microsoft.com/images/zh-cn%20light.svg" width="200" alt="从 Microsoft Store 获取音频可视化"></picture></a><br>[音频可视化 · Microsoft Store](https://apps.microsoft.com/detail/9PL2DSHJ79W7) | **从源码构建 Release NativeAOT**：见下方 [贡献与构建](#贡献与构建) |
 
-商店版本以 MSIX 分发，随商店自动更新；系统要求 Windows 10 1809（10.0.17763.0）及以上，仅 x64。
+商店版本以 MSIX 分发，由 Microsoft Store 提供更新。项目清单声明最低版本为 Windows 10 1809（10.0.17763.0），仅 x64。光迹万象另有 DXR 硬件要求。
 
 **[变更记录](doc/Changelog.md) · [设计与验证](doc/design/) · [许可证](LICENSE.txt)**
 
@@ -112,24 +103,24 @@
 
 ## 演示
 
-主窗口默认尺寸 1024×1024，支持小组件 / 全屏 / 最大化 / 锁定四种状态；托盘勾选"壁纸模式（主屏幕）"后效果铺满主屏桌面图标下方。
+新窗口默认以 1024×1024 小组件打开，尺寸按目标显示器工作区调整。可在窗口管理或托盘的窗口菜单中切换壁纸模式。
 
 > 演示动图：[doc/pic/example.gif](doc/pic/example.gif)
 
 ### 模式截图
 
-两个效果在窗口小组件、壁纸模式（主屏幕）与锁定模式下的实机截图（窗口居中于 4K 主屏）：
+极光之环和音域回响的历史实机截图，涵盖小组件、主屏壁纸和锁定状态。
 
 | 效果 | 窗口小组件 | 壁纸模式（主屏幕） | 锁定模式 |
 | :--- | :---: | :---: | :---: |
 | **极光之环** | <img src="doc/pic/aurora-window.png" width="100%" alt="极光之环 窗口小组件"> | <img src="doc/pic/aurora-wallpaper.png" width="100%" alt="极光之环 壁纸模式"> | <img src="doc/pic/aurora-lock.png" width="100%" alt="极光之环 锁定模式"> |
 | **音域回响** | <img src="doc/pic/sonic-window.png" width="100%" alt="音域回响 窗口小组件"> | <img src="doc/pic/sonic-wallpaper.png" width="100%" alt="音域回响 壁纸模式"> | <img src="doc/pic/sonic-lock.png" width="100%" alt="音域回响 锁定模式"> |
 
-效果示例（来自 `doc/verification/` 的离屏 / 实机回归截图）：
+历次离屏与实机验证截图
 
 - [Aurora 封面过渡](doc/verification/aurora-cover-transition.png)
 - [Aurora 文字过渡](doc/verification/aurora-text-transition.png)
-- [设置页](doc/verification/aurora-settings.png)
+- [旧版设置页](doc/verification/aurora-settings.png)
 - [音域回响 NativeAOT 离屏](doc/verification/native-sonic.png)
 - [音域回响旋转 A](doc/verification/sonic-rotation-a.png)
 - [音域回响旋转 B](doc/verification/sonic-rotation-b.png)
@@ -141,7 +132,7 @@
 
 ## 社区
 
-按项目惯例，**实机显示与交互测试由用户自行完成**：除非用户当次明确授权，开发者 / 协作者不会启动或操作主应用 / 设置窗口，不执行 UI 自动化、桌面截图、实际呈现帧率采集、壁纸模式切换或显示器 HDR / 分辨率切换，也不通过真实音频播放或采集干预用户环境。验证以离屏探针为主，详见 [验证范围说明](doc/verification/)（[`doc/verification/README.md`](doc/verification/README.md) 索引）。
+项目默认采用静态检查、构建和离屏探针验证。实机显示、交互、音频设备和壁纸验收由用户自行完成。[验证约定](AGENTS.md) · [验证记录](doc/verification/README.md)
 
 提交 Issue 或反馈：
 
@@ -155,39 +146,40 @@
 ### 开发环境
 
 - Windows 10 1809 (10.0.17763.0) 及以上，**x64 only**
-- .NET 10 SDK
+- .NET 11 SDK，项目目标为 `net11.0-windows10.0.26100.0`
 - Visual Studio 2026 + Windows App SDK / C++ 工作负载（构建原生桥时需要 VS 2026 C++ x64 工具集 v145 和 Windows SDK）
 - PowerShell 7
 
 ### Debug 构建
 
 ```powershell
-dotnet build WinExSpectrumTest.csproj -c Debug -p:Platform=x64 -p:WindowsPackageType=None
+dotnet build WinExSpectrumTest.csproj -c Debug -r win-x64 -p:Platform=x64 -p:WindowsPackageType=None -p:PublishAot=false
 ```
 
 ### Release NativeAOT 发布
 
 ```powershell
 dotnet publish WinExSpectrumTest.csproj -c Release -r win-x64 -p:Platform=x64 `
-    -p:PublishAot=true -p:PublishTrimmed=true -p:BuiltInComInteropSupport=true `
+    -o .\bin\publish\win-x64 `
+    -p:PublishAot=true -p:PublishTrimmed=true -p:PublishReadyToRun=false `
     -p:WindowsPackageType=None -p:AppxPackage=false `
     -p:GenerateAppxPackageOnBuild=false -p:EnableMsixTooling=false `
     -p:AppxPackageSigningEnabled=false
 ```
 
-输出：`bin/x64/Release/net10.0-windows10.0.26100.0/win-x64/publish/Spectrum.exe`。`ReconstructionAssets.targets` 会构建原生桥并把 XeSS / FSR / DLSS 的 release DLL 与许可复制到发布目录；`ShaderAssets.targets` 预编译全部内置 HLSL 到 `ShaderCache/`，`FoliaTextAssets.targets` 构建并携带原生字形辅助库（msdfgen）。
+上述命令发布供直接运行的自包含版本，入口为 `bin/publish/win-x64/Spectrum.exe`。构建会携带原生重建桥、厂商 SDK 运行库与许可、msdfgen 字形辅助库，以及 `ShaderCache/` 下的预编译着色器。
 
 - 复用已构建桥：`-p:SkipReconstructionNativeBuild=true`
 - 只构建空间 AA 版本：`-p:EnableVendorReconstruction=false`（先用干净输出目录）
 
-### 校验厂商 SDK
+### 校验厂商 SDK 与构建原生桥
 
 ```powershell
 ./External/Upscalers/Restore.ps1 -VerifyOnly
 ./Native/Reconstruction/Build.ps1
 ```
 
-`Restore.ps1` 校验 SHA-256，缺失文件按官方提交补齐。
+`-VerifyOnly` 校验仓库中 SDK 文件的 SHA-256。需要补齐缺失文件时，运行不带参数的 `Restore.ps1`，脚本按固定的官方提交恢复。
 
 ### 仓库约定（详见 `AGENTS.md`）
 
@@ -220,12 +212,12 @@ doc/verification/
 
 ### 引用与灵感
 
-上游原版脚本保存在源码仓库供同步和回归比对。各模式的 D3D12 渲染器、MTSDF 字形管线、HDR 输出、SMTC 与歌词适配，以及町景的 DXR 后端、NRD / DLSS Ray Reconstruction 集成与 Blender 布景由 Spectrum 实现。町景的取景点、招牌与天气参数来自上游。
+上游原版脚本保存在源码仓库供同步和回归比对。Spectrum 实现了各模式的 D3D12 渲染器、MTSDF 字形管线、HDR 输出、SMTC 与歌词适配，以及光迹万象的 DXR 后端和 NRD / DLSS Ray Reconstruction 集成。陆地场景沿用上游町景的取景点、招牌和天气参数，布景扩建与海上邮轮资源记录在 [布景资产说明](External/Folia/Machi/README.md)。
 
 | 项目 | 用途 |
 | --- | --- |
 | [BetterLyrics](https://github.com/jayfunc/BetterLyrics) | 早期的 SMTC 文本与封面读取灵感 |
-| [OriginalSound（music_player）](https://github.com/Johnwikix/original-sound-hq-player) | 自定义标题栏、锁定态穿透、桌面歌词自适应文字色、`AnimatedTextBlock` 文字切换动画、桌面壁纸宿主；辞曲新境按其来源优先级只读匹配歌词库 |
+| [原音HQ播放器（OriginalSound）](https://github.com/Johnwikix/original-sound-hq-player) | 自定义标题栏、锁定态穿透、自适应歌词文字色、`AnimatedTextBlock` 文字切换动画、桌面壁纸宿主和只读歌词库适配 |
 | [folia-major](https://github.com/chthollyphile/folia-major) | 辞曲新境的歌词模式、动态背景、分镜、配色和美术资源（GNU AGPL-3.0） |
 | [Paper Shaders](https://github.com/paper-design/shaders) | Paper 动态背景 GLSL 来源（随 folia-major 分发，Apache-2.0） |
 | [Lyricify-Lyrics-Helper](https://github.com/WXRIW/Lyricify-Lyrics-Helper) | 歌词解析、逐字时间与 QQ / 网易云搜索（Apache-2.0） |
