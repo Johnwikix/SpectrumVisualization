@@ -55,6 +55,11 @@ namespace WinExSpectrumTest
         internal FoliaPlaybackService FoliaPlayback { get; }
         internal HdrStatus HdrStatus { get; } = new();
         internal ReconstructionAvailability Reconstruction { get; } = new();
+        internal bool IsWidgetHidden => _hiddenToTray;
+        internal bool IsWidgetMinimized => _appWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized };
+        internal bool CanShowFromTray => !Visible ||
+            (_wallpaperHost is null && (!Settings.IsLocked || IsWidgetHidden || IsWidgetMinimized));
+        internal event EventHandler? PresentationChanged;
 
         /// <summary>标题栏命令与图标状态；实现按项目约定回跳本窗口的公共入口。</summary>
         public ViewModel.MainViewModel MainViewModel { get; }
@@ -152,7 +157,7 @@ namespace WinExSpectrumTest
 
         internal void HideWidget()
         {
-            if (_wallpaperHost is not null || _closing) return;
+            if (_wallpaperHost is not null || _closing || _hiddenToTray) return;
             _hiddenToTray = true;
             StopIdleTimer();
             StopHoverTimer();
@@ -164,36 +169,54 @@ namespace WinExSpectrumTest
             }
             this.Hide();
             MyCanvas.SetRenderingSuspended(true);
+            PresentationChanged?.Invoke(this, EventArgs.Empty);
         }
 
         internal void ShowFromActivation()
         {
             if (App.IsExiting || _closing) return;
+            ShowWidget(activate: true);
+            if (_wallpaperHost is not null || Settings.IsLocked) ShowSettings();
+        }
+
+        internal void ShowWidget(bool activate = false)
+        {
+            if (App.IsExiting || _closing) return;
             bool wasHidden = _hiddenToTray;
             _hiddenToTray = false;
-            if (wasHidden && _wallpaperHost is null) KeepWidgetOnAvailableDisplay();
-            if (_wallpaperHost is not null || Settings.IsLocked)
+            if (_wallpaperHost is not null)
             {
-                // Preserve the desktop child's no-activation policy and the locked widget's focus policy.
                 if (!Visible)
                 {
                     _appWindow.Show(activateWindow: false);
                     MyCanvas.SetRenderingSuspended(false);
                 }
-                if (_wallpaperHost is null && Settings.IsLocked) StartIdleTimer();
-                ShowSettings();
                 return;
             }
-            this.Show();
-            if (_appWindow.Presenter is OverlappedPresenter presenter && presenter.State == OverlappedPresenterState.Minimized)
-                presenter.Restore();
+
+            if (wasHidden) KeepWidgetOnAvailableDisplay();
+            bool activateWidget = activate && !Settings.IsLocked;
+            if (activateWidget) this.Show();
+            else if (!Visible) _appWindow.Show(activateWindow: false);
+            if (_appWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
+                presenter.Restore(activateWindow: activateWidget);
             MyCanvas.SetRenderingSuspended(false);
-            WindowHelper.SetForegroundWindow(this);
+            if (Settings.IsLocked) StartIdleTimer();
+            if (activateWidget) WindowHelper.SetForegroundWindow(this);
+            if (wasHidden) PresentationChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        protected override void OnStateChanged(WinUIEx.WindowState state)
+        {
+            base.OnStateChanged(state);
+            if (!_closing) PresentationChanged?.Invoke(this, EventArgs.Empty);
         }
 
         private void AppWindow_Changed(AppWindow sender, AppWindowChangedEventArgs args)
         {
             if (_closing) return;
+            if (args.DidVisibilityChange || args.DidPresenterChange)
+                PresentationChanged?.Invoke(this, EventArgs.Empty);
             // 锁定态：z 序变动后被挤出置顶层时幂等重申
             if (Settings.IsLocked && !_changingWallpaper && _wallpaperHost == null && args.DidZOrderChange)
             {

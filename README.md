@@ -145,7 +145,7 @@
 提交 Issue 或反馈：
 
 - 仓库：[Johnwikix/SpectrumVisualization](https://github.com/Johnwikix/SpectrumVisualization)
-- 镜像（[设置页](View/SettingWindow.xaml) 中提供）：[Gitee](https://gitee.com/people_1/win-ex-spectrum-test)
+- 镜像（[设置页](View/WindowSettingsPage.xaml) 中提供）：[Gitee](https://gitee.com/people_1/win-ex-spectrum-test)
 
 ---
 

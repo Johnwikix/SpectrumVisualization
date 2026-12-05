@@ -688,15 +688,17 @@ namespace WinExSpectrumTest.ViewModel
 
         private async void OnSaveSettingsTick(DispatcherQueueTimer sender, object args)
         {
-            if (!_disposed && !App.IsExiting && !await DataJsonService.SaveSettingAsync(_settings))
-                ShowWindowError("WindowSaveError");
+            if (!_disposed && !App.IsExiting)
+            {
+                bool saved = await DataJsonService.SaveSettingAsync(_settings);
+                ShowSettingsError(saved ? null : "WindowSaveError");
+            }
         }
 
         public void Dispose()
         {
             if (_disposed) return;
             _disposed = true;
-            UnbindWindowManagement();
             _settingsSaveTimer.Stop();
             _settingsSaveTimer.Tick -= OnSaveSettingsTick;
             _analyzer.SampleRateChanged -= OnSampleRateChanged;
@@ -715,10 +717,7 @@ namespace WinExSpectrumTest.ViewModel
                 return;
             }
             if (name is nameof(AppSettings.WindowName) or nameof(AppSettings.TargetDisplayId))
-            {
-                OnWindowPreferenceChanged(name);
                 return;
-            }
             // Placement, display selection and wallpaper attachment have their own save boundary.
             if (name != nameof(AppSettings.WallpaperEnabled) && name != nameof(AppSettings.IsLocked))
             {
@@ -954,15 +953,12 @@ namespace WinExSpectrumTest.ViewModel
         [RelayCommand]
         private void PreviousEffect() => _owner.SwitchEffect(-1);
 
-        [RelayCommand]
-        private void PersistSettings()
+        internal bool PersistSettings()
         {
             _settingsSaveTimer.Stop();
-            if (!DataJsonService.SaveSettingNow(_settings) && !App.IsExiting)
-            {
-                ShowWindowError("WindowSaveError");
-                _windowManager?.ShowTrayWarning(SettingsWindowTitle, WindowManagementError);
-            }
+            bool saved = DataJsonService.SaveSettingNow(_settings);
+            ShowSettingsError(saved ? null : "WindowSaveError");
+            return saved;
         }
 
         [RelayCommand]
@@ -976,7 +972,7 @@ namespace WinExSpectrumTest.ViewModel
             }
             bool saved = await DataJsonService.ResetSettingAsync(_settings);
             if (_disposed || App.IsExiting) return;
-            ShowWindowError(saved ? null : "WindowSaveError");
+            ShowSettingsError(saved ? null : "WindowSaveError");
             // Changed 事件只刷新绑定值与渲染参数；效果宿主切换和窗口材质/主题需按默认值补发。
             _owner.SwitchToEffect(_settings.VisualEffect);
             _owner.SetAppTheme();

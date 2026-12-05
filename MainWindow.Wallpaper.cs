@@ -161,6 +161,7 @@ public sealed partial class MainWindow
         {
             _changingWallpaper = false;
             _panelScreenRectCache = null;
+            PresentationChanged?.Invoke(this, EventArgs.Empty);
             if (_wallpaperHost is null)
             {
                 UpdateDragRegion();
@@ -186,6 +187,7 @@ public sealed partial class MainWindow
         {
             _changingWallpaper = false;
             _panelScreenRectCache = null;
+            PresentationChanged?.Invoke(this, EventArgs.Empty);
             if (_wallpaperHost is null)
             {
                 UpdateDragRegion();

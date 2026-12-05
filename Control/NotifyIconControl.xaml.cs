@@ -32,6 +32,7 @@ public sealed partial class NotifyIconControl : UserControl
         _windows = windows;
         InitializeComponent();
         NotifyIcon.LeftClickCommand = ShowMainWindowCommand;
+        SettingsItem.Command = ShowSettingsCommand;
         CreateWindowItem.Command = CreateWindowCommand;
         ExitItem.Command = ExitApplicationCommand;
         // Materialize the per-window scene menus when the flyout is first opened.
@@ -101,7 +102,13 @@ public sealed partial class NotifyIconControl : UserControl
     {
         if (_disposed) return;
         _menuHost?.Hide();
-        _windows.ShowFromActivation();
+        if (_windows.ActiveWindow is { } window) _windows.ShowWindow(window);
+    }
+
+    [RelayCommand]
+    private void ShowSettings()
+    {
+        if (!_disposed) _windows.ShowWindowManagement();
     }
 
     [RelayCommand]
@@ -162,6 +169,7 @@ public sealed partial class NotifyIconControl : UserControl
     {
         private readonly VisualizerWindowManager _windows;
         private readonly DispatcherQueue _dispatcher;
+        private readonly MenuFlyoutItem _showWindow;
         private readonly ToggleMenuFlyoutItem _wallpaper;
         private readonly MenuFlyoutItem _unlock;
         private readonly List<(MenuModel Model, MenuFlyoutItemBase Item)> _scenes = [];
@@ -177,18 +185,13 @@ public sealed partial class NotifyIconControl : UserControl
                 MinWidth = 192,
                 Icon = new FontIcon { Glyph = "\uE7F4" }
             };
-            Item.Items.Add(new MenuFlyoutItem
+            _showWindow = new MenuFlyoutItem
             {
                 Text = resources.GetString("TrayShowWindow"),
                 Command = new RelayCommand(ShowWindow),
                 Icon = new FontIcon { Glyph = "\uE8A7" }
-            });
-            Item.Items.Add(new MenuFlyoutItem
-            {
-                Text = resources.GetString("TrayOpenWindowSettings"),
-                Command = new RelayCommand(OpenSettings),
-                Icon = new FontIcon { Glyph = "\uE713" }
-            });
+            };
+            Item.Items.Add(_showWindow);
             Item.Items.Add(new MenuFlyoutSeparator());
 
             string groupPrefix = "Tray" + window.Settings.WindowId.ToString("N");
@@ -218,6 +221,7 @@ public sealed partial class NotifyIconControl : UserControl
 
             Refresh();
             Item.Loaded += OnLoaded;
+            window.PresentationChanged += OnPresentationChanged;
             window.Settings.Changed += OnSettingsChanged;
             window.ViewModel.PropertyChanged += OnViewModelChanged;
         }
@@ -229,11 +233,6 @@ public sealed partial class NotifyIconControl : UserControl
         private void ShowWindow()
         {
             if (Target is { } window) _windows.ShowWindow(window);
-        }
-
-        private void OpenSettings()
-        {
-            if (Target is { } window) _windows.ShowSettings(window);
         }
 
         private void ExecuteSceneCommand(ICommand command, object? parameter)
@@ -285,6 +284,8 @@ public sealed partial class NotifyIconControl : UserControl
 
         private void OnLoaded(object sender, RoutedEventArgs args) => Refresh();
 
+        private void OnPresentationChanged(object? sender, EventArgs args) => QueueRefresh();
+
         private void QueueRefresh()
         {
             if (!_dispatcher.HasThreadAccess)
@@ -305,6 +306,7 @@ public sealed partial class NotifyIconControl : UserControl
         private void Refresh()
         {
             if (Target is not { } window) return;
+            _showWindow.IsEnabled = window.CanShowFromTray;
             SettingViewModel viewModel = window.ViewModel;
             viewModel.PrepareSceneMenuCommand.Execute(null);
             foreach (var (model, item) in _scenes)
@@ -337,6 +339,7 @@ public sealed partial class NotifyIconControl : UserControl
         {
             if (Window is not { } window) return;
             Window = null;
+            window.PresentationChanged -= OnPresentationChanged;
             window.Settings.Changed -= OnSettingsChanged;
             window.ViewModel.PropertyChanged -= OnViewModelChanged;
             Item.Loaded -= OnLoaded;

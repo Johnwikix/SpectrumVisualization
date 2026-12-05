@@ -27,7 +27,7 @@
     <None Remove="Canvas\CanvasPanel.xaml" />
     <None Remove="Style\ConverterDictionary.xaml" />
     <None Remove="Style\ComboBoxNMenuFlyoutStyle.xaml" />
-    <None Remove="View\SettingWindow.xaml" />
+    <None Remove="View\SettingsWindow.xaml;View\WindowSettingsPage.xaml;View\WindowManagementPage.xaml" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="External\Lyricify.Lyrics.Helper\Lyricify.Lyrics.Helper.csproj" />
@@ -90,7 +90,7 @@
     </Page>
   </ItemGroup>
   <ItemGroup>
-    <Page Update="View\SettingWindow.xaml">
+    <Page Update="View\SettingsWindow.xaml;View\WindowSettingsPage.xaml;View\WindowManagementPage.xaml">
       <Generator>MSBuild:Compile</Generator>
     </Page>
   </ItemGroup>

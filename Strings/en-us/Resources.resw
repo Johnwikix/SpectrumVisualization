@@ -156,6 +156,9 @@
   <data name="Settings.Text" xml:space="preserve">
     <value>Settings</value>
   </data>
+  <data name="SettingsNavigationTitle" xml:space="preserve"><value>Settings</value></data>
+  <data name="SettingsNavigationManageWindows.Content" xml:space="preserve"><value>Manage windows</value></data>
+  <data name="SettingsNavigationWindowGroup.Content" xml:space="preserve"><value>Visualizers</value></data>
   <data name="SettingsAbout.Text" xml:space="preserve">
     <value>About</value>
   </data>
@@ -246,22 +249,9 @@
     <value>About</value>
   </data>
   <data name="GeneralEffectSection.Text" xml:space="preserve"><value>Effect</value></data>
-  <data name="VisualizerWindowSettings.Header" xml:space="preserve"><value>Window and display</value></data>
-  <data name="VisualizerWindowName.Header" xml:space="preserve"><value>Window name</value></data>
-  <data name="VisualizerWindowNameInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Window name</value></data>
-  <data name="VisualizerDisplay.Header" xml:space="preserve"><value>Preferred display</value></data>
-  <data name="VisualizerDisplay.Description" xml:space="preserve"><value>Choose a display for this window and its wallpaper.</value></data>
-  <data name="VisualizerDisplayInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Preferred display</value></data>
-  <data name="VisualizerOtherSettings.Header" xml:space="preserve"><value>Other windows</value></data>
-  <data name="VisualizerOtherWindowInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Choose another window</value></data>
-  <data name="VisualizerOtherSettingsOpen.Content" xml:space="preserve"><value>Open settings</value></data>
-  <data name="VisualizerCreateWindow.Header" xml:space="preserve"><value>Create a visualizer window</value></data>
-  <data name="VisualizerCreateWindowButton.Content" xml:space="preserve"><value>New window</value></data>
-  <data name="VisualizerCloseWindow.Header" xml:space="preserve"><value>Close this visualizer</value></data>
-  <data name="VisualizerCloseWindow.Description" xml:space="preserve"><value>Available when at least two visualizer windows are open.</value></data>
-  <data name="VisualizerCloseWindowButton.Content" xml:space="preserve"><value>Close window</value></data>
-  <data name="WindowSettingsTitle" xml:space="preserve"><value>{0} settings</value></data>
   <data name="WindowDisplayAutomatic" xml:space="preserve"><value>Automatic</value></data>
+  <data name="WindowDisplayNumber" xml:space="preserve"><value>Display {0}</value></data>
+  <data name="WindowDisplayWithIdentifier" xml:space="preserve"><value>{0} ({1})</value></data>
   <data name="WindowDisplayPrimary" xml:space="preserve"><value>{0} (primary)</value></data>
   <data name="WindowDisplayDisconnected" xml:space="preserve"><value>Disconnected display</value></data>
   <data name="WindowDefaultLabel" xml:space="preserve"><value>Window {0}</value></data>
@@ -271,12 +261,11 @@
   <data name="WindowCreateError" xml:space="preserve"><value>Could not create a visualizer window.</value></data>
   <data name="WindowCloseError" xml:space="preserve"><value>Could not close this visualizer window.</value></data>
   <data name="WindowCloseDialogTitle" xml:space="preserve"><value>Close this visualizer?</value></data>
-  <data name="WindowCloseDialogMessage" xml:space="preserve"><value>This will close the window and remove it from the startup session.</value></data>
   <data name="WindowCloseDialogConfirm" xml:space="preserve"><value>Close window</value></data>
   <data name="TrayCreateWindowItem.Text" xml:space="preserve"><value>New window</value></data>
   <data name="TrayCreateWindow" xml:space="preserve"><value>New window</value></data>
   <data name="TrayShowWindow" xml:space="preserve"><value>Show window</value></data>
-  <data name="TrayOpenWindowSettings" xml:space="preserve"><value>Open settings</value></data>
+  <data name="TraySettingsItem.Text" xml:space="preserve"><value>Settings</value></data>
   <data name="TrayWallpaperMode" xml:space="preserve"><value>Wallpaper mode</value></data>
   <data name="TrayUnlockWindow" xml:space="preserve"><value>Unlock window</value></data>
   <data name="GeneralQualitySection.Text" xml:space="preserve"><value>Graphics and rendering</value></data>
@@ -355,7 +344,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="ResetSettings.Header" xml:space="preserve"><value>Reset window settings</value></data>
   <data name="ResetSettings.Description" xml:space="preserve"><value>Restore visualizer settings for this window and turn off its wallpaper mode.</value></data>
   <data name="ResetSettingsButton.Content" xml:space="preserve"><value>Reset</value></data>
-  <data name="ResetSettingsDialogTitle" xml:space="preserve"><value>Reset this window's settings?</value></data>
+  <data name="ResetSettingsDialogTitle" xml:space="preserve"><value>Reset settings for {0}?</value></data>
   <data name="ResetSettingsDialogMessage" xml:space="preserve"><value>Restore default visualizer settings while keeping the window name, position, and preferred display.</value></data>
   <data name="ResetSettingsDialogConfirm" xml:space="preserve"><value>Reset</value></data>
   <data name="ResetSettingsDialogCancel" xml:space="preserve"><value>Cancel</value></data>
@@ -653,4 +642,41 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="SubtitleFontSize.Header" xml:space="preserve"><value>Subtitle font size</value></data>
   <data name="SubtitleFontSize.Description" xml:space="preserve"><value>Base font size for bottom lyrics subtitles (12–48 px). Long lines and compact windows still scale to fit automatically.</value></data>
   <data name="SubtitleFontSizeSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Subtitle font size in pixels</value></data>
+  <data name="WindowManagementHeading.Text" xml:space="preserve"><value>Window management</value></data>
+  <data name="WindowManagementCreateButton.Content" xml:space="preserve"><value>New window</value></data>
+  <data name="WindowManagementList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Visualizer windows</value></data>
+  <data name="WindowManagementEmpty.Text" xml:space="preserve"><value>Create a window to start visualizing.</value></data>
+  <data name="WindowManagementDetails.Header" xml:space="preserve"><value>Window settings</value></data>
+  <data name="WindowManagementOpenSettingsButton.Content" xml:space="preserve"><value>Open settings</value></data>
+  <data name="WindowManagementName.Header" xml:space="preserve"><value>Window name</value></data>
+  <data name="WindowManagementNameInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Window name</value></data>
+  <data name="WindowManagementRenameButton.Content" xml:space="preserve"><value>Save name</value></data>
+  <data name="WindowManagementDisplay.Header" xml:space="preserve"><value>Preferred display</value></data>
+  <data name="WindowManagementDisplay.Description" xml:space="preserve"><value>Applies to the widget and wallpaper.</value></data>
+  <data name="WindowManagementDisplayInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Preferred display</value></data>
+  <data name="WindowManagementMode.Header" xml:space="preserve"><value>Window mode</value></data>
+  <data name="WindowManagementVisibility.Header" xml:space="preserve"><value>Widget visibility</value></data>
+  <data name="WindowManagementLockState.Header" xml:space="preserve"><value>Widget lock</value></data>
+  <data name="WindowManagementBackground.Header" xml:space="preserve"><value>Run in background</value></data>
+  <data name="WindowManagementBackground.Description" xml:space="preserve"><value>Hide the widget in the tray when its close button is pressed.</value></data>
+  <data name="WindowManagementBackgroundToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Run in background</value></data>
+  <data name="WindowManagementClose.Header" xml:space="preserve"><value>Close window</value></data>
+  <data name="WindowManagementClose.Description" xml:space="preserve"><value>Available when at least two visualizer windows are open.</value></data>
+  <data name="WindowManagementCloseButton.Content" xml:space="preserve"><value>Close window</value></data>
+  <data name="WindowManagementCloseConfirm" xml:space="preserve"><value>“{0}” will close and be removed from the startup session.</value></data>
+  <data name="WindowManagementShow" xml:space="preserve"><value>Show widget</value></data>
+  <data name="WindowManagementHide" xml:space="preserve"><value>Hide widget</value></data>
+  <data name="WindowManagementUseWidget" xml:space="preserve"><value>Switch to widget</value></data>
+  <data name="WindowManagementUseWallpaper" xml:space="preserve"><value>Switch to wallpaper</value></data>
+  <data name="WindowManagementLock" xml:space="preserve"><value>Lock widget</value></data>
+  <data name="WindowManagementUnlock" xml:space="preserve"><value>Unlock widget</value></data>
+  <data name="WindowManagementWallpaperOnDisplay" xml:space="preserve"><value>Wallpaper on {0}</value></data>
+  <data name="WindowManagementWallpaperPending" xml:space="preserve"><value>{0} · Wallpaper waiting for a display</value></data>
+  <data name="WindowManagementWidgetVisible" xml:space="preserve"><value>Widget visible</value></data>
+  <data name="WindowManagementWidgetHidden" xml:space="preserve"><value>Widget hidden in tray</value></data>
+  <data name="WindowManagementWidgetMinimized" xml:space="preserve"><value>Widget minimized</value></data>
+  <data name="WindowManagementWidgetLocked" xml:space="preserve"><value>{0} · Locked</value></data>
+  <data name="WindowManagementVisibilityError" xml:space="preserve"><value>Could not change widget visibility.</value></data>
+  <data name="WindowManagementWallpaperError" xml:space="preserve"><value>Could not change wallpaper mode.</value></data>
+  <data name="WindowManagementLockError" xml:space="preserve"><value>Could not change widget lock.</value></data>
 </root>

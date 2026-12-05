@@ -18,17 +18,17 @@ using WinUIEx;
 
 namespace WinExSpectrumTest;
 
-/// <summary>Owns the visualizer windows and their settings editors on the application UI thread.</summary>
+/// <summary>Owns the visualizer windows and settings window on the application UI thread.</summary>
 internal sealed class VisualizerWindowManager
 {
     private readonly DispatcherQueue _dispatcher;
     private readonly SpectrumAnalyzer _analyzer;
     private readonly VisualizerDisplays _displays;
     private readonly List<MainWindow> _windows = [];
-    private readonly Dictionary<MainWindow, SettingWindow> _settingsWindows = [];
     private readonly Dictionary<MainWindow, VisualizerDisplay> _closingWallpapers = [];
     private readonly SemaphoreSlim _sessionChanges = new(1);
     private MainWindow? _activeWindow;
+    private SettingsWindow? _settingsWindow;
     private NotifyIconControl? _tray;
     private Window? _trayHost;
 
@@ -73,7 +73,7 @@ internal sealed class VisualizerWindowManager
             active.Activate();
     }
 
-    internal async Task<MainWindow?> CreateWindowAsync(string? targetDisplayId = null)
+    internal async Task<MainWindow?> CreateWindowAsync(string? targetDisplayId = null, bool activate = true)
     {
         await _sessionChanges.WaitAsync();
         try
@@ -83,7 +83,7 @@ internal sealed class VisualizerWindowManager
             var settings = new AppSettings { TargetDisplayId = targetDisplayId };
             if (!await DataJsonService.AddWindowAsync(settings)) return null;
             if (App.IsExiting) return null;
-            try { return await OpenAsync(settings, activate: true); }
+            try { return await OpenAsync(settings, activate); }
             catch (Exception error)
             {
                 AppLog.Caught(error, $"Could not create visualizer {settings.WindowId}.");
@@ -157,6 +157,7 @@ internal sealed class VisualizerWindowManager
 
     private async Task<bool> RemoveAsync(MainWindow window)
     {
+        _settingsWindow?.CommitPendingInput(window);
         window.RememberWindowPlacement();
         if (!await DataJsonService.SaveSettingAsync(window.Settings)) return false;
         if (!await DataJsonService.RemoveWindowAsync(window.Settings)) return false;
@@ -181,35 +182,55 @@ internal sealed class VisualizerWindowManager
 
     internal void ShowFromActivation()
     {
-        if (ActiveWindow is { } window) ShowWindow(window);
+        if (ActiveWindow is not { } window || !IsOpen(window)) return;
+        MarkActive(window);
+        window.ShowFromActivation();
     }
 
     internal void ShowWindow(MainWindow window)
     {
-        if (!IsOpen(window)) return;
+        if (!IsOpen(window) || !window.CanShowFromTray) return;
         MarkActive(window);
-        window.ShowFromActivation();
+        window.ShowWidget(activate: true);
     }
 
     internal void ShowSettings(MainWindow window)
     {
         if (!IsOpen(window)) return;
         MarkActive(window);
-        if (!_settingsWindows.TryGetValue(window, out var editor))
+        ShowSettingsWindow(window);
+    }
+
+    internal void ShowWindowManagement() => ShowSettingsWindow(null);
+
+    private void ShowSettingsWindow(MainWindow? window)
+    {
+        if (App.IsExiting) return;
+        if (_settingsWindow is not { } editor)
         {
-            editor = new SettingWindow(window.ViewModel, this);
-            _settingsWindows.Add(window, editor);
-            editor.Closed += (_, _) => _settingsWindows.Remove(window);
-            if (window.CurrentDisplay is { } display && display.WorkArea.Width > 0 && display.WorkArea.Height > 0)
+            editor = new SettingsWindow(this);
+            _settingsWindow = editor;
+            editor.Closed += OnSettingsWindowClosed;
+            var display = (window ?? ActiveWindow)?.CurrentDisplay ?? PrimaryDisplay;
+            if (display is not null && display.WorkArea.Width > 0 && display.WorkArea.Height > 0)
                 PlaceSettingsEditor(editor, display.WorkArea);
         }
 
+        if (window is null) editor.SelectWindowManagement();
+        else editor.SelectWindow(window);
         editor.Restore();
         editor.Activate();
         WindowHelper.SetForegroundWindow(editor);
     }
 
-    private void PlaceSettingsEditor(SettingWindow editor, RectInt32 work)
+    private void OnSettingsWindowClosed(object sender, WindowEventArgs args)
+    {
+        if (sender is not SettingsWindow editor) return;
+        editor.Closed -= OnSettingsWindowClosed;
+        if (_settingsWindow == editor) _settingsWindow = null;
+    }
+
+    private static void PlaceSettingsEditor(SettingsWindow editor, RectInt32 work)
     {
         var appWindow = editor.AppWindow;
         var size = appWindow.Size;
@@ -217,32 +238,14 @@ internal sealed class VisualizerWindowManager
             work.X + Math.Max(0, (work.Width - size.Width) / 2),
             work.Y + Math.Max(0, (work.Height - size.Height) / 2)));
 
-        // Read the actual bounds after the move, which can change the window's DPI.
-        var position = appWindow.Position;
+        // Moving to the display can change the physical size of the DIP-based window.
         size = appWindow.Size;
-        int bottom = position.Y + size.Height;
-        int right = position.X + size.Width;
-        int maxY = work.Y + work.Height - size.Height;
-        if (position.Y >= maxY || position.Y < work.Y || position.X < work.X || right > work.X + work.Width)
-            return;
-
-        int y = position.Y;
-        foreach (SettingWindow otherEditor in _settingsWindows.Values)
-        {
-            if (otherEditor == editor) continue;
-            var other = otherEditor.AppWindow;
-            if (other.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Restored }) continue;
-            var otherPosition = other.Position;
-            var otherSize = other.Size;
-            if (otherPosition.X < position.X || otherPosition.Y < position.Y ||
-                otherPosition.X + otherSize.Width > right || otherPosition.Y + otherSize.Height > bottom)
-                continue;
-
-            // Leave the covered window's caption reachable without moving that window.
-            int captionHeight = Math.Max(48, other.TitleBar.Height);
-            y = Math.Max(y, Math.Min(maxY, otherPosition.Y + captionHeight));
-        }
-        if (y != position.Y) appWindow.Move(new PointInt32(position.X, y));
+        int width = Math.Min(work.Width, size.Width);
+        int height = Math.Min(work.Height, size.Height);
+        appWindow.MoveAndResize(new RectInt32(
+            work.X + (work.Width - width) / 2,
+            work.Y + (work.Height - height) / 2,
+            width, height));
     }
 
     internal void RenameWindow(MainWindow window, string name)
@@ -329,6 +332,12 @@ internal sealed class VisualizerWindowManager
         await _sessionChanges.WaitAsync();
         try
         {
+            if (_settingsWindow is { } editor)
+            {
+                RunCleanup(() => editor.CommitPendingInput(), "Settings input shutdown");
+                RunCleanup(editor.Close, "Settings window shutdown");
+            }
+            _settingsWindow = null;
             _displays.Changed -= OnDisplaysChanged;
             RunCleanup(_displays.Dispose, "Display watcher shutdown");
             foreach (MainWindow window in _windows)
@@ -350,7 +359,6 @@ internal sealed class VisualizerWindowManager
     private async Task CloseOwnedWindowAsync(MainWindow window)
     {
         RunCleanup(window.PrepareToClose, "Visualizer event shutdown");
-        if (_settingsWindows.Remove(window, out var editor)) RunCleanup(editor.Close, "Settings window shutdown");
         try { await window.StopRenderingAsync(); }
         catch (Exception error) { AppLog.Caught(error, "Visualizer render shutdown"); }
         RunCleanup(window.ReleaseWindowResources, "Visualizer resource shutdown");

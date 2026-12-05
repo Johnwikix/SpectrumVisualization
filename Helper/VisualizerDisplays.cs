@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
+using Microsoft.Windows.ApplicationModel.Resources;
 using Windows.Graphics;
 using WinExSpectrumTest.Service;
 
@@ -127,7 +129,7 @@ internal sealed class VisualizerDisplays : IDisposable
 
     private static unsafe VisualizerDisplay[] Enumerate()
     {
-        var displays = new List<VisualizerDisplay>();
+        var displays = new List<(VisualizerDisplay Display, string SourceName)>();
         // Use IVectorView indexing because querying IIterable for foreach can fail.
         var areas = DisplayArea.FindAll();
         int areaCount = areas.Count;
@@ -139,7 +141,6 @@ internal sealed class VisualizerDisplays : IDisposable
             if (monitor == 0 || GetMonitorInfo(monitor, &info) == 0) continue;
 
             string gdiName = new(info.DeviceName);
-            string name = gdiName;
             string id = gdiName;
             // The monitor interface belongs to the physical target. GDI names alone may
             // be reassigned when displays reconnect. Clone mode exposes one desktop area.
@@ -149,22 +150,77 @@ internal sealed class VisualizerDisplays : IDisposable
                 if ((device.StateFlags & 1) != 0 && device.Id[0] != '\0')
                 {
                     id = new string(device.Id);
-                    name = device.Name[0] == '\0' ? gdiName : new string(device.Name);
                     break;
                 }
                 device = new() { Size = (uint)sizeof(DisplayDevice) };
             }
 
-            displays.Add(new VisualizerDisplay(id, name, area.IsPrimary)
+            var display = new VisualizerDisplay(id, "", area.IsPrimary)
             {
                 RuntimeId = area.DisplayId.Value,
                 Bounds = info.Bounds.ToRect(),
                 WorkArea = info.WorkArea.ToRect(),
-            });
+            };
+            displays.Add((display, gdiName));
         }
 
-        return displays.OrderByDescending(display => display.IsPrimary)
-            .ThenBy(display => display.Bounds.X).ThenBy(display => display.Bounds.Y).ToArray();
+        if (displays.Count == 0) return [];
+        var ordered = displays.OrderByDescending(entry => entry.Display.IsPrimary)
+            .ThenBy(entry => entry.Display.Bounds.X).ThenBy(entry => entry.Display.Bounds.Y).ToArray();
+        var resources = new ResourceLoader();
+        return ResolveNames(ordered, DisplayConfigMonitorNames.ReadActiveTargets(),
+            resources.GetString("WindowDisplayNumber"), resources.GetString("WindowDisplayWithIdentifier"));
+    }
+
+    internal static VisualizerDisplay[] ResolveNames(
+        (VisualizerDisplay Display, string SourceName)[] displays,
+        ReadOnlySpan<DisplayConfigMonitorNames.Target> targets,
+        string displayNumberFormat,
+        string duplicateNameFormat)
+    {
+        const string gdiPrefix = @"\\.\DISPLAY";
+        var results = new VisualizerDisplay[displays.Length];
+        var labels = new string[displays.Length];
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < displays.Length; i++)
+        {
+            var (display, sourceName) = displays[i];
+            string sourceNumber = sourceName.StartsWith(gdiPrefix, StringComparison.OrdinalIgnoreCase) && sourceName.Length > gdiPrefix.Length
+                ? sourceName[gdiPrefix.Length..] : sourceName;
+            labels[i] = string.Format(CultureInfo.CurrentCulture, displayNumberFormat,
+                sourceNumber.Length > 0 ? sourceNumber : (i + 1).ToString(CultureInfo.CurrentCulture));
+            string name = FindModelName(sourceName, display.Id, targets) ?? labels[i];
+            results[i] = display with { Name = name };
+            counts[name] = counts.GetValueOrDefault(name) + 1;
+        }
+
+        for (int i = 0; i < results.Length; i++)
+        {
+            string name = results[i].Name;
+            if (counts[name] > 1)
+                results[i] = results[i] with { Name = string.Format(CultureInfo.CurrentCulture, duplicateNameFormat, name, labels[i]) };
+        }
+        return results;
+    }
+
+    private static string? FindModelName(string sourceName, string displayId, ReadOnlySpan<DisplayConfigMonitorNames.Target> targets)
+    {
+        const StringComparison comparison = StringComparison.OrdinalIgnoreCase;
+        bool hasDevicePath = !string.Equals(sourceName, displayId, comparison);
+        int sourceMatches = 0;
+        string? name = null;
+        foreach (var target in targets)
+        {
+            if (!string.Equals(sourceName, target.SourceName, comparison)) continue;
+            if (hasDevicePath && !string.Equals(displayId, target.DevicePath, comparison)) continue;
+            if (++sourceMatches > 1) return null;
+            name = target.ModelName;
+        }
+
+        // Clone targets share a source. The device path is needed to name the selected physical target.
+        if (string.IsNullOrWhiteSpace(name) || string.Equals(name, "Generic PnP Monitor", comparison) ||
+            string.Equals(name, "Generic Non-PnP Monitor", comparison) || string.Equals(name, "Generic Monitor", comparison)) return null;
+        return name;
     }
 
     [StructLayout(LayoutKind.Sequential)]

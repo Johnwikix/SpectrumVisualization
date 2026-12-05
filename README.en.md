@@ -147,7 +147,7 @@ Per project convention, **on-machine display and interaction tests are performed
 Report issues or feedback:
 
 - GitHub: [Johnwikix/SpectrumVisualization](https://github.com/Johnwikix/SpectrumVisualization)
-- Mirror (linked from the [Settings page](View/SettingWindow.xaml)): [Gitee](https://gitee.com/people_1/win-ex-spectrum-test)
+- Mirror (linked from the [Settings page](View/WindowSettingsPage.xaml)): [Gitee](https://gitee.com/people_1/win-ex-spectrum-test)
 
 ---
 
