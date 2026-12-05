@@ -413,14 +413,16 @@
                             Margin="10,20,10,10"
                             FontSize="16" />
                         <controls:SettingsCard x:Uid="FoliaLyricsSource" Margin="10,0,10,0">
-                            <StackPanel MaxWidth="380" Spacing="8">
-                                <TextBlock Text="{x:Bind ViewModel.FoliaLyricsStatus, Mode=OneWay}" TextWrapping="Wrap" />
-                                <Button
-                                    x:Uid="FoliaRetry"
-                                    HorizontalAlignment="Right"
-                                    Command="{x:Bind ViewModel.RetryFoliaLyricsCommand}" />
-                            </StackPanel>
+                            <Button
+                                x:Uid="FoliaRetry"
+                                VerticalAlignment="Center"
+                                Command="{x:Bind ViewModel.RetryFoliaLyricsCommand}" />
                         </controls:SettingsCard>
+                        <TextBlock
+                            Margin="10,6,10,0"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ViewModel.FoliaLyricsStatus, Mode=OneWay}"
+                            TextWrapping="Wrap" />
                         <TextBlock
                             x:Uid="GeneralAdvancedSection"
                             Margin="10,20,10,10"
@@ -437,6 +439,13 @@
                                 VerticalAlignment="Center"
                                 AutomationProperties.AutomationId="RunInBackground"
                                 IsOn="{x:Bind ViewModel.IsRunningBackend, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+                        <controls:SettingsCard x:Uid="UsePreciseLocation" Margin="10,0,10,0">
+                            <ToggleSwitch
+                                x:Uid="UsePreciseLocationToggle"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="UsePreciseLocation"
+                                IsOn="{x:Bind ViewModel.UsePreciseLocation, Mode=TwoWay}" />
                         </controls:SettingsCard>
                         <controls:SettingsCard x:Uid="DiagnosticLogs" Margin="10,0,10,4">
                             <Button
@@ -2128,6 +2137,7 @@
                                         <ComboBoxItem Content="XeSS" IsEnabled="{x:Bind ViewModel.GpuXeSSAvailable, Mode=OneWay}" />
                                         <ComboBoxItem Content="FSR 3.1" IsEnabled="{x:Bind ViewModel.GpuFsrAvailable, Mode=OneWay}" />
                                         <ComboBoxItem Content="DLSS" IsEnabled="{x:Bind ViewModel.GpuDlssAvailable, Mode=OneWay}" />
+                                        <ComboBoxItem x:Uid="FoliaMachiAntiAliasingAuto" />
                                     </ComboBox>
                                 </controls:SettingsCard>
                                 <controls:SettingsCard

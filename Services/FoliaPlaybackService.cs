@@ -13,6 +13,8 @@ using WinExSpectrumTest.Services.Lyrics;
 
 namespace WinExSpectrumTest.Services;
 
+internal enum LyricsPlaybackStatus { Waiting, Loading, ReadyOriginalSound, ReadyCache, ReadyOnline, ReadyPreview, Missing, Failed }
+
 /// <summary>Active-effect scoped player/cache/network lookup. I/O, parsing and cover decoding stay off render / UI threads.</summary>
 internal sealed class FoliaPlaybackService
 {
@@ -37,9 +39,9 @@ internal sealed class FoliaPlaybackService
     private string _trackKey = "";
     private (string? Title, string? Artist, string? Album, string? Source) _trackIdentity;
     private string _songKey = "";
-    private string _status = "waiting";
+    private LyricsPlaybackStatus _status = LyricsPlaybackStatus.Waiting;
     internal FoliaPlaybackState State { get; } = new();
-    internal string Status { get { lock (_gate) return _status; } }
+    internal LyricsPlaybackStatus Status { get { lock (_gate) return _status; } }
     internal bool IsActive { get { lock (_gate) return _active && !_stopped; } }
     internal event Action? Changed;
     internal static bool PreviewEnabled => Environment.GetEnvironmentVariable("SPECTRUM_FOLIA_PREVIEW") == "1";
@@ -85,7 +87,7 @@ internal sealed class FoliaPlaybackService
                 {
                     State.Publish(FoliaSong.Preview());
                     State.SetClock(17.6, 64, false);
-                    _status = "ready";
+                    _status = LyricsPlaybackStatus.ReadyPreview;
                 }
                 else
                 {
@@ -147,7 +149,7 @@ internal sealed class FoliaPlaybackService
             if (_active) return;
             _thumbnail = null;
             _trackKey = _songKey = "";
-            _status = "waiting";
+            _status = LyricsPlaybackStatus.Waiting;
             State.Publish(FoliaSong.Empty);
             State.SetClock(0, 0, false);
         }
@@ -215,7 +217,7 @@ internal sealed class FoliaPlaybackService
             });
             _songKey = key;
             CancelCoverLocked();
-            _status = title.Length == 0 ? "waiting" : "loading";
+            _status = title.Length == 0 ? LyricsPlaybackStatus.Waiting : LyricsPlaybackStatus.Loading;
             if (title.Length != 0)
             {
                 if (_decodeCoverEnabled) RequestCover(snapshot.Thumbnail, version);
@@ -239,7 +241,7 @@ internal sealed class FoliaPlaybackService
         if (_missWithoutDuration is not { } track || duration <= 0) return false;
         _missWithoutDuration = null;
         State.Publish(State.Song with { LyricsPending = true, Duration = duration });
-        _status = "loading";
+        _status = LyricsPlaybackStatus.Loading;
         _request?.Cancel();
         StartLookup(track with { Duration = duration }, _trackIdentity.Source ?? "", false, _version);
         return true;
@@ -410,7 +412,13 @@ internal sealed class FoliaPlaybackService
                 double duration = song.Duration > 0 ? song.Duration : State.Clock.Duration;
                 var resolved = song with { Lines = lines, LyricsPending = false, Duration = duration };
                 State.Publish(track.Duration <= 0 && duration > 0 ? CompleteDuration(resolved, duration) : resolved);
-                _status = lines.Length > 0 ? "ready" : "missing";
+                _status = (lines.Length, player.Content, status) switch
+                {
+                    (0, _, _) => LyricsPlaybackStatus.Missing,
+                    (_, not null, _) => LyricsPlaybackStatus.ReadyOriginalSound,
+                    (_, _, LyricsSearchStatus.Found) => LyricsPlaybackStatus.ReadyOnline,
+                    _ => LyricsPlaybackStatus.ReadyCache
+                };
                 published = true;
             }
             Changed?.Invoke();
@@ -464,7 +472,7 @@ internal sealed class FoliaPlaybackService
             if (!IsCurrentLookup(version, cancellation)) return;
             var current = State.Song;
             State.Publish(current with { LyricsPending = false, Duration = current.Duration > 0 ? current.Duration : State.Clock.Duration });
-            _status = "failed";
+            _status = LyricsPlaybackStatus.Failed;
         }
         Changed?.Invoke();
     }
@@ -497,6 +505,7 @@ internal sealed class FoliaPlaybackService
         {
             _stopped = true;
             _active = false;
+            _status = LyricsPlaybackStatus.Waiting;
             _decodeCoverEnabled = false;
             _media.MediaTextChanged -= OnMediaChanged;
             _media.PlaybackChanged -= OnPlaybackChanged;

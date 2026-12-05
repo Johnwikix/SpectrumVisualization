@@ -291,6 +291,11 @@ namespace WinExSpectrumTest.ViewModel
             get => _settings.VerticalSyncEnabled;
             set { if (_isInitialized) _settings.VerticalSyncEnabled = value; }
         }
+        public bool UsePreciseLocation
+        {
+            get => _settings.UsePreciseLocation;
+            set { if (_isInitialized) _settings.UsePreciseLocation = value; }
+        }
         private float _refreshRate = 60.0f;
         private float[] _refreshRates = [];
         public string[] RefreshRateChoices { get; private set; } = [];
@@ -474,7 +479,12 @@ namespace WinExSpectrumTest.ViewModel
         }
 
         public bool GpuDlssSelected => _settings.GpuAntiAliasing == "dlss" ||
-                                       _settings.EffectiveFoliaMachiGpuQuality.AntiAliasing == "dlss";
+            _settings.EffectiveFoliaMachiGpuQuality.AntiAliasing switch
+            {
+                "dlss" => true,
+                GpuQualitySettings.AutoSuperResolution => GpuDlssAvailable,
+                _ => false
+            };
         public bool GpuXeSSAvailable => _owner.Reconstruction.Supports(Rendering.ReconstructionMode.XeSS);
         public bool GpuFsrAvailable => _owner.Reconstruction.Supports(Rendering.ReconstructionMode.Fsr);
         public bool GpuDlssAvailable => _owner.Reconstruction.Supports(Rendering.ReconstructionMode.Dlss);
@@ -507,6 +517,7 @@ namespace WinExSpectrumTest.ViewModel
             OnPropertyChanged(nameof(GpuXeSSAvailable));
             OnPropertyChanged(nameof(GpuFsrAvailable));
             OnPropertyChanged(nameof(GpuDlssAvailable));
+            OnPropertyChanged(nameof(GpuDlssSelected));
             OnPropertyChanged(nameof(GpuReconstructionStatus));
         }
 
@@ -770,7 +781,7 @@ namespace WinExSpectrumTest.ViewModel
                 OnPropertyChanged(nameof(HdrPeakLabel));
                 return;
             }
-            if (name is nameof(AppSettings.ShowDebugOverlay) or nameof(AppSettings.VerticalSyncEnabled))
+            if (name is nameof(AppSettings.ShowDebugOverlay) or nameof(AppSettings.VerticalSyncEnabled) or nameof(AppSettings.UsePreciseLocation))
             {
                 OnPropertyChanged(name);
                 return;
@@ -841,6 +852,7 @@ namespace WinExSpectrumTest.ViewModel
             IsUpdateBackDrop = _settings.IsUpdateBackDrop;
             RefreshRate = _settings.RefreshRate;
             OnPropertyChanged(nameof(VerticalSyncEnabled));
+            OnPropertyChanged(nameof(UsePreciseLocation));
             OnPropertyChanged(nameof(ShowDebugOverlay));
             OnPropertyChanged(nameof(SampleRate));
             BarCount = Math.Clamp(_settings.BarCount, 128, 512);

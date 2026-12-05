@@ -62,7 +62,7 @@ namespace WinExSpectrumTest
         internal bool CanShowFromTray => !Visible ||
             (_wallpaperHost is null && (!Settings.IsLocked || IsWidgetHidden || IsWidgetMinimized));
         internal event EventHandler? PresentationChanged;
-        internal bool NeedsMachiLocation => !_closing && !_hiddenToTray && (_wallpaperHost != null || !IsWidgetMinimized)
+        internal bool NeedsMachiLocation => Settings.UsePreciseLocation && !_closing && !_hiddenToTray && (_wallpaperHost != null || !IsWidgetMinimized)
             && Settings.VisualEffect == RayscapeGpuEffect.EffectId && FoliaMachi.UsesAstronomicalTime(Settings.FoliaMachiTimeOfDay)
             && Reconstruction.Known && Reconstruction.Status.HardwareRaytracing;
 
@@ -537,7 +537,7 @@ namespace WinExSpectrumTest
         private void OnSettingsChanged(string name)
         {
             if (_closing) return;
-            if (name is nameof(AppSettings.VisualEffect) or nameof(AppSettings.FoliaMachiTimeOfDay))
+            if (name is nameof(AppSettings.VisualEffect) or nameof(AppSettings.FoliaMachiTimeOfDay) or nameof(AppSettings.UsePreciseLocation))
             {
                 if (DispatcherQueue.HasThreadAccess) RefreshMachiLocation();
                 else DispatcherQueue.TryEnqueue(RefreshMachiLocation);

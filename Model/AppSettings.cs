@@ -203,6 +203,17 @@ namespace WinExSpectrumTest.Model
         public float RefreshRate { get => _RefreshRate; set => Set(ref _RefreshRate, FrameRateSettings.Normalize(value)); }
         private bool _verticalSyncEnabled;
         public bool VerticalSyncEnabled { get => _verticalSyncEnabled; set => Set(ref _verticalSyncEnabled, value); }
+        private volatile bool _usePreciseLocation;
+        public bool UsePreciseLocation
+        {
+            get => _usePreciseLocation;
+            set
+            {
+                if (_usePreciseLocation == value) return;
+                _usePreciseLocation = value;
+                Changed?.Invoke(nameof(UsePreciseLocation));
+            }
+        }
         private int _SampleRate = 12000;
         public int SampleRate { get => _SampleRate; set => Set(ref _SampleRate, value); }
         private int _BarCount = 512;
@@ -259,6 +270,7 @@ namespace WinExSpectrumTest.Model
 
         public const bool MachiDefaultGpuQualityOverride = true;
         public const int MachiDefaultRenderScalePercent = 67;
+        internal const string MachiDefaultAntiAliasing = GpuQualitySettings.AutoSuperResolution;
         private bool _foliaMachiGpuQualityOverride = MachiDefaultGpuQualityOverride;
         public bool FoliaMachiGpuQualityOverride
         {
@@ -266,12 +278,12 @@ namespace WinExSpectrumTest.Model
             set => Set(ref _foliaMachiGpuQualityOverride, value);
         }
 
-        private GpuQualitySettings _foliaMachiGpuQuality = GpuQualitySettings.Default with { RenderScalePercent = MachiDefaultRenderScalePercent };
+        private GpuQualitySettings _foliaMachiGpuQuality = new(MachiDefaultRenderScalePercent, MachiDefaultAntiAliasing);
         // Store the two local choices. The DLSS model preset is shared with the global profile.
         public GpuQualitySettings FoliaMachiGpuQuality
         {
             get => _foliaMachiGpuQuality;
-            set => Set(ref _foliaMachiGpuQuality, (value with { DlssPreset = GpuQualitySettings.Default.DlssPreset }).Normalize());
+            set => Set(ref _foliaMachiGpuQuality, (value with { DlssPreset = GpuQualitySettings.Default.DlssPreset }).Normalize(allowAutoSuperResolution: true));
         }
 
         public GpuQualitySettings EffectiveFoliaMachiGpuQuality => FoliaMachiGpuQualityOverride

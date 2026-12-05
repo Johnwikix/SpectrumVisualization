@@ -2,6 +2,21 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-05 为精准地理位置增加默认关闭的开关
+
+- `WindowSettingsPage` 与设置存储在「通用 → 高级」中提供每个可视化窗口的定位开关，默认关闭。
+- `MainWindow` 与 `RayscapeGpuEffect` 只为开启定位的窗口读取和使用 Windows 坐标。关闭时按系统时区估算日月位置。
+
+## 2026-12-05 调整光迹万象和辞曲新境的默认设置
+
+- `AppSettings`、`SaveSetting` 和 `GpuGraphics` 为光迹万象默认启用独立画质，采用 67% 渲染比例并按 GPU 能力选择超分算法。已有配置保留已保存的选项。
+- `AppSettings.FoliaTuning` 与 `SaveSetting.FoliaTuning` 默认启用烟岚的几何背景和镜台的渐变跟唱。
+
+## 2026-12-05 在卡片下方显示歌词状态和实际来源
+
+- `WindowSettingsPage` 将「重新匹配」按钮留在卡片内，状态文字移至下方。
+- `FoliaPlaybackService` 与 `SettingViewModel` 在歌词就绪后显示原音HQ播放器、Spectrum 缓存或在线匹配。
+
 ## 2026-12-05 光迹万象按设备日期与位置计算日月轨迹
 
 - `MachiAstronomy.cs` 和 `FoliaMachi.Environment.cs` 根据设备时钟与经纬度分别计算日月方位，纳入季节、月相与极昼极夜。四分钟循环保留，自动时段跟随实时，固定时段继续使用预设光照。

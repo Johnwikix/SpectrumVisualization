@@ -3,7 +3,7 @@ namespace WinExSpectrumTest.Model;
 public partial class SaveSetting
 {
     /// <summary>Gets or sets geometric background.</summary>
-    public bool FoliaFumeGeometry { get; set; } = false;
+    public bool FoliaFumeGeometry { get; set; } = true;
     /// <summary>Gets or sets geometry opacity.</summary>
     public float FoliaFumeGeometryOpacity { get; set; } = .5f;
     /// <summary>Gets or sets glow intensity.</summary>
@@ -19,7 +19,7 @@ public partial class SaveSetting
     /// <summary>Gets or sets glow strength.</summary>
     public float FoliaDioramaGlowStrength { get; set; } = 1;
     /// <summary>Gets or sets progressive lyric color.</summary>
-    public bool FoliaDioramaGradient { get; set; } = false;
+    public bool FoliaDioramaGradient { get; set; } = true;
     /// <summary>Gets or sets particle size.</summary>
     public float FoliaDioramaParticleScale { get; set; } = 1;
     /// <summary>Gets or sets particle glow.</summary>

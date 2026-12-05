@@ -8,6 +8,7 @@ using Vortice.Direct3D;
 using Vortice.Direct3D12;
 using Vortice.DXGI;
 using WinExSpectrumTest.Audio;
+using WinExSpectrumTest.Model;
 
 namespace WinExSpectrumTest.Rendering;
 
@@ -48,8 +49,10 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
     private bool _unsupportedScale;
     private Func<IGpuVisualizerEffect> _effectFactory;
     private readonly bool _hardwareRaytracing;
+    private readonly uint _adapterVendorId;
     private bool _stageOwnsReconstruction;
     private MachiDenoisingMode _machiDenoising;
+    private ReconstructionMode _machiRequestedMode;
     private GpuRenderSize _machiRenderSize;
     private bool StageOwnsReconstruction => _effect is IMachiRenderEffect { UsesMachiReconstruction: true };
     internal ReconstructionStatus Reconstruction
@@ -62,7 +65,7 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
                 return new(_capabilities, _options.Mode, _activeMode, _unsupportedScale, _hardwareRaytracing, machiStatus);
             var active = machiStatus == MachiRenderStatus.RayReconstruction ? ReconstructionMode.Off
                 : machi.MachiSuperResolution >= ReconstructionMode.XeSS ? machi.MachiSuperResolution : _activeMode;
-            return new(_capabilities, _options.ForMachi().Mode, active, machi.MachiUnsupportedScale, _hardwareRaytracing, machiStatus);
+            return new(_capabilities, _machiRequestedMode, active, machi.MachiUnsupportedScale, _hardwareRaytracing, machiStatus);
         }
     }
     private ColorOutputPipelines _pipelines = null!;
@@ -119,7 +122,7 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
             _device = _deviceLease.OpenNativeDevice();
             _factory = DXGI.CreateDXGIFactory2<IDXGIFactory6>(false);
             _effect = factory();
-            _hardwareRaytracing = SupportsHardwareRaytracing(_device, _factory);
+            _hardwareRaytracing = SupportsHardwareRaytracing(_device, _factory, out _adapterVendorId);
             // Effects can start independent work while the host creates its presentation resources.
             InitializeEffect(_effect, width, height, options);
             _queue = _device.CreateCommandQueue(new CommandQueueDescription(CommandListType.Direct));
@@ -147,8 +150,9 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         }
     }
 
-    private static bool SupportsHardwareRaytracing(ID3D12Device device, IDXGIFactory6 factory)
+    private static bool SupportsHardwareRaytracing(ID3D12Device device, IDXGIFactory6 factory, out uint adapterVendorId)
     {
+        adapterVendorId = 0;
         var options = device.CheckFeatureSupport<FeatureDataD3D12Options5>(Vortice.Direct3D12.Feature.Options5);
         if (options.RaytracingTier < RaytracingTier.Tier1_0 ||
             device.CheckHighestShaderModel(ShaderModel.Model6_3) < ShaderModel.Model6_3)
@@ -156,7 +160,9 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
 
         using var adapter = factory.EnumAdapterByLuid<IDXGIAdapter1>(
             System.Runtime.CompilerServices.Unsafe.BitCast<long, Vortice.Luid>(device.AdapterLuid));
-        return (adapter.Description1.Flags & AdapterFlags.Software) == 0;
+        var description = adapter.Description1;
+        adapterVendorId = description.VendorId;
+        return (description.Flags & AdapterFlags.Software) == 0;
     }
 
     public void Resize(int width, int height) => Resize(width, height, _options);
@@ -206,7 +212,7 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         if (_options == options && !_reconstructionDirty) return;
         if (_reconstructionDirty || _options.RenderScalePercent != options.RenderScalePercent || _options.Mode != options.Mode ||
             _options.PixelsPerDip != options.PixelsPerDip || (options.Mode == ReconstructionMode.Dlss && _options.DlssPreset != options.DlssPreset) ||
-            (_stageOwnsReconstruction && _options.ForMachi() != options.ForMachi()))
+            (_stageOwnsReconstruction && _options.ForMachi(_adapterVendorId, _capabilities) != options.ForMachi(_adapterVendorId, _capabilities)))
         {
             WaitForGpu();
             CreateSceneResources(options);
@@ -309,7 +315,8 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         _activeMode = options.Mode;
         if (_stageOwnsReconstruction && _effect is IMachiRenderEffect machi)
         {
-            var quality = options.ForMachi();
+            var quality = options.ForMachi(_adapterVendorId, _capabilities);
+            _machiRequestedMode = quality.Mode;
             _machiDenoising = machi.RequestedMachiDenoising;
             _machiRenderSize = GpuRenderSize.Create(Width, Height, quality.RenderScalePercent) with
             {
@@ -763,13 +770,28 @@ internal readonly record struct GpuSceneOptions(int RenderScalePercent, Reconstr
 {
     internal float PixelsPerDip { get; init; } = 1;
     internal int BottomInsetPixels { get; init; }
-    internal Model.GpuQualitySettings MachiQuality { get; init; }
+    internal GpuQualitySettings MachiQuality { get; init; }
     internal GpuSceneOptions(int scale, bool antialias, int detail) : this(scale, antialias ? ReconstructionMode.Fxaa : ReconstructionMode.Off, detail) { }
 
-    internal GpuSceneOptions ForMachi() => MachiQuality.RenderScalePercent > 0 ? FromQuality(MachiQuality, Detail)
-        : new(RenderScalePercent, Mode, Detail, DlssPreset);
+    internal GpuSceneOptions ForMachi(uint vendorId, uint capabilities)
+    {
+        if (MachiQuality.RenderScalePercent <= 0) return new(RenderScalePercent, Mode, Detail, DlssPreset);
+        if (MachiQuality.AntiAliasing != GpuQualitySettings.AutoSuperResolution) return FromQuality(MachiQuality, Detail);
 
-    internal static GpuSceneOptions FromQuality(Model.GpuQualitySettings quality, int detail)
+        const uint intelVendorId = 0x8086;
+        const uint dlss = 1u << (int)ReconstructionMode.Dlss;
+        const uint fsr = 1u << (int)ReconstructionMode.Fsr;
+        const uint xess = 1u << (int)ReconstructionMode.XeSS;
+        // The SDK reports DLSS support only on compatible NVIDIA adapters.
+        var mode = (capabilities & dlss) != 0 ? ReconstructionMode.Dlss
+            : vendorId == intelVendorId && (capabilities & xess) != 0 ? ReconstructionMode.XeSS
+            : (capabilities & fsr) != 0 ? ReconstructionMode.Fsr
+            : (capabilities & xess) != 0 ? ReconstructionMode.XeSS
+            : ReconstructionMode.Fxaa;
+        return new(MachiQuality.RenderScalePercent, mode, Detail, MachiQuality.DlssPreset);
+    }
+
+    internal static GpuSceneOptions FromQuality(GpuQualitySettings quality, int detail)
     {
         var mode = quality.AntiAliasing switch
         {

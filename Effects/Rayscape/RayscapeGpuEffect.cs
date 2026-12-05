@@ -832,11 +832,12 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         }
     }
 
-    private static (DateTimeOffset Now, MachiObserver Observer, TimeSpan StandardOffset) GetEnvironmentInputs(string timeOfDay)
+    private (DateTimeOffset Now, MachiObserver Observer, TimeSpan StandardOffset) GetEnvironmentInputs(string timeOfDay)
     {
         if (!FoliaMachi.UsesAstronomicalTime(timeOfDay)) return default;
         TimeSpan standardOffset = TimeZoneInfo.Local.BaseUtcOffset;
-        var observer = MachiLocationService.Shared.Current ?? MachiObserver.FromStandardOffset(standardOffset);
+        var position = _settings.UsePreciseLocation ? MachiLocationService.Shared.Current : null;
+        var observer = position ?? MachiObserver.FromStandardOffset(standardOffset);
         return (DateTimeOffset.Now, observer, standardOffset);
     }
 

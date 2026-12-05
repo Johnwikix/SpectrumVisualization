@@ -5,6 +5,7 @@ using Microsoft.Graphics.Canvas.Text;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Windows.ApplicationModel.Resources;
 using WinExSpectrumTest.Model;
+using WinExSpectrumTest.Services;
 
 namespace WinExSpectrumTest.ViewModel;
 
@@ -213,13 +214,20 @@ public partial class SettingViewModel
         set { if (_isInitialized) _settings.FoliaMachiGpuQualityOverride = value; }
     }
 
+    private const int MachiAutoAntiAliasingIndex = 6;
+
     public int FoliaMachiAntiAliasingIndex
     {
-        get => GetGpuAntiAliasingIndex(_settings.EffectiveFoliaMachiGpuQuality.AntiAliasing);
+        get => _settings.EffectiveFoliaMachiGpuQuality.AntiAliasing is GpuQualitySettings.AutoSuperResolution
+            ? MachiAutoAntiAliasingIndex : GetGpuAntiAliasingIndex(_settings.EffectiveFoliaMachiGpuQuality.AntiAliasing);
         set
         {
-            if (_isInitialized && FoliaMachiGpuQualityOverride && value is >= 0 and <= 5)
-                _settings.FoliaMachiGpuQuality = _settings.FoliaMachiGpuQuality with { AntiAliasing = GetGpuAntiAliasingMode(value) };
+            if (_isInitialized && FoliaMachiGpuQualityOverride && value is >= 0 and <= MachiAutoAntiAliasingIndex)
+                _settings.FoliaMachiGpuQuality = _settings.FoliaMachiGpuQuality with
+                {
+                    AntiAliasing = value == MachiAutoAntiAliasingIndex
+                        ? GpuQualitySettings.AutoSuperResolution : GetGpuAntiAliasingMode(value)
+                };
         }
     }
 
@@ -325,9 +333,20 @@ public partial class SettingViewModel
         set => _settings.FoliaPendoloMotionStrength = (float)value;
     }
 
-    public string FoliaLyricsStatus => new ResourceLoader().GetString("FoliaStatus" + _owner.FoliaPlayback.Status);
+    public string FoliaLyricsStatus => new ResourceLoader().GetString(_owner.FoliaPlayback.Status switch
+    {
+        LyricsPlaybackStatus.Loading => "FoliaStatusloading",
+        LyricsPlaybackStatus.ReadyOriginalSound => "FoliaStatusReadyOriginalSound",
+        LyricsPlaybackStatus.ReadyCache => "FoliaStatusReadyCache",
+        LyricsPlaybackStatus.ReadyOnline => "FoliaStatusReadyOnline",
+        LyricsPlaybackStatus.ReadyPreview => "FoliaStatusReadyPreview",
+        LyricsPlaybackStatus.Missing => "FoliaStatusmissing",
+        LyricsPlaybackStatus.Failed => "FoliaStatusfailed",
+        _ => "FoliaStatuswaiting"
+    });
 
-    private bool CanRetryFoliaLyrics => _owner.FoliaPlayback.IsActive && !Services.FoliaPlaybackService.PreviewEnabled && _owner.FoliaPlayback.Status != "loading";
+    private bool CanRetryFoliaLyrics => _owner.FoliaPlayback.IsActive && !FoliaPlaybackService.PreviewEnabled &&
+                                      _owner.FoliaPlayback.Status != LyricsPlaybackStatus.Loading;
 
     [RelayCommand(CanExecute = nameof(CanRetryFoliaLyrics))]
     private void RetryFoliaLyrics() => _owner.FoliaPlayback.Retry();

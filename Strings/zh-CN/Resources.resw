@@ -330,6 +330,9 @@
   <data name="ShowDebugOverlay.Header" xml:space="preserve"><value>调试覆盖层</value></data>
   <data name="ShowDebugOverlay.Description" xml:space="preserve"><value>显示渲染与提交速率、CPU/GPU 占用率、频率、功耗、温度、显存/内存及输出状态。FXAA 耗时包含输出编码。</value></data>
   <data name="ShowDebugOverlaySwitch.AutomationProperties.Name" xml:space="preserve"><value>显示调试覆盖层</value></data>
+  <data name="UsePreciseLocation.Header" xml:space="preserve"><value>使用精准地理位置</value></data>
+  <data name="UsePreciseLocation.Description" xml:space="preserve"><value>使用 Windows 定位计算光迹万象动态时段的日月位置。关闭时按系统时区估算。</value></data>
+  <data name="UsePreciseLocationToggle.AutomationProperties.Name" xml:space="preserve"><value>使用精准地理位置</value></data>
   <data name="RenderDebugWaiting" xml:space="preserve"><value>等待渲染采样…</value></data>
   <data name="RenderDebugGpu" xml:space="preserve"><value>渲染 {0:F1} FPS  提交 {1:F1} FPS  丢弃 {2}
 CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
@@ -375,11 +378,14 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="FoliaFontWeight.Header" xml:space="preserve"><value>字重</value></data>
   <data name="FoliaFontWeight.Description" xml:space="preserve"><value>100 为细，900 为黑。</value></data>
   <data name="FoliaLyricsSource.Header" xml:space="preserve"><value>歌曲歌词</value></data>
-  <data name="FoliaLyricsSource.Description" xml:space="preserve"><value>按 OriginalSound 设置的优先级只读获取歌词，再回退 Spectrum 缓存和网络。通过歌名、艺术家与专辑匹配，播放进度来自系统媒体会话。</value></data>
+  <data name="FoliaLyricsSource.Description" xml:space="preserve"><value>按原音HQ播放器设置读取歌词，必要时查找 Spectrum 缓存或在线匹配。</value></data>
   <data name="FoliaRetry.Content" xml:space="preserve"><value>重新匹配</value></data>
   <data name="FoliaStatuswaiting" xml:space="preserve"><value>等待当前播放歌曲；请让播放器公开系统媒体信息。</value></data>
   <data name="FoliaStatusloading" xml:space="preserve"><value>正在按歌曲信息查找歌词…</value></data>
-  <data name="FoliaStatusready" xml:space="preserve"><value>歌词已就绪。</value></data>
+  <data name="FoliaStatusReadyOriginalSound" xml:space="preserve"><value>歌词已就绪 · 原音HQ播放器</value></data>
+  <data name="FoliaStatusReadyCache" xml:space="preserve"><value>歌词已就绪 · Spectrum 缓存</value></data>
+  <data name="FoliaStatusReadyOnline" xml:space="preserve"><value>歌词已就绪 · 在线匹配</value></data>
+  <data name="FoliaStatusReadyPreview" xml:space="preserve"><value>预览歌词已就绪。</value></data>
   <data name="FoliaStatusmissing" xml:space="preserve"><value>未找到匹配歌词，显示歌曲信息。</value></data>
   <data name="FoliaStatusfailed" xml:space="preserve"><value>歌词获取失败，可重新匹配。</value></data>
   <data name="FoliaOption_classic.Content" xml:space="preserve"><value>流光</value></data>
@@ -459,7 +465,8 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="FoliaMachiGpuQualityOverride.Description" xml:space="preserve"><value>单独设置光迹万象的抗锯齿和渲染比例。关闭时两项均沿用全局 GPU 画质。</value></data>
   <data name="FoliaMachiGpuQualityToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>使用光迹万象独立画质设置</value></data>
   <data name="FoliaMachiAntiAliasing.Header" xml:space="preserve"><value>抗锯齿</value></data>
-  <data name="FoliaMachiAntiAliasing.Description" xml:space="preserve"><value>使用 NRD 或无降噪时生效，包括光线重建回退到 NRD 时。不支持的抗锯齿模式会回退到 FXAA。</value></data>
+  <data name="FoliaMachiAntiAliasing.Description" xml:space="preserve"><value>使用 NRD 或无降噪时生效。自动模式按 GPU 选择可用的超分算法，超分不可用时回退到 FXAA。</value></data>
+  <data name="FoliaMachiAntiAliasingAuto.Content" xml:space="preserve"><value>自动（按 GPU 选择超分）</value></data>
   <data name="MachiNrdSuperResolutionActive" xml:space="preserve"><value>正在使用硬件路径追踪、NRD 降噪和 {0}。</value></data>
   <data name="MachiRrFallbackSuperResolution" xml:space="preserve"><value>DLSS 光线重建不可用，正在使用 NRD 和 {0}。</value></data>
   <data name="MachiSceneAuto.Content" xml:space="preserve"><value>按歌曲自动选择</value></data>

@@ -3,7 +3,7 @@ namespace WinExSpectrumTest.Model;
 /// <summary>Contains renderer tuning with Folia-compatible defaults.</summary>
 public partial class AppSettings
 {
-    private bool _FoliaFumeGeometry = false;
+    private bool _FoliaFumeGeometry = true;
     /// <summary>Gets or sets geometric background.</summary>
     public bool FoliaFumeGeometry { get => _FoliaFumeGeometry; set => Set(ref _FoliaFumeGeometry, value); }
     private float _FoliaFumeGeometryOpacity = .5f;
@@ -27,7 +27,7 @@ public partial class AppSettings
     private float _FoliaDioramaGlowStrength = 1;
     /// <summary>Gets or sets glow strength.</summary>
     public float FoliaDioramaGlowStrength { get => _FoliaDioramaGlowStrength; set => Set(ref _FoliaDioramaGlowStrength, float.IsFinite(value) ? Math.Clamp(value, 0f, 1.5f) : 1); }
-    private bool _FoliaDioramaGradient = false;
+    private bool _FoliaDioramaGradient = true;
     /// <summary>Gets or sets progressive lyric color.</summary>
     public bool FoliaDioramaGradient { get => _FoliaDioramaGradient; set => Set(ref _FoliaDioramaGradient, value); }
     private float _FoliaDioramaParticleScale = 1;

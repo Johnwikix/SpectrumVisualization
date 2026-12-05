@@ -43,7 +43,7 @@ namespace WinExSpectrumTest.Model
         public bool FoliaMachiBloom { get; set; } = true;
         public float FoliaMachiNeonStrength { get; set; } = AppSettings.MachiDefaultNeonStrength;
         public bool FoliaMachiGpuQualityOverride { get; set; } = AppSettings.MachiDefaultGpuQualityOverride;
-        public string FoliaMachiAntiAliasing { get; set; } = "fxaa";
+        public string FoliaMachiAntiAliasing { get; set; } = AppSettings.MachiDefaultAntiAliasing;
         public int FoliaMachiRenderScalePercent { get; set; } = AppSettings.MachiDefaultRenderScalePercent;
         public bool FoliaMetaphorNegative { get; set; } = false;
         /// <summary>Gets or sets whether realtime motion is enabled.</summary>
@@ -90,6 +90,7 @@ namespace WinExSpectrumTest.Model
         public bool ShowDebugOverlay { get; set; } = false;
         public float RefreshRate { get; set; } = 60.0f;
         public bool VerticalSyncEnabled { get; set; } = false;
+        public bool UsePreciseLocation { get; set; }
         public int SampleRate { get; set; } = 12000;
         public int BarCount { get; set; } = 512;
         public string VisualEffect { get; set; } = "aurora-ring";
