@@ -22,6 +22,9 @@
     <img src="https://img.shields.io/badge/Platform-Windows_10%2F11-0078D4?logo=windows" alt="Windows 10/11">
   </p>
 
+  <img src="doc/pic/rayscape-cruise-night.jpg" width="100%" alt="光迹万象的海上邮轮在晴夜亮起舷窗，甲板屏显示同步歌词">
+  <p><em>光迹万象 · 海上邮轮。窗格响应音乐，甲板屏显示同步歌词。</em></p>
+
 </div>
 
 ---
@@ -107,28 +110,65 @@
 
 新窗口默认以 1024×1024 小组件打开，尺寸按目标显示器工作区调整。可在窗口管理或托盘的窗口菜单中切换壁纸模式。
 
-> 演示动图：[doc/pic/example.gif](doc/pic/example.gif)
+以下为 OBS 实录的完整 1920×1080 静帧。HDR 画面已转换为 SDR 供网页查看。
 
-### 模式截图
+### 光迹万象 · DXR 路径追踪
 
-极光之环和音域回响的历史实机截图，涵盖小组件、主屏壁纸和锁定状态。
+#### 海上邮轮
 
-| 效果 | 窗口小组件 | 壁纸模式（主屏幕） | 锁定模式 |
-| :--- | :---: | :---: | :---: |
-| **极光之环** | <img src="doc/pic/aurora-window.png" width="100%" alt="极光之环 窗口小组件"> | <img src="doc/pic/aurora-wallpaper.png" width="100%" alt="极光之环 壁纸模式"> | <img src="doc/pic/aurora-lock.png" width="100%" alt="极光之环 锁定模式"> |
-| **音域回响** | <img src="doc/pic/sonic-window.png" width="100%" alt="音域回响 窗口小组件"> | <img src="doc/pic/sonic-wallpaper.png" width="100%" alt="音域回响 壁纸模式"> | <img src="doc/pic/sonic-lock.png" width="100%" alt="音域回响 锁定模式"> |
+![晴天日落下的邮轮、起伏的海面和甲板歌词屏](doc/pic/rayscape-cruise.jpg)
 
-历次离屏与实机验证截图
+#### 便利店街角
 
-- [Aurora 封面过渡](doc/verification/aurora-cover-transition.png)
-- [Aurora 文字过渡](doc/verification/aurora-text-transition.png)
-- [旧版设置页](doc/verification/aurora-settings.png)
-- [音域回响 NativeAOT 离屏](doc/verification/native-sonic.png)
-- [音域回响旋转 A](doc/verification/sonic-rotation-a.png)
-- [音域回响旋转 B](doc/verification/sonic-rotation-b.png)
-- [壁纸模式（主屏）](doc/verification/wallpaper-primary.png)
-- [带图标的托盘菜单](doc/verification/wallpaper-tray.png)
-- [壁纸关闭后的小组件（UIA 标注）](doc/verification/wallpaper-restored.png)
+![便利店场景中的雨水、路面倒影、发光灯箱与同步歌词](doc/pic/rayscape-convenience-store.jpg)
+
+#### 加油站停车场
+
+![黄昏下的加油站、车辆、湿润路面与灯牌](doc/pic/rayscape-gas-station.jpg)
+
+#### 九龙城寨酒吧
+
+![九龙城寨酒吧的霓虹街道与场景歌词](doc/pic/rayscape-kowloon-bar.jpg)
+
+### 辞曲新境 · 歌词舞台
+
+#### 镜台
+
+![镜台模式中的逐字渐变歌词与浮动几何体](doc/pic/folia-diorama.jpg)
+
+#### 烟岚
+
+![烟岚模式中的几何背景与漂移歌词](doc/pic/folia-fume.jpg)
+
+#### 商籁
+
+![商籁模式中的发光字形、圆形舞台与动态标线](doc/pic/folia-sonnet.jpg)
+
+#### 雾笺
+
+![雾笺模式中透过雾面显现的手写歌词](doc/pic/folia-nebbia.jpg)
+
+#### 钟摆
+
+![钟摆模式中的圆盘、轨迹线与歌词](doc/pic/folia-pendolo.jpg)
+
+#### 花火
+
+![花火模式中的胶片边框、歌词和绽放光迹](doc/pic/folia-hanabi.jpg)
+
+### 实时频谱与窗口管理
+
+#### 音域回响
+
+![音域回响的紫色地形和音频驱动的亮色起伏](doc/pic/sonic-topography.jpg)
+
+#### 极光之环
+
+![极光之环的圆形频谱、专辑封面和同步字幕](doc/pic/aurora-ring.jpg)
+
+#### 窗口管理
+
+![当前的窗口管理页，显示两个可视化窗口及小组件与壁纸模式切换](doc/pic/window-management.jpg)
 
 ---
 

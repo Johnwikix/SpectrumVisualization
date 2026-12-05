@@ -22,7 +22,8 @@
     <img src="https://img.shields.io/badge/Platform-Windows_10%2F11-0078D4?logo=windows" alt="Windows 10/11">
   </p>
 
-  <img src="doc/pic/example.gif" alt="LightRhymes demo" width="100%" style="border-radius: 10px; margin-top: 20px; margin-bottom: 20px;">
+  <img src="doc/pic/rayscape-cruise-night.jpg" width="100%" alt="The Rayscape cruise ship lights up on a clear night with synchronized lyrics on its deck screen">
+  <p><em>Rayscape · Ocean Cruise. Cabin windows respond to the music as the deck screen displays synchronized lyrics.</em></p>
 
 </div>
 
@@ -109,28 +110,65 @@ The Store build ships as MSIX and updates through Microsoft Store. The project m
 
 A new window opens as a 1024×1024 widget, fitted to the target display's work area. Switch to wallpaper mode from Manage windows or the window's tray menu.
 
-> Animated demo: [doc/pic/example.gif](doc/pic/example.gif)
+These full 1920×1080 frames come from OBS recordings of LightRhymes. HDR footage was tone-mapped to SDR for web display.
 
-### Mode screenshots
+### Rayscape · DXR path tracing
 
-Earlier on-device captures of Aurora Ring and Sonic Topography in widget, primary-display wallpaper and locked modes.
+#### Ocean Cruise
 
-| Effect | Window widget | Wallpaper (primary screen) | Locked |
-| :--- | :---: | :---: | :---: |
-| **Aurora Ring** | <img src="doc/pic/aurora-window.png" width="100%" alt="Aurora Ring, window widget"> | <img src="doc/pic/aurora-wallpaper.png" width="100%" alt="Aurora Ring, wallpaper mode"> | <img src="doc/pic/aurora-lock.png" width="100%" alt="Aurora Ring, locked"> |
-| **Sonic Topography** | <img src="doc/pic/sonic-window.png" width="100%" alt="Sonic Topography, window widget"> | <img src="doc/pic/sonic-wallpaper.png" width="100%" alt="Sonic Topography, wallpaper mode"> | <img src="doc/pic/sonic-lock.png" width="100%" alt="Sonic Topography, locked"> |
+![The cruise ship sails through a clear sunset with lyrics on its deck screen](doc/pic/rayscape-cruise.jpg)
 
-Earlier offscreen and on-device verification captures
+#### Convenience Store
 
-- [Aurora cover transition](doc/verification/aurora-cover-transition.png)
-- [Aurora text transition](doc/verification/aurora-text-transition.png)
-- [Previous settings layout](doc/verification/aurora-settings.png)
-- [Sonic Topography, NativeAOT offscreen](doc/verification/native-sonic.png)
-- [Sonic Topography rotation A](doc/verification/sonic-rotation-a.png)
-- [Sonic Topography rotation B](doc/verification/sonic-rotation-b.png)
-- [Wallpaper mode (primary)](doc/verification/wallpaper-primary.png)
-- [Tray menu with icons](doc/verification/wallpaper-tray.png)
-- [Widget after Wallpaper is turned off (UIA overlay)](doc/verification/wallpaper-restored.png)
+![Rain, wet street reflections, lit signs, and synchronized lyrics at the convenience store](doc/pic/rayscape-convenience-store.jpg)
+
+#### Gas Station
+
+![The gas station at dusk with cars, a wet forecourt, and illuminated signs](doc/pic/rayscape-gas-station.jpg)
+
+#### Kowloon Bar
+
+![The Kowloon bar street with neon lighting and synchronized lyrics](doc/pic/rayscape-kowloon-bar.jpg)
+
+### Folia · Lyric stages
+
+#### Diorama
+
+![Diorama highlights individual words among floating shapes](doc/pic/folia-diorama.jpg)
+
+#### Fume
+
+![Fume drifts lyrics across a geometric backdrop](doc/pic/folia-fume.jpg)
+
+#### Sonnet
+
+![Sonnet arranges glowing lyrics on a circular stage with animated guides](doc/pic/folia-sonnet.jpg)
+
+#### Nebbia
+
+![Handwritten lyrics appear through the mist in Nebbia](doc/pic/folia-nebbia.jpg)
+
+#### Pendolo
+
+![Pendolo displays lyrics beside a circular dial and orbital lines](doc/pic/folia-pendolo.jpg)
+
+#### Hanabi
+
+![Hanabi sets lyrics and light trails inside a filmstrip frame](doc/pic/folia-hanabi.jpg)
+
+### Audio visualization and window management
+
+#### Sonic Topography
+
+![Sonic Topography renders a purple terrain with bright audio-driven waves](doc/pic/sonic-topography.jpg)
+
+#### Aurora Ring
+
+![Aurora Ring displays a circular spectrum, album art, and synchronized subtitles](doc/pic/aurora-ring.jpg)
+
+#### Manage windows
+
+![The current window management page shows two visualizer windows and the widget and wallpaper controls](doc/pic/window-management.jpg)
 
 ---
 
