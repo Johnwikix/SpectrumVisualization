@@ -124,9 +124,20 @@ namespace WinExSpectrumTest
         {
             _appWindow.Changed += AppWindow_Changed;
             _foliaSystemTheme.Start();
-            if (Settings.IsLocked && !Settings.WallpaperEnabled) ApplyLock();
-            if (activate && !Settings.WallpaperEnabled && !Settings.IsLocked) Activate();
-            else _appWindow.Show(activateWindow: false);
+            var placement = Settings.MainWindowPlacement;
+            bool restoreFullScreen = placement is { IsFullScreen: true };
+            _movingWidgetPlacement = restoreFullScreen;
+            try
+            {
+                if (Settings.IsLocked && !Settings.WallpaperEnabled) ApplyLock();
+                if (activate && !Settings.WallpaperEnabled && !Settings.IsLocked) Activate();
+                else _appWindow.Show(activateWindow: false);
+
+                // The first show can reset the full-screen presenter of a non-activated window.
+                if (restoreFullScreen && !Settings.WallpaperEnabled)
+                    RestoreWidgetPresenter(placement);
+            }
+            finally { _movingWidgetPlacement = false; }
             if (Settings.WallpaperEnabled)
                 DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, RestoreStartupWallpaper);
         }

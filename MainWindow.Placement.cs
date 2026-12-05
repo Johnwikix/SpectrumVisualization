@@ -25,7 +25,8 @@ public sealed partial class MainWindow
         var target = Settings.TargetDisplayId is null ? savedDisplay ?? _windows.PrimaryDisplay : preferred ?? _windows.PrimaryDisplay;
         var initialSize = new SizeInt32(1024, 1024);
         if (target is not null && target.WorkArea.Width > 0 && target.WorkArea.Height > 0)
-            ApplyWidgetPlacement(placement, target, center: target.RuntimeId != savedDisplay?.RuntimeId, initialSize: initialSize);
+            ApplyWidgetPlacement(placement, target, center: target.RuntimeId != savedDisplay?.RuntimeId,
+                initialSize: initialSize, restorePresenter: placement is not { IsFullScreen: true });
         else
             _appWindow.Resize(initialSize);
     }
@@ -70,7 +71,8 @@ public sealed partial class MainWindow
         RememberWindowPlacement();
     }
 
-    private void ApplyWidgetPlacement(MainWindowPlacement? placement, VisualizerDisplay display, bool center, SizeInt32? initialSize = null)
+    private void ApplyWidgetPlacement(MainWindowPlacement? placement, VisualizerDisplay display, bool center,
+        SizeInt32? initialSize = null, bool restorePresenter = true)
     {
         var work = display.WorkArea;
         if (work.Width <= 0 || work.Height <= 0) return;
@@ -100,13 +102,20 @@ public sealed partial class MainWindow
                     _appWindow.Resize(size);
             }
 
-            if (placement is { IsMaximized: true } && !Settings.WallpaperEnabled &&
-                _appWindow.Presenter is OverlappedPresenter maximized) maximized.Maximize();
-            if (placement is { IsFullScreen: true } && !Settings.WallpaperEnabled)
-                SetFullScreen(true);
-            UpdateMaximizeGlyph();
+            if (restorePresenter) RestoreWidgetPresenter(placement);
         }
         finally { _movingWidgetPlacement = false; }
+    }
+
+    private void RestoreWidgetPresenter(MainWindowPlacement? placement)
+    {
+        if (!Settings.WallpaperEnabled)
+        {
+            if (placement is { IsMaximized: true } && _appWindow.Presenter is OverlappedPresenter presenter)
+                presenter.Maximize();
+            if (placement is { IsFullScreen: true }) SetFullScreen(true);
+        }
+        UpdateMaximizeGlyph();
     }
 
     private VisualizerDisplay? GetPlacementDisplay(MainWindowPlacement? placement) =>

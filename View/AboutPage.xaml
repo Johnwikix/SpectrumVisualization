@@ -21,14 +21,9 @@
                     Text="{x:Bind ViewModel.AppVersion}" />
                 <controls:SettingsExpander.Items>
                     <controls:SettingsCard ContentAlignment="Left">
-                        <StackPanel Orientation="Horizontal">
-                            <HyperlinkButton
-                                Content="GitHub"
-                                NavigateUri="https://github.com/Johnwikix/SpectrumVisualization.git" />
-                            <HyperlinkButton
-                                Content="Gitee"
-                                NavigateUri="https://gitee.com/people_1/win-ex-spectrum-test" />
-                        </StackPanel>
+                        <HyperlinkButton
+                            Content="GitHub"
+                            NavigateUri="https://github.com/Johnwikix/SpectrumVisualization.git" />
                     </controls:SettingsCard>
                 </controls:SettingsExpander.Items>
             </controls:SettingsExpander>

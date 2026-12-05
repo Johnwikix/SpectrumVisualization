@@ -7,15 +7,13 @@
     xmlns:local="using:WinExSpectrumTest.View"
     xmlns:vm="using:WinExSpectrumTest.ViewModel">
     <Grid
-        MaxWidth="900"
-        Margin="32,18,24,16"
-        HorizontalAlignment="Stretch"
+        Margin="32,18,32,24"
         RowDefinitions="Auto,Auto,*"
         RowSpacing="12">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <TextBlock
                 x:Uid="WindowManagementHeading"
-                VerticalAlignment="Center"
+                AutomationProperties.HeadingLevel="Level1"
                 Style="{ThemeResource TitleTextBlockStyle}"
                 TextWrapping="Wrap" />
             <Button
@@ -24,7 +22,7 @@
                 VerticalAlignment="Center"
                 Command="{x:Bind ViewModel.CreateWindowCommand}" />
         </Grid>
-        <Grid Grid.Row="1" RowDefinitions="Auto,Auto">
+        <Grid Grid.Row="1" Margin="10,0" RowDefinitions="Auto,Auto">
             <InfoBar
                 IsClosable="False"
                 IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
@@ -37,11 +35,15 @@
                 Message="{x:Bind ViewModel.SelectedSettings.SettingsError, Mode=OneWay}"
                 Severity="Warning" />
         </Grid>
-        <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="12" SizeChanged="OnContentSizeChanged">
+        <Grid
+            Grid.Row="2"
+            Margin="10,0"
+            RowDefinitions="Auto,*"
+            RowSpacing="12"
+            SizeChanged="OnContentSizeChanged">
             <ListView
                 x:Name="WindowList"
                 x:Uid="WindowManagementList"
-                Margin="0,0,8,0"
                 MaxHeight="248"
                 Padding="0"
                 ItemsSource="{x:Bind ViewModel.Windows}"
@@ -80,9 +82,12 @@
                 Visibility="{x:Bind local:WindowManagementPage.VisibleWhenEmpty(ViewModel.HasWindows), Mode=OneWay}" />
             <ScrollViewer
                 Grid.Row="1"
-                Padding="0,0,8,8"
                 Visibility="{x:Bind local:WindowManagementPage.VisibleWhen(ViewModel.HasSelectedWindow), Mode=OneWay}">
                 <StackPanel Spacing="4">
+                    <StackPanel.ChildrenTransitions>
+                        <EntranceThemeTransition FromVerticalOffset="100" IsStaggeringEnabled="True" />
+                        <RepositionThemeTransition IsStaggeringEnabled="False" />
+                    </StackPanel.ChildrenTransitions>
                     <controls:SettingsCard x:Uid="WindowManagementDetails">
                         <Button x:Uid="WindowManagementOpenSettingsButton" Command="{x:Bind ViewModel.OpenSettingsCommand}" />
                     </controls:SettingsCard>
