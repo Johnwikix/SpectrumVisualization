@@ -191,7 +191,8 @@ void Displace(uint id : SV_DispatchThreadID)
     wave.x = lerp(wave.x, longHeight, blend);
     float3 n = normalize(float3(-wave.y, 1, -wave.z));
     v.v.xyz = FirstFrame ? float3(wave.x,n.xz) : float3(v.positionMaterial.y,v.normalU.xz);
-    v.v.w = wind.w;
+    // Broadening the lobe preserves unresolved wind energy as the mesh flattens.
+    v.v.w = lerp(OceanWindSlopeVariance(SeaState), wind.w, (1 - blend) * (1 - blend));
     v.positionMaterial.y = wave.x;
     v.normalU.xyz = n;
     Vertices[id] = v;

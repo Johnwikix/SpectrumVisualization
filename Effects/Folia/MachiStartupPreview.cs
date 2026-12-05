@@ -12,7 +12,7 @@ namespace WinExSpectrumTest.Effects.Folia;
 internal sealed unsafe class MachiStartupPreview : IDisposable
 {
     private readonly record struct Frame(Matrix4x4 ViewProjection, Matrix4x4 RayBasis, Vector4 Sky, Vector4 Ground,
-        Vector4 SunDirection, Vector4 SunRadiance, Vector4 HorizonHeadlights, Vector4 SkyTopHaze);
+        Vector4 SunDirection, Vector4 SunRadiance, Vector4 HorizonHeadlights, Vector4 SkyTopHaze, Vector4 Ocean);
 
     private readonly ID3D12Device _device;
     private ID3D12RootSignature? _root;
@@ -52,7 +52,7 @@ internal sealed unsafe class MachiStartupPreview : IDisposable
                 SampleMask = uint.MaxValue,
                 RasterizerState = new() { CullMode = CullMode.None, FillMode = FillMode.Solid, DepthClipEnable = true },
                 DepthStencilState = new() { DepthEnable = true, DepthWriteMask = DepthWriteMask.All, DepthFunc = ComparisonFunction.Less }
-            }, "Machi/Startup/root-v2/mesh64/v3");
+            }, "Machi/Startup/root-v2/mesh64/v4");
             if (scene.SceneId == "cruise")
             {
                 _horizonPipeline = GpuPipelineCache.Create(device, new GraphicsPipelineStateDescription
@@ -68,7 +68,7 @@ internal sealed unsafe class MachiStartupPreview : IDisposable
                     SampleMask = uint.MaxValue,
                     RasterizerState = new() { CullMode = CullMode.None, FillMode = FillMode.Solid, DepthClipEnable = true },
                     DepthStencilState = new() { DepthEnable = true, DepthWriteMask = DepthWriteMask.Zero, DepthFunc = ComparisonFunction.Less }
-                }, "Machi/Startup/root-v2/horizon/v2");
+                }, "Machi/Startup/root-v2/horizon/v3");
             }
             _vertices = Upload<FoliaMachi.Vertex>(scene.Mesh);
             _indices = Upload<uint>(scene.Indices);
@@ -101,9 +101,15 @@ internal sealed unsafe class MachiStartupPreview : IDisposable
     {
         // 每帧只写已映射的常量，复用预览网格和深度缓冲。
         var sky = Vector3.Lerp(environment.SkyTop, environment.SkyBottom, .42f);
+        var ocean = Vector4.Zero;
+        if (_horizonPipeline != null)
+        {
+            float seaStrength = FoliaMachi.CruiseSea.At(ambientTime, environment.Haze, environment.Rain, environment.SnowCover).Strength;
+            ocean = new(2 / (camera.Projection.M22 * _height), seaStrength, environment.Rain, environment.Daylight);
+        }
         *_frame = new(camera.ViewProjection, camera.RayBasis, new(environment.HemiSky, 0), new(environment.HemiGround, 0),
             new(environment.SunDirection, (float)ambientTime), new(environment.SunRadiance, 0),
-            new(environment.SkyBottom, environment.Artificial > 0 ? environment.Headlights : 0), new(environment.SkyTop, environment.Haze));
+            new(environment.SkyBottom, environment.Artificial > 0 ? environment.Headlights : 0), new(environment.SkyTop, environment.Haze), ocean);
         var depth = _depthView!.GetCPUDescriptorHandleForHeapStart();
         commands.ClearDepthStencilView(depth, ClearFlags.Depth, 1, 0, 0, null);
         commands.ClearRenderTargetView(target, new Color4(sky.X, sky.Y, sky.Z, 1));

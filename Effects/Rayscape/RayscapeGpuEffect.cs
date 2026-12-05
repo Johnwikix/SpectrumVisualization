@@ -903,7 +903,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             SnowCover = environment.SnowCover, Mist = environment.Mist, Haze = environment.Haze,
             NeonEnabled = neonStrength > 0, NeonPeakEnabled = neonPeakEnabled, NeonColorShift = neonColorShift,
             Headlights = environment.Headlights,
-            OceanParams = isCruise ? new Vector4(environment.Haze, environment.Mist, FoliaMachi.CruiseSea.ShipSpeed, (float)_backgroundTime) : Vector4.Zero,
+            OceanParams = isCruise ? new Vector4(environment.Haze, sea.Strength, FoliaMachi.CruiseSea.ShipSpeed, (float)_backgroundTime) : Vector4.Zero,
             Sea = sea, CruiseWindowAudio = cruiseWindowAudio, CruiseSpectrum = cruiseSpectrum
         };
     }

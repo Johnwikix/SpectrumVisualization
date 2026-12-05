@@ -74,7 +74,6 @@ float3 CruiseSkyAtmosphere(float3 eye, float3 direction) {
     float haze = smoothstep(.08,.42,Weather.z);
     float daylight = Weather.w;
     float3 horizon = HorizonMist.rgb;
-    float3 fog = horizon * (1.35 - .4 * daylight);
     float3 sky = MachiSkyGradient(direction, horizon, SkyTop);
 
     // Use an angular footprint for the small sun and moon disks at the output resolution.
@@ -118,35 +117,51 @@ float3 CruiseSkyAtmosphere(float3 eye, float3 direction) {
         sky += float3(.85,.9,1) * star * stars * smoothstep(.08,.32,direction.y) * .7;
     }
 
-    sky = lerp(sky,fog,haze * lerp(1,.50,smoothstep(0,.30,direction.y)));
+    float3 mist = horizon * (1.35 - .4 * daylight);
+    sky = lerp(sky,mist,haze * lerp(1,.50,smoothstep(0,.30,direction.y)));
     return sky + float3(.58,.69,1) * Scene.z * (.18 + 1.1 * cloud);
 }
 float4 AtmospherePS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     float depth=SampleDeviceDepth(uv);
     float3 eye=RayBasis[3].xyz, ray=CameraRay(uv);
     bool isCruise=SteamSunRadiance.w>.5;
-    // A fully uncovered depth footprint can use the analytic sky after reconstruction.
-    // Footprints containing geometry, including glass and thin silhouettes, keep reconstructed colour.
-    [branch] if (isCruise && depth>=1) return float4(CruiseSkyAtmosphere(eye,normalize(ray)),1);
+    float3 direction=0;
+    if (isCruise) {
+        direction=normalize(ray);
+        float horizonMargin=OceanHorizonMargin(eye,direction);
+        float horizonWidth=max(1e-6,fwidth(horizonMargin));
+        // Where the pixel spans the tangent, retain the coverage from jittered rays.
+        [branch] if (depth>=1 && (horizonMargin<=-.5*horizonWidth || eye.y<=0))
+            return float4(CruiseSkyAtmosphere(eye,direction),1);
+    }
     float3 background=BackdropTexture.SampleLevel(LinearClamp,uv,0).rgb;
-    if (depth>=1) return float4(SkyAtmosphere(background,uv),1);
+    if (depth>=1) {
+        if (!isCruise) return float4(SkyAtmosphere(background,uv),1);
+        float3 horizon=OceanAirRadiance(HorizonMist.rgb,Weather.z,Weather.w);
+        return float4(background+horizon-HorizonMist.rgb,1);
+    }
 
     float distance=ViewDistance(depth);
     float3 world=eye+ray*distance;
 
     float fogDistance=distance;
     float3 fogPoint=world;
-    if (isCruise && Weather.z>.08 && eye.y>1.65 && ray.y<-.001) {
+    if (isCruise && Weather.z>.08 && eye.y>1.65) {
         // Sea mist follows the mean waterline. A crest should shade and reflect
         // with its real geometry without cutting a moving groove into the fog.
         float seaLevelWeight=(1-smoothstep(.65,1.65,world.y))*smoothstep(.08,.34,Weather.z);
-        fogDistance=lerp(distance,-eye.y/ray.y,seaLevelWeight);
-        fogPoint=eye+ray*fogDistance;
+        float oceanDistance;
+        if (IntersectDistantOcean(eye,direction,oceanDistance)) {
+            bool distantWater=distance>ViewDistance(1)*.99;
+            float fogLength=lerp(length(world-eye),oceanDistance,distantWater ? 1 : seaLevelWeight);
+            fogDistance=fogLength/length(ray);
+            fogPoint=eye+direction*fogLength;
+        }
     }
     float2 wind=float2(.04,.024)*Scene.y;
     float drift=.65*Fbm(fogPoint.xz*.32+wind)+.35*Fbm(fogPoint.xz*.9-wind*1.7);
     float h=max(fogPoint.y,0);
-    float3 mist=HorizonMist.rgb*(1.35-.4*Weather.w);
+    float3 mist=isCruise ? OceanAirRadiance(HorizonMist.rgb,Weather.z,Weather.w) : HorizonMist.rgb*(1.35-.4*Weather.w);
     float weatherFog=isCruise?saturate((Weather.z-.28)*2.5):1;
     float groundFog=saturate((.65*Weather.z+.025*Weather.x)*exp(-h/.55)*(.35+.9*drift));
     if (isCruise) {
@@ -164,15 +179,6 @@ float4 AtmospherePS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
         : (.3+.7*smoothstep(-10,10,offset));
     float distanceFog=Weather.z*farRange;
     float3 rgb=lerp(lerp(background,mist,groundFog),mist,distanceFog);
-    [branch] if (isCruise && distance>ViewDistance(1)*.99 && Weather.z>0) {
-        // The far-water guide stores proxy depth. Its aerial perspective
-        // converges to the same haze colour as the directional sky.
-        float oceanDistance;
-        if (IntersectDistantOcean(eye,normalize(ray),oceanDistance)) {
-            float haze=smoothstep(.08,.42,Weather.z);
-            rgb=lerp(rgb,lerp(background,mist,haze),smoothstep(300,1600,oceanDistance));
-        }
-    }
     rgb*=1+.18*Scene.z;
     float neonPeak=0;
     [branch] if (Scene.w>1.5) {

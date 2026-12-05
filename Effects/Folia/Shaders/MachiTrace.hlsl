@@ -138,30 +138,17 @@ float3 EnvironmentRadiance(float3 direction)
     // This radiance lights the scene only along unoccluded secondary paths.
     return lerp(HemiGroundTime.rgb, HemiSkyRain.rgb, saturate(.5 + .5 * direction.y)) + CityGlow.rgb;
 }
-static const float OceanHorizonFalloff = .20;
-static const float OceanHorizonFloor = .32;
-
 float3 OceanSkyRadiance(float3 direction)
 {
     float3 sky = MachiSkyGradient(direction, SkyBottom.rgb, SkyWetness.rgb);
     if (direction.y < 0.0)
-        sky *= lerp(OceanHorizonFloor, 1.0, saturate(1.0 + direction.y / OceanHorizonFalloff));
+        sky *= lerp(OceanSkyFloor, 1.0, saturate(1.0 + direction.y / OceanSkyFalloff));
     return sky + CityGlow.rgb * 0.25;
 }
 
 float3 FilteredOceanSkyRadiance(float elevation, float radius)
 {
-    // Average the sky gradient and the below-horizon falloff over the vertical lobe.
-    // A point sample turns each crossing of the reflected horizon into a bright contour.
-    float2 bounds = elevation + float2(-radius, radius);
-    float2 ramp = saturate(1 + bounds / OceanHorizonFalloff);
-    float2 falloffIntegral = OceanHorizonFloor * bounds + (1 - OceanHorizonFloor)
-        * (.5 * OceanHorizonFalloff * ramp * ramp + max(0, bounds));
-    float2 gradientIntegral = pow(saturate(bounds), 1 + MachiSkyPower) / (1 + MachiSkyPower)
-        + max(0, bounds - 1);
-    float2 average = float2(falloffIntegral.y - falloffIntegral.x, gradientIntegral.y - gradientIntegral.x)
-        / (2 * radius);
-    return SkyBottom.rgb * average.x + (SkyWetness.rgb - SkyBottom.rgb) * average.y + CityGlow.rgb * .25;
+    return MachiOceanSkyLobe(elevation, radius, SkyBottom.rgb, SkyWetness.rgb) + CityGlow.rgb * .25;
 }
 
 float3 FromLocal(float3 position, float3 normal)
@@ -609,10 +596,8 @@ Surface Evaluate(Hit hit, float3 rayOrigin, uint group = AllGroups)
         s.previousP.y = history.x;
         s.previousNormal = normalize(float3(history.y, sqrt(saturate(1 - dot(history.yz, history.yz))), history.z)) * orientation;
         s.base = OceanBodyColor;
-        float baseRoughness = .105 + .045*saturate(HemiSkyRain.w);
-        float baseAlpha = baseRoughness*baseRoughness;
         float slopeVariance = dot(float3(a.v.w,b.v.w,c.v.w),weights);
-        s.waterRoughness = sqrt(sqrt(baseAlpha*baseAlpha + max(0,slopeVariance)));
+        s.waterRoughness = OceanRoughness(slopeVariance, HemiSkyRain.w);
         s.roughness = s.waterRoughness;
         s.wetCoverage = 1;
         s.metal = 0;
@@ -949,10 +934,10 @@ float3 OceanVolumeRadiance(Surface s, float3 view)
 
 float DistantOceanRoughness()
 {
-    return .29 + .05 * HemiSkyRain.w;
+    return OceanRoughness(OceanWindSlopeVariance(OceanParams.y), HemiSkyRain.w);
 }
 
-float3 DistantOceanRadiance(float3 normal, float3 direction, float distance)
+float3 DistantOceanRadiance(float3 normal, float3 direction)
 {
     Surface water = (Surface)0;
     water.n = normal;
@@ -968,7 +953,12 @@ float3 DistantOceanRadiance(float3 normal, float3 direction, float distance)
     EvaluateBsdf(water, view, SunDirectionFrame.xyz, diffuse, sunSpecular);
     float3 body = OceanBodyColor * (HemiSkyRain.rgb * .78 + .18 * incidence * SunRadianceFar.rgb);
     float3 reflectedSun = sunSpecular * SunRadianceFar.rgb * incidence;
-    return OceanAerialPerspective(lerp(body, sky, fresnel) + reflectedSun, SkyBottom.rgb, distance, OceanParams.x);
+    return lerp(body, sky, fresnel) + reflectedSun;
+}
+
+float3 DistantOceanNormal(float2 position, float3 direction, float distance)
+{
+    return OceanDistanceNormal(position, direction, distance, PixelWidthAtUnitDepth, OceanParams.w, OceanParams.y);
 }
 
 bool DistantOceanEnvironment(float3 origin, float3 direction, out float3 color)
@@ -979,8 +969,8 @@ bool DistantOceanEnvironment(float3 origin, float3 direction, out float3 color)
     float3 position = origin + direction * distance;
     // Only extend the open water. Local interactions still trace the displaced mesh.
     if (dot(position.xz, position.xz) < OceanDetailEnd * OceanDetailEnd) return false;
-    float3 normal = OceanDistanceNormal(position.xz, distance, OceanParams.w);
-    color = DistantOceanRadiance(normal, direction, distance);
+    float3 normal = DistantOceanNormal(position.xz, direction, distance);
+    color = lerp(SkyBottom.rgb, DistantOceanRadiance(normal, direction), OceanAirTransmittance(distance, OceanParams.x));
     return true;
 }
 
@@ -1569,10 +1559,10 @@ void ShadeScene(uint2 pixel, uint group)
         float oceanBlend = oceanSurface ? OceanDistanceBlend(length(s.p.xz)) : 0;
         float oceanDistance = 0;
         float3 distantNormal = s.n;
-        if (oceanBlend > 0)
+        if (oceanSurface)
         {
             oceanDistance = length(s.p - RayBasis[3].xyz);
-            distantNormal = OceanDistanceNormal(s.p.xz, oceanDistance, OceanParams.w);
+            if (oceanBlend > 0) distantNormal = DistantOceanNormal(s.p.xz, primary, oceanDistance);
         }
         if (needsGeometryGuides)
         {
@@ -1629,7 +1619,7 @@ void ShadeScene(uint2 pixel, uint group)
         }
         else if (oceanBlend >= 1)
         {
-            deterministic = DistantOceanRadiance(distantNormal, primary, oceanDistance);
+            deterministic = DistantOceanRadiance(distantNormal, primary);
             sDistance = SunRadianceFar.w;
         }
         else if (oceanSurface)
@@ -1751,7 +1741,7 @@ void ShadeScene(uint2 pixel, uint group)
             {
                 d *= 1 - oceanBlend;
                 r *= 1 - oceanBlend;
-                deterministic = lerp(deterministic, DistantOceanRadiance(distantNormal, primary, oceanDistance), oceanBlend);
+                deterministic = lerp(deterministic, DistantOceanRadiance(distantNormal, primary), oceanBlend);
             }
         }
         else
@@ -1837,6 +1827,13 @@ void ShadeScene(uint2 pixel, uint group)
                 }
             }
         }
+        if (oceanSurface)
+        {
+            float air = OceanAirTransmittance(oceanDistance, OceanParams.x);
+            d *= air;
+            r *= air;
+            deterministic = lerp(SkyBottom.rgb, deterministic, air);
+        }
     }
     else
     {
@@ -1845,8 +1842,8 @@ void ShadeScene(uint2 pixel, uint group)
         if (OceanParams.z > 0 && IntersectDistantOcean(eye, primary, oceanDistance))
         {
             float3 position = eye + primary * oceanDistance;
-            worldNormal = OceanDistanceNormal(position.xz, oceanDistance, OceanParams.w);
-            deterministic = DistantOceanRadiance(worldNormal, primary, oceanDistance);
+            worldNormal = DistantOceanNormal(position.xz, primary, oceanDistance);
+            deterministic = lerp(SkyBottom.rgb, DistantOceanRadiance(worldNormal, primary), OceanAirTransmittance(oceanDistance, OceanParams.x));
             roughness = DistantOceanRoughness();
             rawAlbedo = OceanBodyColor;
             rawSpecular = WaterF0;

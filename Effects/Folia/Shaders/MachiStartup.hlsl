@@ -4,6 +4,7 @@ cbuffer PreviewFrame : register(b0)
     row_major float4x4 RayBasis;
     float4 Sky, Ground, SunDirection, SunRadiance, HorizonHeadlights;
     float4 SkyTopHaze;
+    float4 Ocean; // Pixel angle, sea strength, rain and daylight.
 };
 
 cbuffer PreviewActor : register(b1)
@@ -34,6 +35,7 @@ PreviewPixel PreviewVS(PreviewVertex vertex)
 {
     PreviewPixel pixel;
     float4 worldPosition = mul(float4(vertex.PositionMaterial.xyz, 1.0), World);
+    if (vertex.PositionMaterial.w == 17) worldPosition.y = OceanCurvedHeight(worldPosition.xz);
     pixel.Position = mul(worldPosition, ViewProjection);
     pixel.Normal = mul(vertex.NormalUv.xyz, (float3x3)World);
     pixel.Color = vertex.Color.rgb;
@@ -48,12 +50,15 @@ float3 PreviewOceanColor(float3 position, float3 direction, float distance)
 {
     float blend = OceanDistanceBlend(length(position.xz));
     float3 normal = normalize(lerp(float3(0, 1, 0),
-        OceanDistanceNormal(position.xz, distance, SunDirection.w), blend));
+        OceanDistanceNormal(position.xz, direction, distance, Ocean.x, SunDirection.w, Ocean.y), blend));
     float3 reflected = reflect(direction, normal);
-    float3 reflectedSky = lerp(HorizonHeadlights.rgb, SkyTopHaze.rgb, pow(saturate(reflected.y), .52));
-    float fresnel = .03 + .72 * pow(1 - saturate(dot(normal, -direction)), 5);
+    float roughness = OceanRoughness(OceanWindSlopeVariance(Ocean.y), Ocean.z);
+    float alpha = roughness * roughness;
+    float3 reflectedSky = MachiOceanSkyLobe(reflected.y, 2 * alpha, HorizonHeadlights.rgb, SkyTopHaze.rgb);
+    float fresnel = .02 + .55 * pow(1 - saturate(dot(normal, -direction) + .5 * alpha), 5);
     float3 body = float3(.008, .051, .083) * (.78 * Sky.rgb + .18 * SunRadiance.rgb * saturate(dot(normal, SunDirection.xyz)));
-    return OceanAerialPerspective(lerp(body, reflectedSky, fresnel), HorizonHeadlights.rgb, distance, SkyTopHaze.w);
+    float3 horizon = OceanAirRadiance(HorizonHeadlights.rgb, SkyTopHaze.w, Ocean.w);
+    return lerp(horizon, lerp(body, reflectedSky, fresnel), OceanAirTransmittance(distance, SkyTopHaze.w));
 }
 
 float4 PreviewPS(PreviewPixel pixel) : SV_Target
@@ -91,8 +96,16 @@ float4 PreviewHorizonPS(PreviewHorizonPixel pixel) : SV_Target
 {
     float3 eye = RayBasis[3].xyz;
     float3 ray = normalize(mul(float3(pixel.Ndc, 1), (float3x3)RayBasis));
+    float margin = OceanHorizonMargin(eye, ray);
+    float pixelWidth = max(1e-6, fwidth(margin));
+    float coverage = saturate(.5 + margin / pixelWidth);
     float distance;
+    float3 horizon = OceanAirRadiance(HorizonHeadlights.rgb, SkyTopHaze.w, Ocean.w);
+    float3 sky = MachiSkyGradient(ray, horizon, SkyTopHaze.rgb);
+    if (coverage <= 0) return float4(sky, 1);
+    // A partial edge samples the covered portion of the pixel before compositing.
+    ray = normalize(ray - float3(0, max(0, .5 * pixelWidth - margin) * .5, 0));
     if (IntersectDistantOcean(eye, ray, distance))
-        return float4(PreviewOceanColor(eye + ray * distance, ray, distance), 1);
-    return float4(lerp(HorizonHeadlights.rgb, SkyTopHaze.rgb, pow(saturate(ray.y), .52)), 1);
+        sky = lerp(sky, PreviewOceanColor(eye + ray * distance, ray, distance), coverage);
+    return float4(sky, 1);
 }
