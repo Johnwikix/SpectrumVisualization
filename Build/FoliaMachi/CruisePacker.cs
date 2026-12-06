@@ -10,7 +10,7 @@ internal static class CruisePacker
     private const int PanelHeight = 560;
     private const byte AudioWindow = 19;
     private const int WindowIdBits = 9;
-    private const int SpectrumCells = 5 * 19;
+    private const int SpectrumCells = 5 * (19 + 4);
 
     internal static void Pack(string inputDirectory, string outputPath)
     {

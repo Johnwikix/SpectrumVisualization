@@ -24,13 +24,15 @@ The donor extraction culls or decimates repeated hardware details in Blender. Cl
 | Scene | Indexed vertices | Triangles | Sign and surface atlas | Analytic lights | Actors | Brotli bytes |
 | --- | ---: | ---: | --- | ---: | ---: | ---: |
 | Convenience store | 486,359 | 333,642 | 2048 × 1215 | 0 | 10 | 4,181,407 |
-| Gas station | 531,905 | 387,638 | 2048 × 1626 | 2 | 4 | 4,623,371 |
+| Gas station | 531,807 | 387,542 | 2048 × 1626 | 2 | 4 | 4,626,228 |
 | Kowloon | 499,755 | 336,034 | 2048 × 1022 | 5 | 1 | 3,949,778 |
-| Ocean cruise | 580,836 | 598,852 | 2048 × 510 | 0 | 5 | 5,232,327 |
+| Ocean cruise | 581,236 | 599,200 | 2048 × 510 | 0 | 5 | 5,164,603 |
 
 The cruise water uses 131,072 triangles. The central 128 × 128 cells measure 0.22 scene units per side. Beyond the central patch, 96 concentric square rings of 512 vertices extend to ±188 scene units. Ocean UV.x encodes the local sampling interval divided by 64 so the displacement shader can filter wavelengths at each vertex.
 
-The cruise windows use material 19 and the same linear emission channels as material 11. In the final two bytes of the packed vertex, the low 9 bits identify the physical window and the upper 7 bits hold its spectrum cell. Within each bank, `1 + deck * 19 + column` runs from the bottom deck upward and from stern to bow. Windows outside the two spectrum banks store zero in the upper bits. All emitting surfaces in a window share its packed value.
+The cruise windows use material 19 and the same linear emission channels as material 11. In the final two bytes of the packed vertex, the low 9 bits identify the physical window and the upper 7 bits hold its spectrum cell. Along each side, `1 + deck * 19 + column` runs from the bottom deck upward and from stern to bow. At either end, `96 + deck * 4 + column` represents four wide frequency bands from left to right as seen from outside. Windows outside these banks store zero in the upper bits. All emitting surfaces in a window share its packed value.
+
+The 24 buoy instances are generated when loading the cruise scene. They use world-space anchors outside the ship's swept route and reuse the actor transforms for wave motion, inter-frame motion vectors and ray-traced occlusion.
 
 The 600,000-triangle limit includes static geometry and all actors in each packed scene. Street luminaires, occupied windows, under-awning diffusers and vehicle lights contribute through emissive mesh triangles.
 
@@ -68,6 +70,6 @@ Headless Chromium reads the upstream scene graph and rasterizes its Canvas 2D si
 
 `MCH4` stores a little-endian header, framing points, actor ranges and pivots, analytic light parameters, packed vertices, indices and an RGBA8 atlas. Positions use metres with Y up. The packed geometry stores sRGB colors, four-bit roughness and four-bit metalness. Material 13 adds a dielectric clearcoat over the vehicle pigment layer. The final 258 atlas rows hold filtered, repeating asphalt, paving, masonry, concrete and standing-seam tiles. Their channels encode reflectance variation, two relief slopes and roughness variation. The DXR shader samples the tiles in world space. Dynamic text has separate UV coordinates.
 
-Rayscape frames the actual output viewport. Its portrait camera fits the wide-angle view to the set and uses the main lyric board's packed geometry to keep that screen in view as the focal length increases. The cruise portrait camera looks slightly farther toward the bow so the ship fills more of the tall frame. The preview and ray tracer use the same projection and orbit timing.
+Rayscape frames the actual output viewport. Its portrait camera fits the wide-angle view to the set and uses the main lyric board's packed geometry to keep that screen in view as the focal length increases. The convenience store frames the three-sided spectrum layer above the lyric tower during the telephoto orbit. The gas station balances the canopy's spectrum display with the truck's lyric board in narrower views. The cruise portrait camera looks slightly farther toward the bow so the ship fills more of the tall frame. The preview and ray tracer use the same projection and orbit timing.
 
 Actor ranges follow the static triangles and operate on baked world coordinates. The Kowloon hologram has a separate opacity-tested range. The exporter generates `FoliaMachi.WeatherData.cs` for precipitation. `FoliaMachi.Environment.cs` defines steam volumes fitted to the baked vents, manholes and cookware. The lamp shades and diffusers cast light through the path tracer.

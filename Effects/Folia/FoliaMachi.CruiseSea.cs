@@ -40,6 +40,20 @@ internal sealed partial class FoliaMachi
                 * Matrix4x4.CreateTranslation(0, heave, 0);
         }
 
+        internal Matrix4x4 BuoyTransform(Vector2 position)
+        {
+            // Moorings follow the large swells. The submerged hull spans the
+            // smaller wind crests resolved by the water mesh around the float.
+            float radius = position.Length();
+            float detail = 1 - FoliaPainter.Ease((radius - 92) / (148 - 92));
+            float heave = detail * Height(position.X, position.Y) - radius * radius * (.5f / 6371000);
+            const float halfBeam = .38f;
+            float pitch = detail * (Height(position.X + halfBeam, position.Y) - Height(position.X - halfBeam, position.Y));
+            float roll = detail * (Height(position.X, position.Y - halfBeam) - Height(position.X, position.Y + halfBeam));
+            return Matrix4x4.CreateRotationX(roll) * Matrix4x4.CreateRotationZ(pitch)
+                * Matrix4x4.CreateTranslation(position.X, heave, position.Y);
+        }
+
         private float Height(float x, float z)
         {
             return Sample(Primary, x, z) + Sample(Secondary, x, z);

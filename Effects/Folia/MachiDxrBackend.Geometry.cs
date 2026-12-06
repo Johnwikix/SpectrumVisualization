@@ -234,8 +234,14 @@ internal sealed unsafe partial class MachiDxrBackend
                     // Estimate average lit coverage; actual text and color come from the live atlas.
                     2 => FoliaMachi.BoardWhiteRadiance * .08f,
                     6 or 8 => 1.1f,
-                    // A dark cabin can light up to the same level as other spectrum cells.
-                    FoliaMachi.CruiseWindowMaterial when a.UvY.Z >= (1 << FoliaMachi.CruiseWindowIdBits) => .46f,
+                    // Only a fraction of the display is lit while music is playing.
+                    FoliaMachi.SpectrumDisplayMaterial => .24f,
+                    // Dark panes can also light up under the Kowloon spectrum.
+                    FoliaMachi.KowloonWindowMaterial => Math.Max(.16f, a.Color.W *
+                        (.2126f * a.Color.X + .7152f * a.Color.Y + .0722f * a.Color.Z)),
+                    // Keep the brighter active cabins sampleable without ignoring their base light.
+                    FoliaMachi.CruiseWindowMaterial when a.UvY.Z >= (1 << FoliaMachi.CruiseWindowIdBits) =>
+                        .28f + .2126f * a.NormalUvX.W + .7152f * a.UvY.X + .0722f * a.UvY.Y,
                     11 or FoliaMachi.CruiseWindowMaterial => .2126f * a.NormalUvX.W + .7152f * a.UvY.X + .0722f * a.UvY.Y,
                     // The bulb alternates between .18 and 1.9 at equal duty cycle.
                     12 => 1.04f * (.2126f * a.Color.X + .7152f * a.Color.Y + .0722f * a.Color.Z),
@@ -325,11 +331,19 @@ internal sealed unsafe partial class MachiDxrBackend
             bool visible = FoliaMachi.IsActorVisible(mesh.Kind, transform);
             const float maxTrafficStep = FoliaMachi.TrafficSpeed * .25f + .001f;
             // A skipped gap can place the actor in the opposite lane near its last position.
-            bool usePrevious = _sceneBuilt && (mesh.Kind != FoliaMachi.TrafficActorKind ||
-                visible && FoliaMachi.IsActorVisible(mesh.Kind, mesh.Current) && !frame.ResetHistory
-                && frame.DeltaSeconds is > 0 and <= .25f
-                && mesh.Current.M11 == transform.M11 && mesh.Current.M13 == transform.M13
-                && Vector3.DistanceSquared(mesh.Current.Translation, transform.Translation) <= maxTrafficStep * maxTrafficStep);
+            bool continuous = visible && FoliaMachi.IsActorVisible(mesh.Kind, mesh.Current) && !frame.ResetHistory
+                && frame.DeltaSeconds is > 0 and <= .25f;
+            bool usePrevious = _sceneBuilt && (mesh.Kind switch
+            {
+                FoliaMachi.TrafficActorKind => continuous && mesh.Current.M11 == transform.M11 && mesh.Current.M13 == transform.M13
+                    && Vector3.DistanceSquared(mesh.Current.Translation, transform.Translation) <= maxTrafficStep * maxTrafficStep,
+                // An anchor may jump to the opposite horizon between frames. The
+                // same anchor's ordinary heave and translation must still reproject.
+                FoliaMachi.CruiseBuoyActorKind => continuous
+                    && MathF.Abs(mesh.Current.M41 - transform.M41) <= FoliaMachi.CruiseSea.ShipSpeed * .25f + .01f
+                    && mesh.Current.M43 == transform.M43,
+                _ => true
+            });
             changed |= mesh.Current != transform;
             data[i] = new InstanceData
             {

@@ -24,14 +24,6 @@ internal sealed partial class FoliaMachi
             new(.04f, .28f), .14f, 1, new(-1.9f, 1.5f, 1.3f), new(.36f, .24f, .14f))
     ];
 
-    private static readonly SteamEmitter[] StationSteam =
-    [
-        new(new(-.65f, 3.10f, -3.78f), .97f, .11f, .32f, 2.1f, .48f,
-            new(-.09f, .22f), .10f, 1, new(-.7f, 2.4f, .9f), new(.30f, .26f, .16f)),
-        new(new(-2.60f, .02f, 4.575f), 1.12f, .12f, .36f, 2.4f, .46f,
-            new(-.07f, .30f), .13f, 1, new(-.7f, 2.4f, .9f), new(.25f, .21f, .14f))
-    ];
-
     private static readonly SteamEmitter[] KowloonSteam =
     [
         // The sloped tarp reaches y=1.97 near its front hem. Steam stays below it

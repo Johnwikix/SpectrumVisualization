@@ -461,14 +461,16 @@ float PanelDots(float2 uv, uint material, Vertex a, Vertex b, Vertex c, SceneIns
 static const uint NeonBandMask = 3;
 static const uint NeonCoreFlag = 4;
 static const uint CruiseWindowMaterial = 19;
+static const uint SpectrumDisplayMaterial = 20;
+static const uint KowloonWindowMaterial = 21;
 static const uint CruiseWindowIdBits = 9;
-static const uint CruiseSpectrumColumns = 19;
+static const uint SpectrumColumns = 19;
 // Linear colors normalized to unit Rec.709 luminance.
 static const float3 CruiseAmber = float3(1.495457, .919903, .334510);
 static const float3 CruiseCoral = float3(1.832292, .728867, 1.235025);
 static const float3 CruiseIce = float3(.438620, 1.060848, 2.050292);
 
-float3 TintNeon(float3 color, float amount)
+float3 TintCruiseNeon(float3 color, float amount)
 {
     if (amount <= 0) return color;
     float peak = max(color.r, max(color.g, color.b));
@@ -483,43 +485,78 @@ float3 TintNeon(float3 color, float amount)
     return color + lerp(float3(0, -blueToGreen * blue, blue), float3(red, -redToGreen * red, 0), cool);
 }
 
-float3 CruiseWindowEmission(float3 color, uint fixture)
-{
-    if (!any(CruiseWindowAudio > 0)) return color;
-
-    // Neighboring windows favor different bands and retain a little of every band.
-    uint index = fixture - 1;
-    uint block = index / 3;
-    uint primary = (index + block) % 3;
-    uint neighbor = (primary + 1 + (block & 1)) % 3;
-    float neighborShare = .16 + (.14 / 511.0) * ((index * 53) & 511);
-    float3 affinity = .10;
-    affinity[primary] += .70 - neighborShare;
-    affinity[neighbor] += neighborShare;
-    float3 tint = CruiseWindowAudio.xyz * affinity;
-
-    float luminance = dot(color, float3(.2126, .7152, .0722));
-    float3 mixed = color * (1 - tint.x - tint.y - tint.z)
-        + luminance * (CruiseAmber * tint.x + CruiseCoral * tint.y + CruiseIce * tint.z);
-    return mixed * (1 + CruiseWindowAudio.w);
-}
-
 float3 CruiseSpectrumEmission(float3 color, uint cell)
 {
-    float activity = CruiseSpectrum[4].w;
+    float activity = Spectrum[4].w;
     if (activity <= 0) return color;
 
-    uint column = cell % CruiseSpectrumColumns;
-    uint deck = cell / CruiseSpectrumColumns;
-    float height = CruiseSpectrum[column / 4][column % 4];
+    const uint decks = 5;
+    const uint sideCells = decks * SpectrumColumns;
+    bool end = cell >= sideCells;
+    uint columns = end ? 4 : SpectrumColumns;
+    uint index = end ? cell - sideCells : cell;
+    uint column = index % columns;
+    uint deck = index / columns;
+    float height = end ? CruiseEndSpectrum[min(column, 3u)] : Spectrum[column / 4][column % 4];
     float fill = smoothstep(0, .70, height - deck);
-    float hue = column / float(CruiseSpectrumColumns - 1);
+    float hue = column / float(columns - 1);
     float3 palette = hue <= .5 ? lerp(CruiseAmber, CruiseCoral, hue * 2)
         : lerp(CruiseCoral, CruiseIce, hue * 2 - 1);
 
-    // A lit cell has the same luminance on every deck, including behind closed curtains.
-    float3 display = lerp(.08 * color, (.95 * Lighting.z) * palette, fill);
-    return lerp(color, display, activity);
+    // Cabin lights stay on underneath the spectrum. Reserve highlight headroom
+    // for the colored boost through the glass and use a gentler boost in SDR.
+    float peak = max(color.r, max(color.g, color.b));
+    float boost = NeonPeakEnabled != 0 ? 4.2 : max(.28, .94 - .62 * peak);
+    return color + activity * fill * boost * palette / max(palette.r, max(palette.g, palette.b));
+}
+
+float3 SpectrumDisplayEmission(float2 uv, float2 size, uint palette, float3 position, float3 normal)
+{
+    float activity = Spectrum[4].w;
+    if (activity <= 0) return 0;
+
+    const float2 fieldSize = float2(.91, .78);
+    float2 field = (uv - (1 - fieldSize) * .5) / fieldSize;
+    if (any(field < 0) || any(field >= 1)) return 0;
+
+    // Estimate the projected display footprint even when the primary pass is
+    // running at the lower render resolution of a temporal upscaler.
+    float3 toCamera = RayBasis[3].xyz - position;
+    float cosine = max(.30, abs(dot(normal, normalize(toCamera))));
+    float2 footprint = WorldPixelWidth(position) / (cosine * size * fieldSize);
+    float columnPosition = field.x * SpectrumColumns;
+    uint column = min((uint)columnPosition, SpectrumColumns - 1);
+    float height = Spectrum[column / 4][column % 4] * .2;
+    float columnWidth = clamp(footprint.x * SpectrumColumns * .5, .02, .27);
+    float columnMask = 1 - smoothstep(.37 - columnWidth, .37 + columnWidth, abs(frac(columnPosition) - .5));
+    float verticalWidth = clamp(footprint.y * .5, .004, .07);
+    float fill = height > 0 ? 1 - smoothstep(height - verticalWidth, height + verticalWidth, field.y) : 0;
+
+    // Horizontal seams suggest separate LED modules. Let them fade when their
+    // spacing becomes too fine at a wider field of view.
+    const float rows = 7;
+    float seamWidth = clamp(footprint.y * rows * .35, .025, .15);
+    float seam = smoothstep(.39 - seamWidth, .39 + seamWidth, abs(frac(field.y * rows) - .5));
+    float modules = 1 - .72 * seam * (1 - smoothstep(.30, .70, footprint.y * rows));
+    float hue = column / float(SpectrumColumns - 1);
+    float3 low = float3(1, .44, .18), high = float3(.24, 1, .74);
+    if (palette == 1) { low = float3(1, .71, .20); high = float3(.24, .68, 1); }
+    if (palette == 2) { low = float3(1, .28, .58); high = float3(.23, .87, 1); }
+    // Use more output in daylight and give the wet-night bloom room around the bars.
+    float radiance = lerp(1.55, .74, saturate((Lighting.z - .55) / .90));
+    return activity * columnMask * modules * radiance * lerp(low, high, hue) * lerp(.025, 1, fill);
+}
+
+float3 KowloonWindowEmission(float3 restingEmission, float level)
+{
+    // A quiet window keeps its original color. The active row moves through
+    // violet to cyan as the broadband level rises, with a small brightness lift.
+    const float3 violet = float3(2.18, .50, 2.38);
+    const float3 cyan = float3(.22, 1.12, 2.10);
+    float3 hue = lerp(violet, cyan, smoothstep(.5, 1, level));
+    float luminance = dot(restingEmission, float3(.2126, .7152, .0722));
+    float brightness = lerp(luminance, max(.46, 1.45 * luminance), level);
+    return lerp(restingEmission, hue * brightness, smoothstep(0, .5, level));
 }
 
 float CruiseReflectionWeight(float3 position, float3 direction)
@@ -626,10 +663,22 @@ Surface Evaluate(Hit hit, float3 rayOrigin, uint group = AllGroups)
         s.roughness = .45;
     }
     if (s.material == 3)
-    {
         s.emission = s.base * color.w * Lighting.z;
-        if (a.v.z >= 0)
-            s.emission = TintNeon(s.emission, NeonColorShift[(uint)a.v.z]);
+    if (s.material == KowloonWindowMaterial)
+    {
+        float3 restingEmission = s.base * color.w;
+        s.emission = (KowloonWindowLoudness > 0 && frontFace
+            ? KowloonWindowEmission(restingEmission, KowloonWindowLoudness) : restingEmission) * Lighting.z;
+        return s;
+    }
+    if (s.material == SpectrumDisplayMaterial)
+    {
+        if (frontFace)
+            s.emission = SpectrumDisplayEmission(uv, a.v.yz, (uint)a.color.w, s.p, s.face);
+        // Dark, matte glass inside the painted casing.
+        if (all(uv > float2(.024, .055)) && all(uv < float2(.976, .945)))
+            s.base *= .14;
+        return s;
     }
     if ((s.material == 11 || s.material == CruiseWindowMaterial) && frontFace)
     {
@@ -639,13 +688,14 @@ Surface Evaluate(Hit hit, float3 rayOrigin, uint group = AllGroups)
         {
             uint fixture = (uint)a.v.z;
             uint cell = fixture >> CruiseWindowIdBits;
-            s.emission = cell == 0 ? CruiseWindowEmission(s.emission, fixture)
-                : CruiseSpectrumEmission(s.emission, cell - 1);
+            if (cell != 0)
+                s.emission = CruiseSpectrumEmission(s.emission, cell - 1);
         }
         else if (a.v.z >= 0)
         {
             uint band = (uint)a.v.z;
-            s.emission = TintNeon(s.emission, NeonColorShift[band & NeonBandMask]);
+            if (OceanParams.z > 0)
+                s.emission = TintCruiseNeon(s.emission, CruiseNeonColorShift[band & NeonBandMask]);
             if (NeonPeakEnabled != 0 && (band & NeonCoreFlag) != 0)
             {
                 // The station column's short center segment is a steady diffuser core.
@@ -701,20 +751,15 @@ Surface Evaluate(Hit hit, float3 rayOrigin, uint group = AllGroups)
         }
         s.base = s.base * (1 - sign.a) + sign.rgb;
         s.emission = sign.rgb * color.w * Lighting.z;
-        if (s.material == 5 && a.v.z >= 0 && frontFace)
+        if (s.material == 5 && a.v.z >= 0 && frontFace && NeonPeakEnabled != 0)
         {
-            uint band = (uint)a.v.z;
-            s.emission = TintNeon(s.emission, NeonColorShift[band & NeonBandMask]);
-            if (NeonPeakEnabled != 0 && (band & NeonBandMask) == NeonBandMask)
-            {
-                // The convenience store uses the nearly white ink. In Kowloon only
-                // a short cyan corner of the original border carries the extra headroom.
-                float whiteInk = min(sign.r, min(sign.g, sign.b));
-                float core = smoothstep(.88, .98, whiteInk);
-                if ((band & NeonCoreFlag) != 0)
-                    core = smoothstep(.18, .42, min(sign.g, sign.b) - sign.r) * (1 - smoothstep(.35, .50, s.p.x));
-                s.neonPeak = core * smoothstep(.35, .85, Lighting.z);
-            }
+            // The convenience store uses the nearly white ink. In Kowloon only
+            // a short cyan corner of the original border carries the extra headroom.
+            float whiteInk = min(sign.r, min(sign.g, sign.b));
+            float core = smoothstep(.88, .98, whiteInk);
+            if (((uint)a.v.z & NeonCoreFlag) != 0)
+                core = smoothstep(.18, .42, min(sign.g, sign.b) - sign.r) * (1 - smoothstep(.35, .50, s.p.x));
+            s.neonPeak = core * smoothstep(.35, .85, Lighting.z);
         }
     }
     if (snow > 0)

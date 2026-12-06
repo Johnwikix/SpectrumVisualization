@@ -103,9 +103,10 @@ internal sealed partial class FoliaMachi
         for (int i = 0; i < points; i++)
             _framingPoints[i] = _framingPoints[i] with { Authored = _framingPoints[i].Authored - center };
 
-        Actors = new Actor[actorCount];
+        bool isCruise = sceneId == "cruise";
+        Actors = new Actor[actorCount + (isCruise ? CruiseBuoys.Count : 0)];
         uint nextIndex = (uint)StaticIndexCount;
-        for (int i = 0; i < Actors.Length; i++)
+        for (int i = 0; i < actorCount; i++)
         {
             uint kind = reader.ReadUInt32();
             uint first = reader.ReadUInt32();
@@ -128,19 +129,33 @@ internal sealed partial class FoliaMachi
             Lights[i] = new Light(position, direction, color, reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
         }
 
-        Mesh = ReadVertices(reader.BaseStream, vertexCount, sceneId, cancellationToken, out var boardMin, out var boardMax);
+        var (spectrumVertices, spectrumIndices) = SpectrumDisplay.SizeForScene(sceneId);
+        Mesh = ReadVertices(reader.BaseStream, vertexCount, isCruise ? CruiseBuoys.VertexCount : spectrumVertices, sceneId, cancellationToken,
+            out var boardMin, out var boardMax);
         _lyricBoardMin = float.IsFinite(boardMin.X) ? boardMin : _fitCenter;
         _lyricBoardMax = float.IsFinite(boardMax.X) ? boardMax : _fitCenter;
-        Indices = new uint[indexCount];
-        reader.BaseStream.ReadExactly(MemoryMarshal.AsBytes(Indices.AsSpan()));
-        foreach (uint index in Indices)
+        Indices = new uint[indexCount + (isCruise ? CruiseBuoys.IndexCount : spectrumIndices)];
+        reader.BaseStream.ReadExactly(MemoryMarshal.AsBytes(Indices.AsSpan(0, indexCount)));
+        foreach (uint index in Indices.AsSpan(0, indexCount))
             if (index >= vertexCount)
                 throw new InvalidDataException("A Machi scene index refers outside the vertex buffer.");
+        if (spectrumIndices != 0)
+        {
+            // Keep all scenery in the static BLAS and move only the packed actor ranges.
+            Indices.AsSpan(StaticIndexCount, indexCount - StaticIndexCount).CopyTo(Indices.AsSpan(StaticIndexCount + spectrumIndices));
+            SpectrumDisplay.Write(sceneId, Mesh.AsSpan(vertexCount), Indices.AsSpan(StaticIndexCount, spectrumIndices), (uint)vertexCount);
+            for (int i = 0; i < Actors.Length; i++)
+                Actors[i] = Actors[i] with { FirstIndex = Actors[i].FirstIndex + (uint)spectrumIndices };
+            StaticIndexCount += spectrumIndices;
+        }
+        if (isCruise)
+            CruiseBuoys.WriteMesh(Mesh.AsSpan(vertexCount), Indices.AsSpan(indexCount), Actors.AsSpan(actorCount),
+                (uint)vertexCount, (uint)indexCount);
         cancellationToken.ThrowIfCancellationRequested();
         SignPixels = new byte[checked(SignWidth * SignHeight * 4)];
         reader.BaseStream.ReadExactly(SignPixels);
         cancellationToken.ThrowIfCancellationRequested();
-        if (sceneId != "cruise")
+        if (!isCruise)
         {
             BuildVehicleHeadlights(sceneId, Lights, out var combinedLights, out var dynamicLights);
             Lights = combinedLights;
@@ -160,7 +175,7 @@ internal sealed partial class FoliaMachi
         using var reader = new BinaryReader(brotli);
         var (weather, steam) = sceneId switch
         {
-            "station" => (StationWeather, StationSteam),
+            "station" => (StationWeather, Array.Empty<SteamEmitter>()),
             "kowloon" => (KowloonWeather, KowloonSteam),
             "cruise" => (CruiseWeather, CruiseSteam),
             _ => (KonbiniWeather, KonbiniSteam)
@@ -239,6 +254,25 @@ internal sealed partial class FoliaMachi
         Vector3 back = OrbitDirection(azimuth, elevation);
         Vector3 right = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, back));
         Vector3 up = Vector3.Cross(back, right);
+        bool hasSpectrumTower = SceneId == "konbini";
+        bool hasCanopyDisplay = SceneId == "station";
+        if (hasSpectrumTower)
+        {
+            float closeUp = FoliaPainter.Ease((focalLengthMm - AppSettings.MachiDefaultFocalLengthMm) /
+                (float)(AppSettings.MachiMaximumFocalLengthMm - AppSettings.MachiDefaultFocalLengthMm));
+            target += up * (.52f * closeUp * (1 - portrait));
+        }
+        if (hasCanopyDisplay)
+        {
+            // The canopy and the truck's lyric board sit on opposite sides of this scene.
+            // Center between their outside edges as horizontal space runs out.
+            float narrow = 1 - FoliaPainter.Ease((aspect - FullPortraitAspect) / (1.5f - FullPortraitAspect));
+            float lyricEdge = Vector3.Dot(lyricBoardCenter - target, right)
+                - Vector3.Dot((_lyricBoardMax - _lyricBoardMin) * .5f, Vector3.Abs(right));
+            float canopyEdge = Vector3.Dot(SpectrumDisplay.StationCenter - target, right)
+                + MathF.Abs(right.X) * SpectrumDisplay.StationSize.X * .5f;
+            target += right * (.5f * (lyricEdge + canopyEdge) * narrow);
+        }
 
         // Fit the wide end to the actual portrait view. Increase the dolly distance
         // more slowly than the focal length so a longer lens can frame a detail.
@@ -318,6 +352,53 @@ internal sealed partial class FoliaMachi
             }
             // Extremely narrow windows can run out of depth before the entire set fits.
             distance = MathF.Min(float.Lerp(distance, boardDistance, portrait), Far - 20);
+        }
+        if (hasSpectrumTower || hasCanopyDisplay)
+        {
+            // Fit the physical display against the final focal length, which can
+            // frame a tighter shot than the district fit above.
+            const float edgeLimit = .94f;
+            float horizontal = 1 / (tanHalfFov * edgeLimit * aspect);
+            float upper = edgeLimit - reserve;
+            float lower = edgeLimit + reserve;
+            float displayDistance = Near;
+            if (hasSpectrumTower)
+            {
+                FitDisplayCorner(SpectrumDisplay.TowerA);
+                FitDisplayCorner(SpectrumDisplay.TowerB);
+                FitDisplayCorner(SpectrumDisplay.TowerC);
+                FitDisplayCorner(SpectrumDisplay.TowerA with { Y = SpectrumDisplay.TowerTop });
+                FitDisplayCorner(SpectrumDisplay.TowerB with { Y = SpectrumDisplay.TowerTop });
+                FitDisplayCorner(SpectrumDisplay.TowerC with { Y = SpectrumDisplay.TowerTop });
+            }
+            else
+            {
+                Vector3 canopy = SpectrumDisplay.StationCenter;
+                Vector3 half = SpectrumDisplay.StationSize * .5f;
+                for (int corner = 0; corner < 4; corner++)
+                    FitDisplayCorner(canopy + new Vector3((corner & 1) == 0 ? -half.X : half.X,
+                        (corner & 2) == 0 ? -half.Y : half.Y, 0));
+                for (int corner = 0; corner < 8; corner++)
+                    FitDisplayCorner(new Vector3((corner & 1) == 0 ? _lyricBoardMin.X : _lyricBoardMax.X,
+                        (corner & 2) == 0 ? _lyricBoardMin.Y : _lyricBoardMax.Y,
+                        (corner & 4) == 0 ? _lyricBoardMin.Z : _lyricBoardMax.Z));
+            }
+            // A quadratic transition avoids a visible change in dolly velocity
+            // where the display first meets the framing constraint.
+            const float transition = .4f;
+            float blendDistance = MathF.Max(0, transition - MathF.Abs(distance - displayDistance));
+            distance = MathF.Min(MathF.Max(distance, displayDistance) + blendDistance * blendDistance / (4 * transition), Far - 20);
+
+            void FitDisplayCorner(Vector3 corner)
+            {
+                Vector3 offset = corner - target;
+                float depth = Vector3.Dot(offset, back);
+                float y = Vector3.Dot(offset, up) / tanHalfFov;
+                float side = MathF.Abs(Vector3.Dot(offset, right)) * horizontal;
+                float top = (depth * edgeLimit + y) / upper;
+                float bottom = (depth * edgeLimit - y) / lower;
+                displayDistance = MathF.Max(displayDistance, MathF.Max(depth + side, MathF.Max(top, bottom)));
+            }
         }
         // Lower the optical axis so the set sits slightly above the subtitle area.
         Vector3 lookAt = target - up * (distance * tanHalfFov * reserve);
@@ -440,12 +521,14 @@ internal sealed partial class FoliaMachi
         return value >= minimum && value <= limit ? value : throw new InvalidDataException("Invalid Machi scene size.");
     }
 
-    private static Vertex[] ReadVertices(Stream stream, int count, string sceneId, CancellationToken cancellationToken,
+    private static Vertex[] ReadVertices(Stream stream, int count, int extraVertices, string sceneId, CancellationToken cancellationToken,
         out Vector3 boardMin, out Vector3 boardMax)
     {
         const int BlockVertices = 2048;
         const int Stride = 32;
-        var result = new Vertex[count];
+        var result = new Vertex[count + extraVertices];
+        bool isKowloon = sceneId == "kowloon";
+        bool isKonbini = sceneId == "konbini";
         boardMin = new(float.PositiveInfinity);
         boardMax = new(float.NegativeInfinity);
         Span<float> linear = stackalloc float[256];
@@ -454,10 +537,10 @@ internal sealed partial class FoliaMachi
         byte[] buffer = ArrayPool<byte>.Shared.Rent(BlockVertices * Stride);
         try
         {
-            for (int start = 0; start < result.Length; start += BlockVertices)
+            for (int start = 0; start < count; start += BlockVertices)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                int length = Math.Min(BlockVertices, result.Length - start);
+                int length = Math.Min(BlockVertices, count - start);
                 Span<byte> bytes = buffer.AsSpan(0, length * Stride);
                 stream.ReadExactly(bytes);
                 ReadOnlySpan<PackedVertex> vertices = MemoryMarshal.Cast<byte, PackedVertex>(bytes);
@@ -470,16 +553,21 @@ internal sealed partial class FoliaMachi
                         boardMin = Vector3.Min(boardMin, point);
                         boardMax = Vector3.Max(boardMax, point);
                     }
+                    byte material = isKowloon && IsKowloonLoudnessWindow(in source) ? KowloonWindowMaterial : source.Material;
+                    float gain = material == KowloonWindowMaterial && source.Material == 0 ? 0 : source.Gain / 16f;
+                    // Carry the original roof artwork and its atlas mapping onto the raised cap.
+                    float y = isKonbini && IsKonbiniTowerLogo(in source)
+                        ? source.Y + (SpectrumDisplay.TowerTop - SpectrumDisplay.TowerBase) : source.Y;
                     bool fixture = source.Material is 11 or CruiseWindowMaterial;
                     float auxiliaryV = source.Material switch
                     {
-                        3 or 5 or 11 => FindNeonBand(sceneId, in source),
+                        5 or 11 => FindNeonTag(sceneId, in source),
                         CruiseWindowMaterial => source.OverlayV,
                         _ => source.OverlayV / 16383.75f - 2
                     };
                     result[start + i] = new Vertex(
-                        new(source.X, source.Y, source.Z, source.Material),
-                        new(linear[source.R], linear[source.G], linear[source.B], source.Gain / 16f),
+                        new(source.X, y, source.Z, material),
+                        new(linear[source.R], linear[source.G], linear[source.B], gain),
                         new(source.Nx / 32767f, source.Ny / 32767f, source.Nz / 32767f,
                             fixture ? (float)BitConverter.UInt16BitsToHalf(source.U) :
                                 source.Material == 12 ? source.U : source.U / 65535f),

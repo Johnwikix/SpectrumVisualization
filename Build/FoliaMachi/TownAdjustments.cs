@@ -45,7 +45,7 @@ internal static partial class TownAdjustments
                 break;
             case "station":
                 FitStationVehicles(scene, models);
-                foreach (TownNode original in scene.Root.Descendants().Where(node => node.Name is "Pump/hose" or "Pump/nozzle").ToArray())
+                foreach (TownNode original in scene.Root.Descendants().Where(node => node.Name is "Pump/hose" or "Pump/nozzle" or "Manhole").ToArray())
                     original.Remove();
                 break;
             case "kowloon":

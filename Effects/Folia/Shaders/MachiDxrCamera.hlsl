@@ -15,12 +15,13 @@ cbuffer Camera : register(b0)
     uint SamplesPerPixel, MaxBounces;
     float PixelWidthAtUnitDepth;
     uint NeonPeakEnabled;
-    float4 NeonColorShift; // Bass, mid, treble and landmark color envelopes.
+    float4 CruiseNeonColorShift; // Bass, mid, treble and landmark color envelopes.
     float HeadlightIntensity;
     float2 ShadingSize;
+    float KowloonWindowLoudness;
     float4 OceanParams; // Haze, sea strength, ship speed (zero on land), continuous wave time.
-    float4 CruiseWindowAudio; // Bass, mid, treble color envelopes and linear luminance lift.
-    float4 CruiseSpectrum[5]; // Nineteen column heights followed by the display activity.
+    float4 CruiseEndSpectrum; // Four ordered peak heights for the bow and stern.
+    float4 Spectrum[5]; // Nineteen column heights followed by the display activity.
     float4 MoonDirection, MoonRadiance;
 }
 

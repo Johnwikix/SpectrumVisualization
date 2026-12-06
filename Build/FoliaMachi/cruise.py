@@ -783,13 +783,15 @@ def balconies(g):
                 cell = 1+level*SPECTRUM_COLUMNS+i
                 with g.frame((x,y+.001,side*(b-.045)),0 if side>0 else pi), g.audio_window(cell):
                     suite(g,w,3 if key<28 else (i*7+level*3+side)%3,side>0)
-        # Two aft-facing suites look directly over the cascading stern terraces.
+        # Four wide bands continue the spectrum across each end of the deck.
         for aft in (True,False):
             x = x0+.035 if aft else x1-.035
             for i in range(4):
                 w = (2*b-.92)/4
                 z = -b+.46+(i+.5)*w
-                with g.frame((x,y,z),-pi/2 if aft else pi/2), g.audio_window():
+                column = i if aft else 3-i
+                cell = 1+5*SPECTRUM_COLUMNS+level*4+column
+                with g.frame((x,y,z),-pi/2 if aft else pi/2), g.audio_window(cell):
                     suite(g,w,(i+level)%4,aft)
         # Connect side and end glazing with curved quarter-circle windbreaks.
         for idx in range(4):

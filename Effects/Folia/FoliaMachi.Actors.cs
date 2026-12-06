@@ -44,7 +44,7 @@ internal sealed partial class FoliaMachi
         Matrix4x4.CreateTranslation(-pivot) * Matrix4x4.CreateFromAxisAngle(axis, angle) * Matrix4x4.CreateTranslation(pivot);
 
     internal static bool IsActorVisible(uint kind, in Matrix4x4 transform) =>
-        kind != TrafficActorKind || transform != Matrix4x4.Identity;
+        (kind != TrafficActorKind && kind != CruiseBuoyActorKind) || transform != Matrix4x4.Identity;
 
     internal Matrix4x4 TrafficPose(double ambientTime)
     {

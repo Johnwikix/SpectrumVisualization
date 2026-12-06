@@ -28,16 +28,17 @@ internal readonly record struct MachiDxrFrame(MachiCamera Camera, Vector3 Sky, V
     internal float AmbientTime { get; init; }
     internal float Rain { get; init; }
     internal bool NoVacancy { get; init; }
-    internal bool NeonEnabled { get; init; }
+    internal bool SpectrumEnabled { get; init; }
     internal bool NeonPeakEnabled { get; init; }
-    internal Vector4 NeonColorShift { get; init; }
+    internal Vector4 CruiseNeonColorShift { get; init; }
     internal int SamplesPerPixel { get; init; } = 1;
     internal int MaxBounces { get; init; } = 8;
     internal float? Headlights { get; init; }
     internal Vector4 OceanParams { get; init; }
     internal FoliaMachi.CruiseSea Sea { get; init; }
-    internal Vector4 CruiseWindowAudio { get; init; }
-    internal MachiCruiseSpectrum CruiseSpectrum { get; init; }
+    internal Vector4 CruiseEndSpectrum { get; init; }
+    internal MachiSpectrumLevels Spectrum { get; init; }
+    internal float KowloonWindowLoudness { get; init; }
 }
 
 /// <summary>Records Machi path tracing and reconstruction on the caller's ordered direct queue.</summary>
@@ -75,13 +76,13 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         public uint SamplesPerPixel, MaxBounces;
         public float PixelWidthAtUnitDepth;
         public uint NeonPeakEnabled;
-        public Vector4 NeonColorShift;
+        public Vector4 CruiseNeonColorShift;
         public float HeadlightIntensity;
         public Vector2 ShadingSize;
-        private float _padding;
+        public float KowloonWindowLoudness;
         public Vector4 OceanParams;
-        public Vector4 CruiseWindowAudio;
-        public MachiCruiseSpectrum CruiseSpectrum;
+        public Vector4 CruiseEndSpectrum;
+        public MachiSpectrumLevels Spectrum;
         public Vector4 MoonDirection, MoonRadiance;
     }
 
@@ -115,7 +116,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
     private bool _denoiserAttempted;
     private uint _frameIndex;
     private int _previousSamplesPerPixel, _previousMaxBounces;
-    private bool _previousNeonEnabled;
+    private bool _previousSpectrumEnabled;
 
     internal bool DenoiserAvailable { get; private set; }
     internal bool DenoisingDisabled { get; private set; }
@@ -443,7 +444,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
 
         bool reset = frame.ResetHistory || !_historyValid || frame.DeltaSeconds is <= 0 or > .25f
             || _previousSamplesPerPixel != frame.SamplesPerPixel || _previousMaxBounces != frame.MaxBounces
-            || _previousNeonEnabled != frame.NeonEnabled
+            || _previousSpectrumEnabled != frame.SpectrumEnabled
             || requestRayReconstruction != wasRayReconstruction
             || requestSuperResolution && SuperResolutionActive != _superResolutionMode;
         if (reset) _jitterIndex = 0;
@@ -474,13 +475,14 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             Puddles = new(frame.Puddles, frame.PuddleFill), RainShelters = frame.RainShelters,
             SamplesPerPixel = (uint)frame.SamplesPerPixel, MaxBounces = (uint)frame.MaxBounces,
             PixelWidthAtUnitDepth = 2 / (camera.Projection.M11 * shadingSize.X),
-            NeonColorShift = frame.NeonEnabled ? frame.NeonColorShift : Vector4.Zero,
+            CruiseNeonColorShift = frame.SpectrumEnabled ? frame.CruiseNeonColorShift : Vector4.Zero,
             NeonPeakEnabled = frame.NeonPeakEnabled ? 1u : 0u,
             HeadlightIntensity = headlights,
             ShadingSize = shadingSize,
+            KowloonWindowLoudness = frame.SpectrumEnabled ? frame.KowloonWindowLoudness : 0,
             OceanParams = frame.OceanParams,
-            CruiseWindowAudio = frame.CruiseWindowAudio,
-            CruiseSpectrum = frame.CruiseSpectrum,
+            CruiseEndSpectrum = frame.SpectrumEnabled ? frame.CruiseEndSpectrum : Vector4.Zero,
+            Spectrum = frame.SpectrumEnabled ? frame.Spectrum : default,
             MoonDirection = new(moon, 0),
             MoonRadiance = new(frame.MoonRadiance, 0)
         };
@@ -548,7 +550,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         _historyValid = true;
         _previousSamplesPerPixel = frame.SamplesPerPixel;
         _previousMaxBounces = frame.MaxBounces;
-        _previousNeonEnabled = frame.NeonEnabled;
+        _previousSpectrumEnabled = frame.SpectrumEnabled;
         _previous = camera;
         _previousJitter = -jitter;
         _jitterIndex++;

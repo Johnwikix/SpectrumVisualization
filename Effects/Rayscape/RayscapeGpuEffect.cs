@@ -97,7 +97,8 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     private float? _machiDoor;
     private double _machiCycleSeconds;
     private MachiNeonMotion _machiNeonMotion;
-    private MachiCruiseWindowMotion _cruiseWindowMotion;
+    private MachiSpectrumMotion _machiSpectrumMotion;
+    private FoliaMachi.CruiseBuoys _machiBuoys;
     private int _machiDrips, _machiSteamCount;
 
     private bool _machiActive, _hardwareRaytracing;
@@ -720,7 +721,9 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
 
             _actorTransforms = new Matrix4x4[asset.Actors.Length];
             _machiDoor = null;
-            _cruiseWindowMotion.Reset(_analyzer.PublicationCount);
+            _machiSpectrumMotion.Reset(_analyzer.PublicationCount);
+            _machiBuoys = default;
+            if (asset.SceneId != "cruise") _machiNeonMotion = default;
             SetMachiWeatherLayout(asset);
             _installedMachiScene = _machiPlan!.SceneId;
             _machiEnvironment.SetPuddleScene(_installedMachiScene);
@@ -758,7 +761,8 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         _installedMachiScene = null;
         _machiStaticCameraKey = default;
         _machiNeonMotion = default;
-        _cruiseWindowMotion = default;
+        _machiSpectrumMotion = default;
+        _machiBuoys = default;
         _actorTransforms = [];
         GpuGraphics.DisposeResource(_stageRtv);
         _panelTexture = null;
@@ -837,6 +841,8 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         var sea = isCruise ? FoliaMachi.CruiseSea.At(_backgroundTime, environment.Haze, environment.Rain, environment.SnowCover) : default;
         var swell = isCruise ? sea.HullTransform() : Matrix4x4.Identity;
         asset.WriteActorTransforms(_actorTransforms, _machiPlan, position, _backgroundTime, delta, ref _machiDoor, swell);
+        if (isCruise)
+            _machiBuoys.WriteTransforms(_actorTransforms.AsSpan()[^FoliaMachi.CruiseBuoys.Count..], camera, sea, _backgroundTime);
         *(Matrix4x4*)_lightData = camera.ViewProjection;
         *(Matrix4x4*)(_lightData + 4) = camera.RayBasis;
         _lightData[8] = new(environment.SkyBottom, environment.Mist);
@@ -860,14 +866,13 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         _lightData[MachiSteamLighting + 7] = new(environment.MoonDirection, 0);
         _lightData[MachiSteamLighting + 8] = new(environment.MoonRadiance, 0);
         _lightData[11] = new(environment.SkyTop, camera.FocusDistance);
-        float neonStrength = _settings.FoliaMachiNeonStrength;
+        float spectrumStrength = _settings.FoliaMachiNeonStrength;
         long audioPublication = _analyzer.PublicationCount;
-        var neonColorShift = _machiNeonMotion.Update(features, _data[1].W, neonStrength,
-            firstEnvironmentFrame, audioPublication);
-        MachiCruiseSpectrum cruiseSpectrum = default;
-        var cruiseWindowAudio = isCruise
-            ? _cruiseWindowMotion.Update(features, _data[1].W, neonStrength, audioPublication, out cruiseSpectrum)
+        var cruiseNeonColorShift = isCruise
+            ? _machiNeonMotion.Update(features, _data[1].W, spectrumStrength, firstEnvironmentFrame, audioPublication)
             : Vector4.Zero;
+        var cruiseEndSpectrum = _machiSpectrumMotion.Update(features, _data[1].W, spectrumStrength,
+            audioPublication, isCruise, asset.SceneId == "kowloon", out var spectrum, out float kowloonWindowLoudness);
         bool neonPeakEnabled = MachiHdrOutput;
         if (isCruise)
         {
@@ -893,10 +898,11 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             RainShelters = *(Matrix4x4*)(_lightData + 14),
             SkyBottom = environment.SkyBottom, Artificial = environment.Artificial,
             SnowCover = environment.SnowCover, Mist = environment.Mist, Haze = environment.Haze,
-            NeonEnabled = neonStrength > 0, NeonPeakEnabled = neonPeakEnabled, NeonColorShift = neonColorShift,
+            SpectrumEnabled = spectrumStrength > 0, NeonPeakEnabled = neonPeakEnabled, CruiseNeonColorShift = cruiseNeonColorShift,
             Headlights = environment.Headlights,
             OceanParams = isCruise ? new Vector4(environment.Haze, sea.Strength, FoliaMachi.CruiseSea.ShipSpeed, (float)_backgroundTime) : Vector4.Zero,
-            Sea = sea, CruiseWindowAudio = cruiseWindowAudio, CruiseSpectrum = cruiseSpectrum
+            Sea = sea, CruiseEndSpectrum = cruiseEndSpectrum, Spectrum = spectrum,
+            KowloonWindowLoudness = kowloonWindowLoudness
         };
     }
 
