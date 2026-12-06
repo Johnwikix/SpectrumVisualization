@@ -60,8 +60,8 @@
 
 ### Lyrics matching and GPU glyphs
 
-- Song metadata comes from SMTC. For OriginalSound HQ Player sessions, LightRhymes reads lyrics in the player's configured order using read-only access, then checks its cache or online providers as allowed. Online sources are QQ Music word timings, Kugou word timings, NetEase Music line timings and LRCLIB. Supported formats include KRC, QRC, LRC and TTML, with translations and the player's configured timing offset.
-- **General → Lyrics source** offers a retry button. Once lyrics are ready, the line below the card identifies OriginalSound HQ Player, the LightRhymes cache or an online match. The online cache is enabled by default and stores successful matches only. Set its folder under **General → Lyrics cache** for each window.
+- Song metadata comes from SMTC. For Sincerus sessions, LightRhymes reads lyrics in the player's configured order using read-only access, then checks its cache or online providers as allowed. Online sources are QQ Music word timings, Kugou word timings, NetEase Music line timings and LRCLIB. Supported formats include KRC, QRC, LRC and TTML, with translations and the player's configured timing offset.
+- **General → Lyrics source** offers a retry button. Once lyrics are ready, the line below the card identifies Sincerus, the LightRhymes cache or an online match. The online cache is enabled by default and stores successful matches only. Set its folder under **General → Lyrics cache** for each window.
 - Aurora Ring and Sonic Topography can show synced subtitles along the bottom. General settings offer a separate subtitle font and 12–48 px size. Folia's stage has its own 50–200% font scale and 100–900 font weight.
 - GPU glyphs use half-precision MTSDF with edge correction and Gaussian shadows. Atlases are reused across songs, with background CPU generation when needed. Folia prepares each song's layout and animation in C# and switches to the new scene when it is ready.
 
@@ -259,7 +259,7 @@ The source repository retains upstream scripts for synchronization and regressio
 | Project | Use |
 | --- | --- |
 | [BetterLyrics](https://github.com/jayfunc/BetterLyrics) | Early inspiration for SMTC text and cover reading |
-| [OriginalSound HQ Player](https://github.com/Johnwikix/original-sound-hq-player) | Custom title bar, click-through lock, adaptive lyric colors, `AnimatedTextBlock` animations, desktop wallpaper host and read-only lyric integration |
+| [Sincerus](https://github.com/Johnwikix/original-sound-hq-player) | Custom title bar, click-through lock, adaptive lyric colors, `AnimatedTextBlock` animations, desktop wallpaper host and read-only lyric integration |
 | [folia-major](https://github.com/chthollyphile/folia-major) | Folia lyric modes, animated backgrounds, shot planning, palettes and artwork (GNU AGPL-3.0) |
 | [Paper Shaders](https://github.com/paper-design/shaders) | Origin of the Paper background GLSL (shipped with folia-major, Apache-2.0) |
 | [Lyricify-Lyrics-Helper](https://github.com/WXRIW/Lyricify-Lyrics-Helper) | Lyric parsing, word timings and QQ / NetEase search (Apache-2.0) |

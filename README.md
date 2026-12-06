@@ -3,7 +3,7 @@
 <div align="center">
   <img src="Assets/spectrumLogo.png" alt="LightRhymes 映律图标" width="160">
 
-  <h1>LightRhymes · 映律</h1>
+  <h1>LightRhymes 映律</h1>
 
   <p><strong>让每一次鼓点都看得见</strong></p>
 
@@ -60,8 +60,8 @@
 
 ### 歌词匹配与 GPU 字形
 
-- 根据 SMTC 的歌曲信息匹配歌词。播放来源为原音HQ播放器时，优先按其设置只读获取歌词，再按允许的来源查找映律缓存和网络。在线来源依次为 QQ 音乐逐字、酷狗逐字、网易云音乐逐行和 LRCLIB。支持 KRC、QRC、LRC、TTML，以及译文和播放器配置的时间偏移。
-- 「通用 → 歌词来源」可重新匹配，就绪后卡片下方显示原音HQ播放器、映律缓存或在线匹配。网络歌词缓存默认开启，只保存成功结果，缓存目录在各窗口的「通用 → 歌词缓存」中设置。
+- 根据 SMTC 的歌曲信息匹配歌词。播放来源为 Sincerus 溯音时，优先按其设置只读获取歌词，再按允许的来源查找 LightRhymes 映律缓存和网络。在线来源依次为 QQ 音乐逐字、酷狗逐字、网易云音乐逐行和 LRCLIB。支持 KRC、QRC、LRC、TTML，以及译文和播放器配置的时间偏移。
+- 「通用 → 歌词来源」可重新匹配，就绪后卡片下方显示 Sincerus 溯音、LightRhymes 映律缓存或在线匹配。网络歌词缓存默认开启，只保存成功结果，缓存目录在各窗口的「通用 → 歌词缓存」中设置。
 - 极光之环和音域回响可显示底部同步字幕。字幕字体与 12–48 px 字号在「通用」中独立设置，辞曲新境的舞台字体另有 50–200% 缩放和 100–900 字重。
 - GPU 字形采用带边缘纠错和高斯阴影的半精度 MTSDF，跨歌曲复用图集，必要时在后台回退 CPU 生成。辞曲新境在后台用 C# 准备歌曲的排版和动画，场景就绪后整组切换。
 
@@ -96,7 +96,7 @@
 
 | Microsoft Store (推荐) | 手动安装 |
 | :---: | :---: |
-| <a href="https://apps.microsoft.com/detail/9PL2DSHJ79W7"><picture><source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/zh-cn%20dark.svg"><img src="https://get.microsoft.com/images/zh-cn%20light.svg" width="200" alt="从 Microsoft Store 获取映律"></picture></a><br>[映律 · Microsoft Store](https://apps.microsoft.com/detail/9PL2DSHJ79W7) | **从源码构建 Release NativeAOT**：见下方 [贡献与构建](#贡献与构建) |
+| <a href="https://apps.microsoft.com/detail/9PL2DSHJ79W7"><picture><source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/zh-cn%20dark.svg"><img src="https://get.microsoft.com/images/zh-cn%20light.svg" width="200" alt="从 Microsoft Store 获取 LightRhymes 映律"></picture></a><br>[LightRhymes 映律 · Microsoft Store](https://apps.microsoft.com/detail/9PL2DSHJ79W7) | **从源码构建 Release NativeAOT**：见下方 [贡献与构建](#贡献与构建) |
 
 商店版本以 MSIX 分发，由 Microsoft Store 提供更新。项目清单声明最低版本为 Windows 10 1809（10.0.17763.0），仅 x64。光迹万象另有 DXR 硬件要求。
 
@@ -259,7 +259,7 @@ doc/verification/
 | 项目 | 用途 |
 | --- | --- |
 | [BetterLyrics](https://github.com/jayfunc/BetterLyrics) | 早期的 SMTC 文本与封面读取灵感 |
-| [原音HQ播放器（OriginalSound）](https://github.com/Johnwikix/original-sound-hq-player) | 自定义标题栏、锁定态穿透、自适应歌词文字色、`AnimatedTextBlock` 文字切换动画、桌面壁纸宿主和只读歌词库适配 |
+| [Sincerus 溯音](https://github.com/Johnwikix/original-sound-hq-player) | 自定义标题栏、锁定态穿透、自适应歌词文字色、`AnimatedTextBlock` 文字切换动画、桌面壁纸宿主和只读歌词库适配 |
 | [folia-major](https://github.com/chthollyphile/folia-major) | 辞曲新境的歌词模式、动态背景、分镜、配色和美术资源（GNU AGPL-3.0） |
 | [Paper Shaders](https://github.com/paper-design/shaders) | Paper 动态背景 GLSL 来源（随 folia-major 分发，Apache-2.0） |
 | [Lyricify-Lyrics-Helper](https://github.com/WXRIW/Lyricify-Lyrics-Helper) | 歌词解析、逐字时间与 QQ / 网易云搜索（Apache-2.0） |

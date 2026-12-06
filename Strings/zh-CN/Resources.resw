@@ -121,10 +121,10 @@
     <value>幅度根指数系数</value>
   </data>
   <data name="AppMainTitle" xml:space="preserve">
-    <value>映律</value>
+    <value>LightRhymes 映律</value>
   </data>
   <data name="AppTitleHeader.Header" xml:space="preserve">
-    <value>映律</value>
+    <value>LightRhymes 映律</value>
   </data>
   <data name="BarCount.Header" xml:space="preserve">
     <value>频谱条数</value>
@@ -142,7 +142,7 @@
     <value>音乐播放器</value>
   </data>
   <data name="OriginalSound.Header" xml:space="preserve">
-    <value>原音HQ播放器</value>
+    <value>Sincerus 溯音 · 高保真音乐播放器</value>
   </data>
   <data name="PictureOpacity.Header" xml:space="preserve">
     <value>图片不透明度</value>
@@ -376,12 +376,12 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="FoliaFontWeight.Header" xml:space="preserve"><value>字重</value></data>
   <data name="FoliaFontWeight.Description" xml:space="preserve"><value>100 为细，900 为黑。</value></data>
   <data name="FoliaLyricsSource.Header" xml:space="preserve"><value>歌曲歌词</value></data>
-  <data name="FoliaLyricsSource.Description" xml:space="preserve"><value>按原音HQ播放器设置读取歌词，必要时查找映律缓存或在线匹配。</value></data>
+  <data name="FoliaLyricsSource.Description" xml:space="preserve"><value>按 Sincerus 溯音的设置读取歌词，必要时查找 LightRhymes 映律缓存或在线匹配。</value></data>
   <data name="FoliaRetry.Content" xml:space="preserve"><value>重新匹配</value></data>
   <data name="FoliaStatuswaiting" xml:space="preserve"><value>等待当前播放歌曲；请让播放器公开系统媒体信息。</value></data>
   <data name="FoliaStatusloading" xml:space="preserve"><value>正在按歌曲信息查找歌词…</value></data>
-  <data name="FoliaStatusReadyOriginalSound" xml:space="preserve"><value>歌词已就绪 · 原音HQ播放器</value></data>
-  <data name="FoliaStatusReadyCache" xml:space="preserve"><value>歌词已就绪 · 映律缓存</value></data>
+  <data name="FoliaStatusReadyOriginalSound" xml:space="preserve"><value>歌词已就绪 · Sincerus 溯音</value></data>
+  <data name="FoliaStatusReadyCache" xml:space="preserve"><value>歌词已就绪 · LightRhymes 映律缓存</value></data>
   <data name="FoliaStatusReadyOnline" xml:space="preserve"><value>歌词已就绪 · 在线匹配</value></data>
   <data name="FoliaStatusReadyPreview" xml:space="preserve"><value>预览歌词已就绪。</value></data>
   <data name="FoliaStatusmissing" xml:space="preserve"><value>未找到匹配歌词，显示歌曲信息。</value></data>
@@ -515,10 +515,10 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="ShaderCacheStatusFailed" xml:space="preserve"><value>缓存重建失败：{0}</value></data>
   <data name="LyricsCacheTitle.Text" xml:space="preserve"><value>歌词缓存</value></data>
   <data name="LyricsCacheEnabled.Header" xml:space="preserve"><value>缓存网络歌词</value></data>
-  <data name="LyricsCacheEnabled.Description" xml:space="preserve"><value>按歌曲名称、艺术家和专辑保存成功获取的歌词。OriginalSound 的歌词和设置仅只读访问。</value></data>
+  <data name="LyricsCacheEnabled.Description" xml:space="preserve"><value>按歌曲名称、艺术家和专辑保存成功获取的歌词。对 Sincerus 溯音的歌词和设置采用只读访问。</value></data>
   <data name="LyricsCacheToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>缓存网络歌词</value></data>
   <data name="LyricsCacheFolder.Header" xml:space="preserve"><value>缓存目录</value></data>
-  <data name="LyricsCacheFolder.Description" xml:space="preserve"><value>留空使用映律的应用数据目录。更改目录会保留原位置的缓存。</value></data>
+  <data name="LyricsCacheFolder.Description" xml:space="preserve"><value>留空使用 LightRhymes 映律的应用数据目录。更改目录会保留原位置的缓存。</value></data>
   <data name="LyricsCacheFolderInput.PlaceholderText" xml:space="preserve"><value>默认应用数据目录</value></data>
   <data name="LyricsCacheFolderInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>歌词缓存目录（绝对路径）</value></data>
   <data name="LyricsCacheFolderInvalid" xml:space="preserve"><value>请输入有效的绝对目录路径，此路径目前无法用于缓存。</value></data>

@@ -15,7 +15,7 @@
             <controls:SettingsExpander
                 x:Uid="AppTitleHeader"
                 Description="{x:Bind ViewModel.CopyrightNotice}"
-                HeaderIcon="{ui:BitmapIcon Source=ms-appx:///Assets/Square44x44Logo.targetsize-64_altform-unplated.png, ShowAsMonochrome=False}">
+                HeaderIcon="{ui:BitmapIcon Source=ms-appx:///Assets/AppList.png, ShowAsMonochrome=False}">
                 <TextBlock
                     VerticalAlignment="Center"
                     Text="{x:Bind ViewModel.AppVersion}" />

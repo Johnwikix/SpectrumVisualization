@@ -18,7 +18,7 @@
             <TitleBar.IconSource>
                 <ImageIconSource>
                     <ImageIconSource.ImageSource>
-                        <BitmapImage UriSource="ms-appx:///Assets/Square44x44Logo.targetsize-64_altform-unplated.png" />
+                        <BitmapImage UriSource="ms-appx:///Assets/AppList.png" />
                     </ImageIconSource.ImageSource>
                 </ImageIconSource>
             </TitleBar.IconSource>

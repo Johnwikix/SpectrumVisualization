@@ -142,7 +142,7 @@
     <value>MusicPlayer</value>
   </data>
   <data name="OriginalSound.Header" xml:space="preserve">
-    <value>OriginalSound HQ Player</value>
+    <value>Sincerus — Hi‑Fi Music Player</value>
   </data>
   <data name="PictureOpacity.Header" xml:space="preserve">
     <value>Picture Opacity</value>
@@ -376,11 +376,11 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaFontWeight.Header" xml:space="preserve"><value>Font weight</value></data>
   <data name="FoliaFontWeight.Description" xml:space="preserve"><value>100 is thin; 900 is black.</value></data>
   <data name="FoliaLyricsSource.Header" xml:space="preserve"><value>Song lyrics</value></data>
-  <data name="FoliaLyricsSource.Description" xml:space="preserve"><value>Read lyrics using OriginalSound HQ Player settings, with LightRhymes cache and online matching as fallbacks.</value></data>
+  <data name="FoliaLyricsSource.Description" xml:space="preserve"><value>Read lyrics using Sincerus settings, with LightRhymes cache and online matching as fallbacks.</value></data>
   <data name="FoliaRetry.Content" xml:space="preserve"><value>Match again</value></data>
   <data name="FoliaStatuswaiting" xml:space="preserve"><value>Waiting for a song. Enable system media information in your player.</value></data>
   <data name="FoliaStatusloading" xml:space="preserve"><value>Finding matching lyrics…</value></data>
-  <data name="FoliaStatusReadyOriginalSound" xml:space="preserve"><value>Lyrics ready · OriginalSound HQ Player</value></data>
+  <data name="FoliaStatusReadyOriginalSound" xml:space="preserve"><value>Lyrics ready · Sincerus</value></data>
   <data name="FoliaStatusReadyCache" xml:space="preserve"><value>Lyrics ready · LightRhymes cache</value></data>
   <data name="FoliaStatusReadyOnline" xml:space="preserve"><value>Lyrics ready · Online match</value></data>
   <data name="FoliaStatusReadyPreview" xml:space="preserve"><value>Preview lyrics ready.</value></data>
@@ -515,7 +515,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="ShaderCacheStatusFailed" xml:space="preserve"><value>Cache rebuild failed: {0}</value></data>
   <data name="LyricsCacheTitle.Text" xml:space="preserve"><value>Lyrics cache</value></data>
   <data name="LyricsCacheEnabled.Header" xml:space="preserve"><value>Cache online lyrics</value></data>
-  <data name="LyricsCacheEnabled.Description" xml:space="preserve"><value>Store successful lookups by title, artist and album. OriginalSound lyrics and settings are read only.</value></data>
+  <data name="LyricsCacheEnabled.Description" xml:space="preserve"><value>Store successful lookups by title, artist and album. Access to Sincerus lyrics and settings is read-only.</value></data>
   <data name="LyricsCacheToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Cache online lyrics</value></data>
   <data name="LyricsCacheFolder.Header" xml:space="preserve"><value>Cache folder</value></data>
   <data name="LyricsCacheFolder.Description" xml:space="preserve"><value>Leave empty to use LightRhymes' app data folder. Changing the folder keeps existing files in place.</value></data>
