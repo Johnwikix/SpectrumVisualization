@@ -2,6 +2,10 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-06 修复 Microsoft Store 软件包名称验证
+
+- `Package.appxmanifest` 的软件包显示名称使用已保留的 `LightRhymes`。
+
 ## 2026-12-06 恢复窗口设置的标签页入场动画
 
 - `WindowSettingsPage` 恢复原有 XAML 页切换转场和逐项入场动画，继续在首次选择时加载各标签页。
