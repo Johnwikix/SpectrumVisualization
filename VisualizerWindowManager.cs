@@ -188,7 +188,7 @@ internal sealed class VisualizerWindowManager
     internal void RefreshMachiLocation()
     {
         if (App.IsExiting || FoliaPlaybackService.PreviewEnabled) return;
-        if (!_windows.Exists(static window => window.NeedsMachiLocation))
+        if (_settingsWindow?.NeedsMachiLocation != true && !_windows.Exists(static window => window.NeedsMachiLocation))
         {
             if (_machiLocationTimer is { IsRunning: true })
             {
@@ -258,7 +258,11 @@ internal sealed class VisualizerWindowManager
     {
         if (sender is not SettingsWindow editor) return;
         editor.Closed -= OnSettingsWindowClosed;
-        if (_settingsWindow == editor) _settingsWindow = null;
+        if (_settingsWindow == editor)
+        {
+            _settingsWindow = null;
+            RefreshMachiLocation();
+        }
     }
 
     private static void PlaceSettingsEditor(SettingsWindow editor, RectInt32 work)

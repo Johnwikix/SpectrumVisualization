@@ -38,7 +38,6 @@
                     <SelectorBarItem
                         x:Uid="SettingsSectionGeneral"
                         FontSize="16"
-                        IsSelected="True"
                         Tag="General" />
                     <SelectorBarItem
                         x:Uid="SettingsSectionAurora"
@@ -59,14 +58,16 @@
                 </SelectorBar>
             </ScrollViewer>
         </StackPanel>
-        <controls:SwitchPresenter Grid.Row="1" Value="{x:Bind SectionSelector.SelectedItem.Tag, Mode=OneWay}">
-            <controls:SwitchPresenter.ContentTransitions>
-                <TransitionCollection>
-                    <PopupThemeTransition />
-                </TransitionCollection>
-            </controls:SwitchPresenter.ContentTransitions>
+        <Grid x:Name="SectionLayout" Grid.Row="1">
+            <ContentPresenter x:Name="SectionHost">
+                <ContentPresenter.ContentTransitions>
+                    <TransitionCollection>
+                        <PopupThemeTransition />
+                    </TransitionCollection>
+                </ContentPresenter.ContentTransitions>
+            </ContentPresenter>
             <!--  通用：效果页 / 刷新率 / 音频采样 / 频谱条数 / 外观材质  -->
-            <controls:Case Value="General">
+            <Grid x:Name="GeneralSection" x:Load="False" Visibility="Collapsed">
                 <ScrollView>
                     <StackPanel Margin="{StaticResource SettingsPageContentMargin}">
                         <StackPanel.ChildrenTransitions>
@@ -375,7 +376,7 @@
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="model:FontChoice">
                                         <TextBlock
-                                            FontFamily="{x:Bind Family}"
+                                            FontFamily="{x:Bind Family, TargetNullValue='Segoe UI'}"
                                             Text="{x:Bind DisplayName}"
                                             TextTrimming="CharacterEllipsis" />
                                     </DataTemplate>
@@ -474,7 +475,9 @@
                                 AutomationProperties.AutomationId="RunInBackground"
                                 IsOn="{x:Bind ViewModel.IsRunningBackend, Mode=TwoWay}" />
                         </controls:SettingsCard>
-                        <controls:SettingsCard x:Uid="UsePreciseLocation">
+                        <controls:SettingsCard
+                            x:Uid="UsePreciseLocation"
+                            Description="{x:Bind ViewModel.UsePreciseLocationDescription, Mode=OneWay}">
                             <ToggleSwitch
                                 x:Uid="UsePreciseLocationToggle"
                                 VerticalAlignment="Center"
@@ -502,9 +505,9 @@
                         </controls:SettingsCard>
                     </StackPanel>
                 </ScrollView>
-            </controls:Case>
+            </Grid>
             <!--  Aurora Ring：旋转 / 透明度 / 平滑 / 幅度 / 样式 / 文字  -->
-            <controls:Case Value="Aurora">
+            <Grid x:Name="AuroraSection" x:Load="False" Visibility="Collapsed">
                 <ScrollView>
                     <StackPanel Margin="{StaticResource SettingsPageContentMargin}">
                         <StackPanel.ChildrenTransitions>
@@ -612,9 +615,9 @@
                         </controls:SettingsCard>
                     </StackPanel>
                 </ScrollView>
-            </controls:Case>
+            </Grid>
             <!--  Sonic Topography（仅当前效果为 Sonic 时可见）  -->
-            <controls:Case Value="Sonic">
+            <Grid x:Name="SonicSection" x:Load="False" Visibility="Collapsed">
                 <ScrollView>
                     <StackPanel Margin="{StaticResource SettingsPageContentMargin}">
                         <StackPanel.ChildrenTransitions>
@@ -709,8 +712,8 @@
                         </controls:SettingsCard>
                     </StackPanel>
                 </ScrollView>
-            </controls:Case>
-            <controls:Case Value="Folia">
+            </Grid>
+            <Grid x:Name="FoliaSection" x:Load="False" Visibility="Collapsed">
                 <ScrollView>
                     <StackPanel Margin="{StaticResource SettingsPageContentMargin}" Spacing="4">
                         <TextBlock
@@ -1968,7 +1971,7 @@
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="model:FontChoice">
                                         <TextBlock
-                                            FontFamily="{x:Bind Family}"
+                                            FontFamily="{x:Bind Family, TargetNullValue='Segoe UI'}"
                                             Text="{x:Bind DisplayName}"
                                             TextTrimming="CharacterEllipsis" />
                                     </DataTemplate>
@@ -1997,9 +2000,9 @@
                         </controls:SettingsCard>
                     </StackPanel>
                 </ScrollView>
-            </controls:Case>
+            </Grid>
             <!--  光迹万象（独立 DXR 硬件路径追踪场景页）  -->
-            <controls:Case Value="Rayscape">
+            <Grid x:Name="RayscapeSection" x:Load="False" Visibility="Collapsed">
                 <ScrollView>
                     <StackPanel Margin="{StaticResource SettingsPageContentMargin}" Spacing="4">
                         <StackPanel.ChildrenTransitions>
@@ -2163,6 +2166,21 @@
                                     </ComboBox>
                                 </controls:SettingsCard>
                                 <controls:SettingsCard
+                                    x:Uid="FoliaMachiDlssPreset"
+                                    IsEnabled="{x:Bind ViewModel.FoliaMachiDlssPresetEnabled, Mode=OneWay}">
+                                    <ComboBox
+                                        x:Uid="GpuDlssPresetCombo"
+                                        Width="220"
+                                        AutomationProperties.AutomationId="FoliaMachiDlssPreset"
+                                        SelectedIndex="{x:Bind ViewModel.FoliaMachiDlssPresetIndex, Mode=TwoWay}">
+                                        <ComboBoxItem x:Uid="FoliaMachiDlssPresetInherit" />
+                                        <ComboBoxItem Content="J" />
+                                        <ComboBoxItem Content="K" />
+                                        <ComboBoxItem Content="L" />
+                                        <ComboBoxItem Content="M" />
+                                    </ComboBox>
+                                </controls:SettingsCard>
+                                <controls:SettingsCard
                                     x:Uid="GpuRenderScale"
                                     IsEnabled="{x:Bind ViewModel.FoliaMachiGpuQualityOverride, Mode=OneWay}">
                                     <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="12">
@@ -2186,7 +2204,7 @@
                         </controls:SettingsExpander>
                     </StackPanel>
                 </ScrollView>
-            </controls:Case>
-        </controls:SwitchPresenter>
+            </Grid>
+        </Grid>
     </Grid>
 </UserControl>

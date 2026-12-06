@@ -63,6 +63,10 @@ public sealed partial class SettingsWindow : WindowEx
 
     internal bool CanEditWindow(MainWindow window) => !_closed && _windows.IsOpen(window);
 
+    internal bool NeedsMachiLocation => _editor is { NeedsMachiLocation: true } editor && CanEditWindow(editor.Target);
+
+    internal void RefreshMachiLocation() => _windows.RefreshMachiLocation();
+
     internal void SelectWindow(MainWindow window)
     {
         if (CanEditWindow(window) && _windowItems.TryGetValue(window, out var item)) Navigate(item, window);
@@ -119,6 +123,7 @@ public sealed partial class SettingsWindow : WindowEx
             if (ReferenceEquals(PageHost.Content, _managementPage)) _managementPage?.CancelPendingConfirmation();
             _editor = page as WindowSettingsPage;
             PageHost.Content = page;
+            RefreshMachiLocation();
         }
 
         if (!ReferenceEquals(Navigation.SelectedItem, item)) Navigation.SelectedItem = item;

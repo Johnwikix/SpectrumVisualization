@@ -190,6 +190,7 @@ namespace WinExSpectrumTest.Service
             runtime.SonicResponseRange = settings.SonicResponseRange;
             runtime.GpuQuality = GpuQualitySettings.FromSaved(settings);
             runtime.FoliaMachiGpuQuality = new(settings.FoliaMachiRenderScalePercent, settings.FoliaMachiAntiAliasing);
+            runtime.FoliaMachiDlssPreset = settings.FoliaMachiDlssPreset;
             runtime.FoliaMachiGpuQualityOverride = settings.FoliaMachiGpuQualityOverride;
             runtime.SonicGridSize = settings.SonicGridSize;
             runtime.SonicIdleWaveEnabled = settings.SonicIdleWaveEnabled;
@@ -304,6 +305,7 @@ namespace WinExSpectrumTest.Service
                 FoliaMachiNeonStrength = runtime.FoliaMachiNeonStrength,
                 FoliaMachiGpuQualityOverride = runtime.FoliaMachiGpuQualityOverride,
                 FoliaMachiAntiAliasing = runtime.FoliaMachiGpuQuality.AntiAliasing,
+                FoliaMachiDlssPreset = runtime.FoliaMachiDlssPreset,
                 FoliaMachiRenderScalePercent = runtime.FoliaMachiGpuQuality.RenderScalePercent,
                 FoliaMetaphorNegative = runtime.FoliaMetaphorNegative,
                 FoliaNebbiaBehind = runtime.FoliaNebbiaBehind,

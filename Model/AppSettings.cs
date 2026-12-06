@@ -279,15 +279,22 @@ namespace WinExSpectrumTest.Model
         }
 
         private GpuQualitySettings _foliaMachiGpuQuality = new(MachiDefaultRenderScalePercent, MachiDefaultAntiAliasing);
-        // Store the two local choices. The DLSS model preset is shared with the global profile.
+        // The optional local DLSS preset is stored separately so it can inherit the global choice.
         public GpuQualitySettings FoliaMachiGpuQuality
         {
             get => _foliaMachiGpuQuality;
             set => Set(ref _foliaMachiGpuQuality, (value with { DlssPreset = GpuQualitySettings.Default.DlssPreset }).Normalize(allowAutoSuperResolution: true));
         }
 
+        private string? _foliaMachiDlssPreset;
+        public string? FoliaMachiDlssPreset
+        {
+            get => _foliaMachiDlssPreset;
+            set => Set(ref _foliaMachiDlssPreset, value is null ? null : GpuQualitySettings.NormalizeDlssPreset(value));
+        }
+
         public GpuQualitySettings EffectiveFoliaMachiGpuQuality => FoliaMachiGpuQualityOverride
-            ? FoliaMachiGpuQuality with { DlssPreset = GpuDlssPreset }
+            ? FoliaMachiGpuQuality with { DlssPreset = FoliaMachiDlssPreset ?? GpuDlssPreset }
             : GpuQuality;
 
         // Sonic Topography effect settings.

@@ -29,6 +29,14 @@ internal sealed class MachiLocationService
     private MachiLocationService() { }
 
     internal MachiObserver? Current => Volatile.Read(ref _position)?.Observer;
+    internal event Action? PositionChanged;
+
+    private void PublishPosition(MachiObserver? observer)
+    {
+        if (Current == observer) return;
+        Volatile.Write(ref _position, observer is { } position ? new(position) : null);
+        PositionChanged?.Invoke();
+    }
 
     internal void Refresh()
     {
@@ -88,16 +96,16 @@ internal sealed class MachiLocationService
             var point = fix.Coordinate.Point.Position;
             if (point.Latitude is >= -90 and <= 90 && point.Longitude is >= -180 and <= 180)
             {
-                Volatile.Write(ref _position, new(new MachiObserver(point.Latitude, point.Longitude)));
+                PublishPosition(new MachiObserver(point.Latitude, point.Longitude));
                 delay = RefreshMilliseconds;
                 return;
             }
-            Volatile.Write(ref _position, null);
+            PublishPosition(null);
         }
         catch (Exception error)
         {
             if (token.IsCancellationRequested) return;
-            Volatile.Write(ref _position, null);
+            PublishPosition(null);
             if (error is UnauthorizedAccessException || error.HResult == unchecked((int)0x80070005))
                 _accessAllowed = false;
             AppLog.Info($"Rayscape location unavailable (0x{error.HResult:X8}).");
@@ -114,7 +122,7 @@ internal sealed class MachiLocationService
         _cancellation?.Cancel();
         _nextAttempt = 0;
         _nextBackgroundAccessCheck = 0;
-        Volatile.Write(ref _position, null);
+        PublishPosition(null);
     }
 
     internal async Task StopAsync()

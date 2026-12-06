@@ -231,6 +231,21 @@ public partial class SettingViewModel
         }
     }
 
+    private bool IsMachiDlssSelected => _settings.EffectiveFoliaMachiGpuQuality.AntiAliasing is "dlss" ||
+        (_settings.EffectiveFoliaMachiGpuQuality.AntiAliasing is GpuQualitySettings.AutoSuperResolution && GpuDlssAvailable);
+
+    public bool FoliaMachiDlssPresetEnabled => FoliaMachiGpuQualityOverride && IsMachiDlssSelected;
+
+    public int FoliaMachiDlssPresetIndex
+    {
+        get => _settings.FoliaMachiDlssPreset is { } preset ? GetDlssPresetIndex(preset) + 1 : 0;
+        set
+        {
+            if (_isInitialized && FoliaMachiDlssPresetEnabled && value is >= 0 and <= 4)
+                _settings.FoliaMachiDlssPreset = value == 0 ? null : GetDlssPreset(value - 1);
+        }
+    }
+
     public double FoliaMachiRenderScale
     {
         get => _settings.EffectiveFoliaMachiGpuQuality.RenderScalePercent;
@@ -249,10 +264,17 @@ public partial class SettingViewModel
         _isInitialized = false;
         OnPropertyChanged(nameof(FoliaMachiGpuQualityOverride));
         OnPropertyChanged(nameof(FoliaMachiAntiAliasingIndex));
+        NotifyFoliaMachiDlssPreset();
         OnPropertyChanged(nameof(FoliaMachiRenderScale));
         OnPropertyChanged(nameof(FoliaMachiRenderScaleLabel));
-        OnPropertyChanged(nameof(GpuDlssSelected));
         _isInitialized = initialized;
+    }
+
+    private void NotifyFoliaMachiDlssPreset()
+    {
+        OnPropertyChanged(nameof(FoliaMachiDlssPresetIndex));
+        OnPropertyChanged(nameof(FoliaMachiDlssPresetEnabled));
+        OnPropertyChanged(nameof(GpuDlssSelected));
     }
 
     public bool FoliaMachiMotion

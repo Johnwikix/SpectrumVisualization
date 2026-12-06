@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -12,6 +13,7 @@ namespace WinExSpectrumTest.View;
 public sealed partial class WindowSettingsPage : UserControl
 {
     private readonly SettingsWindow _owner;
+    private readonly Dictionary<string, Grid> _sections = [];
     private string? _lyricsCacheFolderBeforeEdit;
     private ContentDialog? _dialog;
 
@@ -22,17 +24,50 @@ public sealed partial class WindowSettingsPage : UserControl
         ViewModel = target.ViewModel;
         InitializeComponent();
         RefreshTitle();
+        SelectorBarItem selected = SectionSelector.Items[0];
         foreach (SelectorBarItem item in SectionSelector.Items)
         {
             if (item.Tag is not string tag || tag != section) continue;
-            SectionSelector.SelectedItem = item;
+            selected = item;
             break;
         }
+        SectionSelector.SelectedItem = selected;
+        Loaded += OnLoaded;
+        SectionSelector.SelectionChanged += OnSectionSelectionChanged;
     }
 
     public SettingViewModel? ViewModel { get; private set; }
     internal MainWindow Target { get; }
     internal string? Section => SectionSelector.SelectedItem?.Tag as string;
+    internal bool NeedsMachiLocation => Section == "General" && Target.Settings.UsePreciseLocation;
+
+    private void OnLoaded(object sender, RoutedEventArgs args)
+    {
+        Loaded -= OnLoaded;
+        ShowSelectedSection();
+    }
+
+    private void OnSectionSelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        CommitPendingInput();
+        ShowSelectedSection();
+        _owner.RefreshMachiLocation();
+    }
+
+    private void ShowSelectedSection()
+    {
+        if (Section is not { } section) return;
+        if (!_sections.TryGetValue(section, out var content))
+        {
+            // Realize this section before moving it to the presenter that runs the XAML transition.
+            if (FindName(section + "Section") is not Grid deferred) return;
+            SectionLayout.Children.Remove(deferred);
+            deferred.Visibility = Visibility.Visible;
+            _sections.Add(section, deferred);
+            content = deferred;
+        }
+        if (!ReferenceEquals(SectionHost.Content, content)) SectionHost.Content = content;
+    }
 
     internal void RefreshTitle() => WindowHeading.Text = Target.Title;
 
@@ -53,6 +88,8 @@ public sealed partial class WindowSettingsPage : UserControl
 
     internal void Disconnect()
     {
+        Loaded -= OnLoaded;
+        SectionSelector.SelectionChanged -= OnSectionSelectionChanged;
         ViewModel = null;
         if (_dialog is { } dialog)
         {

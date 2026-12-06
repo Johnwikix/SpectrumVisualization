@@ -475,7 +475,7 @@ public sealed partial class CanvasPanel : UserControl
         if (name is nameof(AppSettings.AuroraLyricsEnabled) or nameof(AppSettings.SonicLyricsEnabled)) { ApplyActivity(); return; }
         if (name == nameof(AppSettings.RefreshRate)) { ChangeRefreshRate(); return; }
         if (name is nameof(AppSettings.FoliaMachiGpuQualityOverride) or nameof(AppSettings.FoliaMachiGpuQuality)
-            or nameof(AppSettings.FoliaMachiDenoiser))
+            or nameof(AppSettings.FoliaMachiDlssPreset) or nameof(AppSettings.FoliaMachiDenoiser))
         {
             if (_activeId == Effects.Rayscape.RayscapeGpuEffect.EffectId) ConfigureGpu();
             return;

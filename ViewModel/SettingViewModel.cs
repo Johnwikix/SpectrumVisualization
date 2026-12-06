@@ -3,10 +3,13 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Dispatching;
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.Threading.Tasks;
+using Microsoft.Windows.ApplicationModel.Resources;
 using Windows.UI;
 using WinExSpectrumTest.Model;
 using WinExSpectrumTest.Service;
+using WinExSpectrumTest.Services;
 
 namespace WinExSpectrumTest.ViewModel
 {
@@ -293,6 +296,27 @@ namespace WinExSpectrumTest.ViewModel
             get => _settings.UsePreciseLocation;
             set { if (_isInitialized) _settings.UsePreciseLocation = value; }
         }
+
+        public string UsePreciseLocationDescription
+        {
+            get
+            {
+                var resources = new ResourceLoader();
+                string description = resources.GetString("PreciseLocationDescription");
+                if (!UsePreciseLocation) return description;
+
+                string status = MachiLocationService.Shared.Current is { } observer
+                    ? string.Format(CultureInfo.CurrentCulture, resources.GetString("PreciseLocationCurrent"),
+                        observer.Latitude, observer.Longitude)
+                    : resources.GetString("PreciseLocationPending");
+                return description + "\n" + status;
+            }
+        }
+
+        private void OnMachiPositionChanged()
+        {
+            if (!_disposed && UsePreciseLocation) OnPropertyChanged(nameof(UsePreciseLocationDescription));
+        }
         private float _refreshRate = 60.0f;
         private float[] _refreshRates = [];
         public string[] RefreshRateChoices { get; private set; } = [];
@@ -460,21 +484,19 @@ namespace WinExSpectrumTest.ViewModel
         /// <summary>Gets or sets the explicitly requested DLSS model.</summary>
         public int GpuDlssPresetIndex
         {
-            get => _settings.GpuDlssPreset switch { "j" => 0, "l" => 2, "m" => 3, _ => 1 };
+            get => GetDlssPresetIndex(_settings.GpuDlssPreset);
             set
             {
                 if (_isInitialized && value is >= 0 and <= 3)
-                    _settings.GpuDlssPreset = value switch { 0 => "j", 2 => "l", 3 => "m", _ => "k" };
+                    _settings.GpuDlssPreset = GetDlssPreset(value);
             }
         }
 
+        private static int GetDlssPresetIndex(string preset) => preset switch { "j" => 0, "l" => 2, "m" => 3, _ => 1 };
+        private static string GetDlssPreset(int index) => index switch { 0 => "j", 2 => "l", 3 => "m", _ => "k" };
+
         public bool GpuDlssSelected => _settings.GpuAntiAliasing == "dlss" ||
-            _settings.EffectiveFoliaMachiGpuQuality.AntiAliasing switch
-            {
-                "dlss" => true,
-                GpuQualitySettings.AutoSuperResolution => GpuDlssAvailable,
-                _ => false
-            };
+            (_settings.FoliaMachiDlssPreset is null && IsMachiDlssSelected);
         public bool GpuXeSSAvailable => _owner.Reconstruction.Supports(Rendering.ReconstructionMode.XeSS);
         public bool GpuFsrAvailable => _owner.Reconstruction.Supports(Rendering.ReconstructionMode.Fsr);
         public bool GpuDlssAvailable => _owner.Reconstruction.Supports(Rendering.ReconstructionMode.Dlss);
@@ -507,6 +529,7 @@ namespace WinExSpectrumTest.ViewModel
             OnPropertyChanged(nameof(GpuXeSSAvailable));
             OnPropertyChanged(nameof(GpuFsrAvailable));
             OnPropertyChanged(nameof(GpuDlssAvailable));
+            OnPropertyChanged(nameof(FoliaMachiDlssPresetEnabled));
             OnPropertyChanged(nameof(GpuDlssSelected));
             OnPropertyChanged(nameof(GpuReconstructionStatus));
         }
@@ -660,6 +683,7 @@ namespace WinExSpectrumTest.ViewModel
             _owner.HdrStatus.Changed += OnHdrStatusChanged;
             _owner.Reconstruction.Changed += OnReconstructionChanged;
             _analyzer.SampleRateChanged += OnSampleRateChanged;
+            MachiLocationService.Shared.PositionChanged += OnMachiPositionChanged;
         }
 
         private void OnSampleRateChanged()
@@ -693,6 +717,7 @@ namespace WinExSpectrumTest.ViewModel
             _owner.FoliaPlayback.Changed -= OnFoliaStatusChanged;
             _owner.HdrStatus.Changed -= OnHdrStatusChanged;
             _owner.Reconstruction.Changed -= OnReconstructionChanged;
+            MachiLocationService.Shared.PositionChanged -= OnMachiPositionChanged;
         }
 
         private void OnSettingsChanged(string name)
@@ -732,6 +757,8 @@ namespace WinExSpectrumTest.ViewModel
                 if (name == nameof(AppSettings.FoliaTheme)) NotifyFoliaThemeSettings();
                 if (name is nameof(AppSettings.FoliaMachiGpuQualityOverride) or nameof(AppSettings.FoliaMachiGpuQuality))
                     NotifyFoliaMachiQuality();
+                else if (name == nameof(AppSettings.FoliaMachiDlssPreset))
+                    NotifyFoliaMachiDlssPreset();
                 else if (name == nameof(AppSettings.FoliaMachiDenoiser))
                     OnPropertyChanged(nameof(FoliaMachiDenoiserIndex));
                 else
@@ -757,7 +784,13 @@ namespace WinExSpectrumTest.ViewModel
                 OnPropertyChanged(nameof(HdrPeakLabel));
                 return;
             }
-            if (name is nameof(AppSettings.ShowDebugOverlay) or nameof(AppSettings.VerticalSyncEnabled) or nameof(AppSettings.UsePreciseLocation))
+            if (name == nameof(AppSettings.UsePreciseLocation))
+            {
+                OnPropertyChanged(nameof(UsePreciseLocation));
+                OnPropertyChanged(nameof(UsePreciseLocationDescription));
+                return;
+            }
+            if (name is nameof(AppSettings.ShowDebugOverlay) or nameof(AppSettings.VerticalSyncEnabled))
             {
                 OnPropertyChanged(name);
                 return;
@@ -829,6 +862,7 @@ namespace WinExSpectrumTest.ViewModel
             RefreshRate = _settings.RefreshRate;
             OnPropertyChanged(nameof(VerticalSyncEnabled));
             OnPropertyChanged(nameof(UsePreciseLocation));
+            OnPropertyChanged(nameof(UsePreciseLocationDescription));
             OnPropertyChanged(nameof(ShowDebugOverlay));
             OnPropertyChanged(nameof(SampleRate));
             BarCount = Math.Clamp(_settings.BarCount, 128, 512);

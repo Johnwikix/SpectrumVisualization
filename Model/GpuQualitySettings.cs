@@ -19,7 +19,9 @@ public readonly record struct GpuQualitySettings(int RenderScalePercent, string 
             AutoSuperResolution when allowAutoSuperResolution => AutoSuperResolution,
             _ => "fxaa"
         },
-        DlssPreset is "j" or "k" or "l" or "m" ? DlssPreset : "k");
+        NormalizeDlssPreset(DlssPreset));
+
+    internal static string NormalizeDlssPreset(string preset) => preset is "j" or "k" or "l" or "m" ? preset : "k";
 
     /// <summary>Gets whether the selection requests temporal reconstruction.</summary>
     public bool IsTemporal => AntiAliasing is "xess" or "fsr" or "dlss" or AutoSuperResolution;
