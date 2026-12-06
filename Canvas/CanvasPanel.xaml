@@ -9,6 +9,22 @@
     mc:Ignorable="d">
 
     <Grid x:Name="RenderHost">
+        <Border x:Name="MachiStatusCard" Margin="12" Padding="12,8" CornerRadius="8"
+            HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360"
+            Canvas.ZIndex="5" IsHitTestVisible="False" Visibility="Collapsed"
+            Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ProgressRing x:Name="MachiLoadingRing" Width="18" Height="18"
+                    IsActive="False" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
+                <TextBlock x:Name="MachiStatusText" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap"
+                    Foreground="{ThemeResource TextFillColorPrimaryBrush}" AutomationProperties.LiveSetting="Polite" />
+            </Grid>
+        </Border>
         <Border Margin="12" Padding="12,8" CornerRadius="8" HorizontalAlignment="Left" VerticalAlignment="Top"
             Canvas.ZIndex="10" IsHitTestVisible="False" MaxWidth="680"
             Background="{ThemeResource LayerFillColorDefaultBrush}"

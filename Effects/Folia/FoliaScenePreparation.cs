@@ -142,14 +142,14 @@ internal sealed class FoliaScenePreparation : IDisposable
     private FoliaSceneRequest _atlasRequest, _planRequest, _italicRequest;
     private bool _hasItalicRequest;
     private FoliaModePlan? _plan;
-    private FoliaMachi? _machiPreviewAsset;
+    private FoliaMachi? _machiGeometry;
     private (byte[]? Pixels, int Width, int Height) _cover;
     private Vector3[] _colors = [];
     private readonly FoliaThemeResolver _themes = new();
 
     internal bool HasReady => Volatile.Read(ref _ready) != null;
     internal FoliaPreparedScene? TakeReady() => Interlocked.Exchange(ref _ready, null);
-    internal FoliaMachi? MachiPreviewAsset => Volatile.Read(ref _machiPreviewAsset);
+    internal FoliaMachi? MachiGeometry => Volatile.Read(ref _machiGeometry);
 
     internal void Request(in FoliaSceneRequest request)
     {
@@ -157,7 +157,7 @@ internal sealed class FoliaScenePreparation : IDisposable
         {
             if (_stopped) return;
             _pending = request;
-            if (request.Mode != "machi") Volatile.Write(ref _machiPreviewAsset, null);
+            if (request.Mode != "machi") Volatile.Write(ref _machiGeometry, null);
             // Late album art must not cancel/restart expensive glyph preparation for the same text.
             if (_working is not { } working || !FoliaSceneRequest.SameText(working.Song, request.Song)
                 || working.Family != request.Family || working.Weight != request.Weight || working.SubtitleFamily != request.SubtitleFamily || working.Mode != request.Mode
@@ -246,12 +246,11 @@ internal sealed class FoliaScenePreparation : IDisposable
                 if (sceneId != null)
                 {
                     machi = FoliaMachi.Load(sceneId, token);
-                    // The preview can draw geometry as soon as it is decoded. Glyph preparation and
-                    // the final render plan still complete on this worker before the DXR scene installs.
+                    // DXR can build its scene resources while this worker prepares the glyphs.
                     lock (_gate)
                     {
                         token.ThrowIfCancellationRequested();
-                        Volatile.Write(ref _machiPreviewAsset, machi);
+                        Volatile.Write(ref _machiGeometry, machi);
                     }
                 }
                 var theme = request.Theme ?? FoliaThemeSettings.Default;
@@ -401,7 +400,7 @@ internal sealed class FoliaScenePreparation : IDisposable
         // The owning render worker calls this after its frame barrier. CPU preparation never
         // dispatches to UI or waits for rendering, so joining here has no circular dependency.
         work?.GetAwaiter().GetResult();
-        _machiPreviewAsset = null;
+        _machiGeometry = null;
         Interlocked.Exchange(ref _ready, null)?.Dispose();
         _atlas?.Dispose();
         _atlas = null;

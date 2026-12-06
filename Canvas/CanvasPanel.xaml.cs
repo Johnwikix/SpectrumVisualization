@@ -1,6 +1,8 @@
 using Microsoft.Graphics.Canvas.UI.Xaml;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.Windows.ApplicationModel.Resources;
 using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
@@ -8,6 +10,7 @@ using WinExSpectrumTest.Audio;
 using WinExSpectrumTest.Backdrop;
 using WinExSpectrumTest.Control;
 using WinExSpectrumTest.Effects;
+using WinExSpectrumTest.Effects.Rayscape;
 using WinExSpectrumTest.Model;
 using WinExSpectrumTest.Rendering;
 using WinExSpectrumTest.Service;
@@ -33,6 +36,8 @@ public sealed partial class CanvasPanel : UserControl
     private AuroraRingEffect? _aurora;
     private GpuPanel? _gpu;
     private EffectDescriptor? _activeGpuEffect;
+    private MachiFrameStatus _machiFrameStatus;
+    private DispatcherQueueTimer? _machiLoadingTimer;
     private SonicMediaViewModel? _media;
     private SonicMediaCard? _card;
     private LyricSubtitleViewModel? _sonicLyrics;
@@ -138,6 +143,7 @@ public sealed partial class CanvasPanel : UserControl
             {
                 attempted = _requestedId;
                 _switching = true;
+                UpdateMachiFrameStatus();
                 DebugOverlay.SetActive(false);
                 PauseAurora();
                 _media?.SetActive(false);
@@ -156,7 +162,11 @@ public sealed partial class CanvasPanel : UserControl
                 {
                     ReleaseAuroraHost();
                     EnsureGpuHost();
-                    _activeGpuEffect = EffectRegistry.BindGpu(id, _settings, _foliaPlayback.State);
+                    if (_activeId != id)
+                    {
+                        _activeGpuEffect = EffectRegistry.BindGpu(id, _settings, _foliaPlayback.State);
+                        _machiFrameStatus = MachiFrameStatus.None;
+                    }
                     _activeId = id;
                     _hdrStatus.Set(_gpu!.LastOutputMode);
                 }
@@ -231,6 +241,7 @@ public sealed partial class CanvasPanel : UserControl
         var gpu = new GpuPanel(DebugOverlay.Statistics, _reconstruction, _diagnostics);
         RenderHost.Children.Insert(0, gpu);
         gpu.OutputChanged += OnGpuOutputChanged;
+        gpu.MachiFrameStatusChanged += OnMachiFrameStatusChanged;
         _gpu = gpu;
     }
 
@@ -312,6 +323,7 @@ public sealed partial class CanvasPanel : UserControl
         var sonicLyricsOverlay = _sonicLyricsOverlay;
         _gpu = null;
         _activeGpuEffect = null;
+        _machiFrameStatus = MachiFrameStatus.None;
         _media = null;
         _card = null;
         _sonicLyrics = null;
@@ -322,6 +334,7 @@ public sealed partial class CanvasPanel : UserControl
             // effect must create a new host after this one has finished stopping.
             _activeId = null;
             gpu.OutputChanged -= OnGpuOutputChanged;
+            gpu.MachiFrameStatusChanged -= OnMachiFrameStatusChanged;
             gpu.Visibility = Visibility.Collapsed;
             try { await gpu.StopAsync(); }
             catch (Exception ex) { App.WriteCrashLog("GPU host shutdown", ex.Message, ex); }
@@ -350,6 +363,55 @@ public sealed partial class CanvasPanel : UserControl
     private void OnGpuOutputChanged(HdrOutputMode mode)
     {
         if (!_disposed && EffectRegistry.Resolve(_activeId).Host == EffectHost.Gpu) _hdrStatus.Set(mode);
+    }
+
+    private bool CanShowMachiStatus => _loaded && CanRender && _activeId == RayscapeGpuEffect.EffectId;
+
+    private void OnMachiFrameStatusChanged(MachiFrameStatus status)
+    {
+        _machiFrameStatus = status;
+        UpdateMachiFrameStatus();
+    }
+
+    private void UpdateMachiFrameStatus()
+    {
+        if (CanShowMachiStatus && _machiFrameStatus == MachiFrameStatus.Loading)
+        {
+            if (MachiLoadingRing.IsActive) return;
+            MachiStatusCard.Visibility = Visibility.Collapsed;
+            if (_machiLoadingTimer == null)
+            {
+                _machiLoadingTimer = DispatcherQueue.CreateTimer();
+                _machiLoadingTimer.IsRepeating = false;
+                _machiLoadingTimer.Interval = TimeSpan.FromMilliseconds(300);
+                _machiLoadingTimer.Tick += OnMachiLoadingDelay;
+            }
+            if (!_machiLoadingTimer.IsRunning) _machiLoadingTimer.Start();
+            return;
+        }
+
+        _machiLoadingTimer?.Stop();
+        string? message = CanShowMachiStatus ? _machiFrameStatus switch
+        {
+            MachiFrameStatus.Unsupported => "MachiRequiresDxr",
+            MachiFrameStatus.Failed => "MachiFrameFailed",
+            _ => null
+        } : null;
+        ShowMachiStatus(message);
+    }
+
+    private void OnMachiLoadingDelay(DispatcherQueueTimer sender, object args)
+    {
+        if (CanShowMachiStatus && _machiFrameStatus == MachiFrameStatus.Loading)
+            ShowMachiStatus("MachiFrameLoading", loading: true);
+    }
+
+    private void ShowMachiStatus(string? message, bool loading = false)
+    {
+        MachiLoadingRing.IsActive = loading;
+        MachiLoadingRing.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
+        MachiStatusCard.Visibility = message == null ? Visibility.Collapsed : Visibility.Visible;
+        if (message != null) MachiStatusText.Text = new ResourceLoader().GetString(message);
     }
 
     private double CurrentDpiScale()
@@ -425,6 +487,7 @@ public sealed partial class CanvasPanel : UserControl
         UpdateSonicLyricsLayout();
         _sonicLyrics?.SetActive(sonicLyrics && render);
         UpdateDebugOverlay();
+        UpdateMachiFrameStatus();
     }
 
     private void UpdateCaptureActivity()
@@ -544,6 +607,8 @@ public sealed partial class CanvasPanel : UserControl
     private async Task StopCoreAsync()
     {
         _disposed = true;
+        UpdateMachiFrameStatus();
+        if (_machiLoadingTimer != null) _machiLoadingTimer.Tick -= OnMachiLoadingDelay;
         UpdateCaptureActivity();
         _sonicLyrics?.SetActive(false);
         _foliaPlayback.SetActive(false);

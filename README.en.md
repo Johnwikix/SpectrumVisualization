@@ -56,7 +56,7 @@
 - **Time of day and weather** offer device-clock, four-minute day–night and fixed-time modes, with clear skies, rain, snow and fog. The Sun and Moon follow separate tracks based on the device date. **Use precise location** under **General → Advanced** is off by default. When enabled, dynamic time modes can use Windows coordinates, held in memory. Otherwise the scene uses 30° N and the central meridian of the system's standard time zone.
 - **Denoising** defaults to Auto, which prefers DLSS Ray Reconstruction on supported hardware and uses NRD elsewhere. You can also select NRD, DLSS Ray Reconstruction or no denoising. Ray Reconstruction failures can fall back to NRD.
 - **Separate quality settings** are enabled by default at **67% render scale**. With NRD or no denoising, anti-aliasing automatically selects DLSS, FSR 3.1 or XeSS according to GPU support, with FXAA as a fallback. Saved choices take precedence.
-- **Lens and sampling controls** offer 28–105 mm focal length (55 mm by default), 1–16 samples per pixel (1 by default) and a maximum of 1–32 bounces (8 by default). Dispersion, depth of field and bloom have individual toggles. A geometry preview can display the selected scene while path-tracing resources load.
+- **Lens and sampling controls** offer 28–105 mm focal length (55 mm by default), 1–16 samples per pixel (1 by default) and a maximum of 1–32 bounces (8 by default). Dispersion, depth of field and bloom have individual toggles. Each scene starts with its first DXR frame, with a loading indicator if preparation takes longer.
 
 ### Lyrics matching and GPU glyphs
 

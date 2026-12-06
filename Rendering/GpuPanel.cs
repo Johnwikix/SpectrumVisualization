@@ -5,6 +5,8 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using WinExSpectrumTest.Audio;
+using WinExSpectrumTest.Effects;
+using WinExSpectrumTest.Effects.Rayscape;
 using WinRT;
 
 namespace WinExSpectrumTest.Rendering;
@@ -20,7 +22,9 @@ internal sealed partial class GpuPanel : SwapChainPanel
     private int _bufferWidth, _bufferHeight;
     private int _requestedWidth, _requestedHeight;
     private double _dpiScale = 1;
+    private EffectDescriptor? _requestedEffect;
     public event Action<HdrOutputMode>? OutputChanged;
+    internal event Action<MachiFrameStatus>? MachiFrameStatusChanged;
     public HdrOutputMode LastOutputMode { get; private set; } = HdrOutputMode.Starting;
 
     private readonly RenderDebugStatistics _debug;
@@ -41,6 +45,7 @@ internal sealed partial class GpuPanel : SwapChainPanel
     public void Configure(SpectrumAnalyzer analyzer, nint hwnd, GpuRenderSettings settings, double dpiScale)
     {
         if (_stopping) return;
+        _requestedEffect = settings.Effect;
         _requestedWidth = settings.Width;
         _requestedHeight = settings.Height;
         _dpiScale = dpiScale;
@@ -52,7 +57,7 @@ internal sealed partial class GpuPanel : SwapChainPanel
             ApplySurfaceSize();
             _native = GetNative(this);
             _renderer = new GpuRenderer(analyzer, hwnd, BindFromWorker, PublishFromWorker, settings,
-                PublishReconstructionFromWorker, _debug, App.ShaderWarmup, _diagnostics);
+                PublishReconstructionFromWorker, _debug, App.ShaderWarmup, _diagnostics, PublishMachiStatusFromWorker);
             try { _renderer.Start(); }
             catch (global::System.Exception caughtException)
             {
@@ -98,6 +103,15 @@ internal sealed partial class GpuPanel : SwapChainPanel
         DispatcherQueue.TryEnqueue(() =>
         {
             if (!_stopping) _reconstruction.Set(status);
+        });
+    }
+
+    private void PublishMachiStatusFromWorker(EffectDescriptor effect, MachiFrameStatus status)
+    {
+        if (effect.Id != RayscapeGpuEffect.EffectId) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_stopping && ReferenceEquals(_requestedEffect, effect)) MachiFrameStatusChanged?.Invoke(status);
         });
     }
 

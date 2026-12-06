@@ -2,6 +2,16 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-06 调整托盘菜单顺序
+
+- `NotifyIconControl.xaml` 将「新建窗口」移到「设置」上方，并在「设置」上下各加一条分隔线。
+
+## 2026-12-06 光迹万象直接显示 DXR 首帧
+
+- `RayscapeGpuEffect` 移除启动几何预览，保留几何和光追管线并行准备，直接呈现当前场景的 DXR 首帧。
+- `GpuGraphics` 在启动期 NRD 不可用时，允许自动和 DLSS 光线重建模式在首帧前等待厂商初始化完成再试。
+- `CanvasPanel` 在等待超过 300 毫秒时显示渲染进度提示，并在显卡不支持 DXR 或渲染失败时显示状态。
+
 ## 2026-12-06 修复 Microsoft Store 软件包名称验证
 
 - `Package.appxmanifest` 的软件包显示名称使用已保留的 `LightRhymes`。

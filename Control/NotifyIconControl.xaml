@@ -8,16 +8,18 @@
     <UserControl.ContextFlyout>
         <MenuFlyout x:Name="TrayMenu" ShouldConstrainToRootBounds="False">
             <MenuFlyoutSeparator x:Name="WindowCommandsSeparator" />
-            <MenuFlyoutItem x:Name="SettingsItem" x:Uid="TraySettingsItem">
-                <MenuFlyoutItem.Icon>
-                    <FontIcon Glyph="&#xE713;" />
-                </MenuFlyoutItem.Icon>
-            </MenuFlyoutItem>
             <MenuFlyoutItem x:Name="CreateWindowItem" x:Uid="TrayCreateWindowItem">
                 <MenuFlyoutItem.Icon>
                     <FontIcon Glyph="&#xE710;" />
                 </MenuFlyoutItem.Icon>
             </MenuFlyoutItem>
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="SettingsItem" x:Uid="TraySettingsItem">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE713;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutSeparator />
             <MenuFlyoutItem x:Name="ExitItem" x:Uid="Exit">
                 <MenuFlyoutItem.Icon>
                     <FontIcon Glyph="&#xE89F;" />

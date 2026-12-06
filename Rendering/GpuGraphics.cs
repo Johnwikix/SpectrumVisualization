@@ -20,6 +20,7 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
 {
     private const Format OutputFormat = Format.R10G10B10A2_UNorm;
     private readonly Action<nint, int, int> _bind;
+    private readonly Action<MachiFrameStatus>? _publishMachiFrameStatus;
     private GraphicsDevice _compute = null!;
     private GpuDeviceLease? _deviceLease;
     private ID3D12Device _device = null!;
@@ -108,9 +109,10 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
 
     public GpuGraphics(SpectrumAnalyzer analyzer, Action<nint, int, int> bind, int width, int height,
         Func<IGpuVisualizerEffect> factory, GpuSceneOptions options, bool requestTearing = true,
-        bool deferReconstruction = false)
+        bool deferReconstruction = false, Action<MachiFrameStatus>? publishMachiFrameStatus = null)
     {
         _bind = bind;
+        _publishMachiFrameStatus = publishMachiFrameStatus;
         _analyzer = analyzer;
         _options = options;
         _effectFactory = factory;
@@ -237,7 +239,8 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
     /// <summary>Returns true when vendor initialization becomes available on the live worker.</summary>
     internal bool CompleteWarmup(GpuShaderWarmup warmup)
     {
-        if (!_reconstructionDeferred || !_hasPresentedEffectFrame || !warmup.IsReady) return false;
+        if (!_reconstructionDeferred || !warmup.IsReady ||
+            (!_hasPresentedEffectFrame && _effect is not IMachiRenderEffect { WaitingForMachiVendorInitialization: true })) return false;
         if (!_capabilitiesKnown)
         {
             _capabilities = _deviceLease!.GetReconstructionCapabilities(_device);
@@ -292,7 +295,8 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         => effect.Initialize(new GpuEffectServices(_compute, _device, _analyzer, _hardwareRaytracing, _reconstructionDeferred)
         {
             InitialSize = CreateRenderSize(width, height, options),
-            InitialDetail = options.Detail
+            InitialDetail = options.Detail,
+            PublishMachiFrameStatus = _publishMachiFrameStatus
         });
 
     private static GpuRenderSize CreateRenderSize(int width, int height, GpuSceneOptions options)
@@ -564,10 +568,10 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         ulong rendered = SignalGpu();
         CommitAntialiasTiming(rendered);
         bool presented = PresentFrame();
-        if (presented && _effect is IMachiRenderEffect machi) machi.MachiFramePresented();
         long started = CaptureTimings ? Stopwatch.GetTimestamp() : 0;
         WaitForGpu(rendered);
         if (CaptureTimings) LastGpuWaitMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        if (presented && _effect is IMachiRenderEffect machi) machi.MachiFramePresented();
         return presented;
     }
 

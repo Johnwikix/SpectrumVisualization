@@ -489,6 +489,8 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="MachiRrActive" xml:space="preserve"><value>Hardware path tracing with DLSS Ray Reconstruction is active.</value></data>
   <data name="MachiRrFallback" xml:space="preserve"><value>DLSS Ray Reconstruction is unavailable. NRD is active.</value></data>
   <data name="MachiStageFailed" xml:space="preserve"><value>Rayscape initialization failed. Showing lyric subtitles only; switch scene or effect to retry.</value></data>
+  <data name="MachiFrameLoading" xml:space="preserve"><value>Rendering the Rayscape scene…</value></data>
+  <data name="MachiFrameFailed" xml:space="preserve"><value>Rayscape could not render. Switch scenes or effects to retry.</value></data>
   <data name="FoliaMetaphorSettings.Header" xml:space="preserve"><value>Metaphor settings</value></data>
   <data name="FoliaMetaphorNegative.Header" xml:space="preserve"><value>Light ink on dark paper</value></data>
   <data name="FoliaNebbiaSettings.Header" xml:space="preserve"><value>Fog Writing</value></data>

@@ -24,6 +24,7 @@ internal sealed class GpuRenderer
     private readonly Action<nint, int, int> _bind;
     private readonly Action<HdrOutputMode> _publish;
     private readonly Action<ReconstructionStatus> _publishReconstruction;
+    private readonly Action<EffectDescriptor, MachiFrameStatus>? _publishMachiStatus;
     private readonly GpuShaderWarmup _warmup;
     private readonly RenderDiagnostics _diagnostics;
     private ReconstructionStatus? _lastReconstruction;
@@ -36,11 +37,13 @@ internal sealed class GpuRenderer
     private long _sizeChangedAt;
     private bool _stopping;
     private HdrOutputMode? _lastStatus;
+    private EffectDescriptor? _statusEffect;
+    private MachiFrameStatus _lastMachiStatus;
     private TaskCompletionSource? _paused;
 
     public GpuRenderer(SpectrumAnalyzer analyzer, nint hwnd, Action<nint, int, int> bind, Action<HdrOutputMode> publish, GpuRenderSettings settings,
         Action<ReconstructionStatus> publishReconstruction, RenderDebugStatistics debug,
-        GpuShaderWarmup warmup, RenderDiagnostics diagnostics)
+        GpuShaderWarmup warmup, RenderDiagnostics diagnostics, Action<EffectDescriptor, MachiFrameStatus>? publishMachiFrameStatus = null)
     {
         _analyzer = analyzer;
         _debug = debug;
@@ -48,6 +51,7 @@ internal sealed class GpuRenderer
         _bind = bind;
         _publish = publish;
         _publishReconstruction = publishReconstruction;
+        _publishMachiStatus = publishMachiFrameStatus;
         _warmup = warmup;
         _diagnostics = diagnostics;
         _settings = settings;
@@ -124,11 +128,25 @@ internal sealed class GpuRenderer
         _publish(mode);
     }
 
+    private void BeginEffect(EffectDescriptor effect)
+    {
+        _statusEffect = effect;
+        _lastMachiStatus = MachiFrameStatus.None;
+        PublishMachiStatus(MachiFrameStatus.Loading);
+    }
+
+    private void PublishMachiStatus(MachiFrameStatus status)
+    {
+        if (_statusEffect == null || _lastMachiStatus == status) return;
+        _lastMachiStatus = status;
+        _publishMachiStatus?.Invoke(_statusEffect, status);
+    }
+
     private void Run()
     {
         GpuGraphics? graphics = null;
         GpuFramePacer? pacer = null;
-        string? activeEffect = null;
+        EffectDescriptor? activeEffect = null;
         long previous = Stopwatch.GetTimestamp();
         long displayChecked = 0;
         DisplayOutput display = default;
@@ -197,11 +215,12 @@ internal sealed class GpuRenderer
                     }
                     if (graphics == null)
                     {
+                        BeginEffect(settings.Effect);
                         Publish(HdrOutputMode.Starting);
                         _warmup.RequestRendererHandoff();
                         graphics = new GpuGraphics(_analyzer, _bind, settings.Width, settings.Height,
-                            settings.Effect.CreateGpu!, settings.Scene, deferReconstruction: true);
-                        activeEffect = settings.Effect.Id;
+                            settings.Effect.CreateGpu!, settings.Scene, deferReconstruction: true, publishMachiFrameStatus: PublishMachiStatus);
+                        activeEffect = settings.Effect;
                         pacer.Reset();
                         previous = Stopwatch.GetTimestamp();
                         displayChecked = 0;
@@ -211,11 +230,12 @@ internal sealed class GpuRenderer
                     }
                     long now = Stopwatch.GetTimestamp();
                     var scene = settings.Scene;
-                    bool changeEffect = activeEffect != settings.Effect.Id;
+                    bool changeEffect = !ReferenceEquals(activeEffect, settings.Effect);
                     if (changeEffect)
                     {
+                        BeginEffect(settings.Effect);
                         graphics.ChangeEffect(settings.Effect.CreateGpu!, settings.Width, settings.Height, scene);
-                        activeEffect = settings.Effect.Id;
+                        activeEffect = settings.Effect;
                         _lastReconstruction = null;
                     }
                     else
@@ -273,7 +293,7 @@ internal sealed class GpuRenderer
                     bool submitted = graphics.Render(elapsed, settings.WhiteNits, settings.PeakNits);
                     bool frameRendered = graphics.LastFrameRendered;
                     needsFramePoll = !frameRendered || settings.VerticalSyncEnabled && !submitted;
-                    if (submitted) _diagnostics.RecordFrame(activeEffect, _analyzer.PublicationCount);
+                    if (submitted) _diagnostics.RecordFrame(activeEffect?.Id, _analyzer.PublicationCount);
                     var reconstruction = graphics.Reconstruction;
                     if (debugEnabled && frameRendered)
                         _debug.Record(new RenderDebugFrame(true, submitted,
@@ -291,6 +311,7 @@ internal sealed class GpuRenderer
                 }
                 catch (Exception ex)
                 {
+                    PublishMachiStatus(MachiFrameStatus.Failed);
                     Publish(HdrOutputMode.Failed);
                     App.WriteCrashLog("GPU renderer", ex.Message, ex);
                     try { graphics?.Dispose(); }
@@ -314,6 +335,7 @@ internal sealed class GpuRenderer
         catch (Exception ex)
         {
             App.WriteCrashLog("GPU worker", ex.Message, ex);
+            PublishMachiStatus(MachiFrameStatus.Failed);
             Publish(HdrOutputMode.Failed);
         }
         finally
