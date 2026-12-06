@@ -214,7 +214,9 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         if (_options == options && !_reconstructionDirty) return;
         if (_reconstructionDirty || _options.RenderScalePercent != options.RenderScalePercent || _options.Mode != options.Mode ||
             _options.PixelsPerDip != options.PixelsPerDip || (options.Mode == ReconstructionMode.Dlss && _options.DlssPreset != options.DlssPreset) ||
-            (_stageOwnsReconstruction && _options.ForMachi(_adapterVendorId, _capabilities) != options.ForMachi(_adapterVendorId, _capabilities)))
+            (_stageOwnsReconstruction &&
+                (_reconstructionDeferred && _options.RequestsMachiSuperResolution != options.RequestsMachiSuperResolution ||
+                 _options.ForMachi(_adapterVendorId, _capabilities) != options.ForMachi(_adapterVendorId, _capabilities))))
         {
             WaitForGpu();
             CreateSceneResources(options);
@@ -239,16 +241,16 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
     /// <summary>Returns true when vendor initialization becomes available on the live worker.</summary>
     internal bool CompleteWarmup(GpuShaderWarmup warmup)
     {
-        if (!_reconstructionDeferred || !warmup.IsReady ||
-            (!_hasPresentedEffectFrame && _effect is not IMachiRenderEffect { WaitingForMachiVendorInitialization: true })) return false;
+        // A DXR scene can start with its selected reconstruction. Keep spatial-first startup for the other effects.
+        if (!_reconstructionDeferred || !warmup.IsReady || (!_hasPresentedEffectFrame && !StageOwnsReconstruction)) return false;
         if (!_capabilitiesKnown)
         {
             _capabilities = _deviceLease!.GetReconstructionCapabilities(_device);
             _capabilitiesKnown = true;
         }
         _reconstructionDeferred = false;
-        (_effect as IMachiRenderEffect)?.EnableVendorInitialization();
-        _reconstructionDirty = _stageOwnsReconstruction || _options.Mode >= ReconstructionMode.XeSS &&
+        _reconstructionDirty = _effect is IMachiRenderEffect { WaitingForMachiVendorInitialization: true } ||
+            !_stageOwnsReconstruction && _options.Mode >= ReconstructionMode.XeSS &&
             (_capabilities & (1u << (int)_options.Mode)) != 0;
         return true;
     }
@@ -292,7 +294,7 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
     }
 
     private void InitializeEffect(IGpuVisualizerEffect effect, int width, int height, GpuSceneOptions options)
-        => effect.Initialize(new GpuEffectServices(_compute, _device, _analyzer, _hardwareRaytracing, _reconstructionDeferred)
+        => effect.Initialize(new GpuEffectServices(_compute, _device, _analyzer, _hardwareRaytracing)
         {
             InitialSize = CreateRenderSize(width, height, options),
             InitialDetail = options.Detail,
@@ -329,7 +331,9 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
             };
             var stageMode = !_reconstructionDeferred && (_capabilities & (1u << (int)quality.Mode)) != 0
                 ? quality.Mode : ReconstructionMode.Off;
-            machi.ConfigureMachi(_machiRenderSize, stageMode, quality.DlssPreset, _machiDenoising);
+            bool waitForVendor = _reconstructionDeferred &&
+                (_machiDenoising == MachiDenoisingMode.RayReconstruction || options.RequestsMachiSuperResolution);
+            machi.ConfigureMachi(_machiRenderSize, stageMode, quality.DlssPreset, _machiDenoising, waitForVendor);
             size = new GpuRenderSize(Width, Height, Width, Height) with
             {
                 PixelsPerDip = options.PixelsPerDip,
@@ -775,6 +779,8 @@ internal readonly record struct GpuSceneOptions(int RenderScalePercent, Reconstr
     internal float PixelsPerDip { get; init; } = 1;
     internal int BottomInsetPixels { get; init; }
     internal GpuQualitySettings MachiQuality { get; init; }
+    internal bool RequestsMachiSuperResolution => MachiQuality.RenderScalePercent > 0
+        ? MachiQuality.IsTemporal : Mode >= ReconstructionMode.XeSS;
     internal GpuSceneOptions(int scale, bool antialias, int detail) : this(scale, antialias ? ReconstructionMode.Fxaa : ReconstructionMode.Off, detail) { }
 
     internal GpuSceneOptions ForMachi(uint vendorId, uint capabilities)

@@ -17,7 +17,7 @@ internal readonly record struct GpuRenderSize(int OutputWidth, int OutputHeight,
 
 /// <summary>Provides borrowed devices and the application's existing analyzer.</summary>
 internal readonly record struct GpuEffectServices(GraphicsDevice Compute, ID3D12Device Device, SpectrumAnalyzer Analyzer,
-    bool HardwareRaytracing = false, bool VendorInitializationDeferred = false)
+    bool HardwareRaytracing = false)
 {
     // Provides the output viewport and DPI for CPU scene preparation before the first Resize.
     internal GpuRenderSize InitialSize { get; init; }
@@ -36,14 +36,14 @@ internal interface IMachiRenderEffect
     MachiDenoisingMode RequestedMachiDenoising { get; }
     ReconstructionMode MachiSuperResolution { get; }
     bool MachiUnsupportedScale { get; }
-    void ConfigureMachi(in GpuRenderSize size, ReconstructionMode mode, string preset, MachiDenoisingMode denoising);
+    void ConfigureMachi(in GpuRenderSize size, ReconstructionMode mode, string preset, MachiDenoisingMode denoising,
+        bool waitForVendorInitialization = false);
     void ResetMachiHistory();
     bool MachiHdrOutput { set; }
     bool HasMachiNeonPeak { get; }
     MachiRenderStatus MachiStatus { get; }
     bool WaitingForMachiVendorInitialization => false;
     void RecordScene(ID3D12GraphicsCommandList commands, CpuDescriptorHandle target, MachiReconstructionTiming timing);
-    void EnableVendorInitialization();
     void MachiFramePresented();
 }
 

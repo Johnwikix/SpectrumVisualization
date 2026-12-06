@@ -86,7 +86,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     private string? _machiRequestedScene;
     private long _machiRequestStarted, _machiPipelineStarted;
     private bool _machiStartupBackendFailed;
-    private bool _machiWaitingForVendor;
+    private bool _waitForMachiVendorInitialization;
     private MachiDxrFrame _machiFrame;
     private (FoliaMachi? Asset, float Aspect, int FocalLengthMm) _machiStaticCameraKey;
     private MachiCamera _machiStaticCamera;
@@ -100,7 +100,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     private MachiCruiseWindowMotion _cruiseWindowMotion;
     private int _machiDrips, _machiSteamCount;
 
-    private bool _machiActive, _hardwareRaytracing, _vendorInitializationReady;
+    private bool _machiActive, _hardwareRaytracing;
     private GpuRenderSize _machiTraceSize;
     private ReconstructionMode _machiSuperResolutionMode;
     private string _machiDlssPreset = "k";
@@ -118,7 +118,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
 
     public bool MachiHdrOutput { private get; set; }
     private bool CanPresentMachi => _machiActive && _installedMachiScene == _machiRequestedScene &&
-        _failedMachiSelection == null && !_machiWaitingForVendor;
+        _failedMachiSelection == null && !WaitingForMachiVendorInitialization;
     public bool CanPresentFrame => CanPresentMachi ||
         _requested.Mode == "classic" && (_classicPreparationFailed || _hasScene && _activeRequest.Mode == "classic");
     public bool HasMachiNeonPeak => _machiActive && _machiFrame.NeonPeakEnabled;
@@ -126,8 +126,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     public MachiDenoisingMode RequestedMachiDenoising => ResolveMachiDenoising(_settings.FoliaMachiDenoiser);
     public ReconstructionMode MachiSuperResolution => _machiBackend?.SuperResolutionActive ?? ReconstructionMode.Off;
     public bool MachiUnsupportedScale => _machiBackend?.SuperResolutionResult == -30;
-    public bool WaitingForMachiVendorInitialization => _machiWaitingForVendor &&
-        _settings.FoliaMachiDenoiser is "auto" or "dlss-rr";
+    public bool WaitingForMachiVendorInitialization => _waitForMachiVendorInitialization && UsesMachiReconstruction;
 
     public MachiRenderStatus MachiStatus
     {
@@ -145,20 +144,17 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         }
     }
 
-    public void ConfigureMachi(in GpuRenderSize size, ReconstructionMode mode, string preset, MachiDenoisingMode denoising)
+    public void ConfigureMachi(in GpuRenderSize size, ReconstructionMode mode, string preset, MachiDenoisingMode denoising,
+        bool waitForVendorInitialization = false)
     {
         _machiTraceSize = size;
         _machiSuperResolutionMode = mode;
         _machiDlssPreset = preset;
         _machiDenoising = denoising;
+        _waitForMachiVendorInitialization = waitForVendorInitialization;
     }
 
     public void ResetMachiHistory() => _machiBackend?.ResetHistory();
-    public void EnableVendorInitialization()
-    {
-        _vendorInitializationReady = true;
-        _machiWaitingForVendor = false;
-    }
     public void MachiFramePresented()
     {
         if (_machiFrameStatus != MachiFrameStatus.Loading || !CanPresentMachi) return;
@@ -179,7 +175,6 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         _device = services.Device;
         _publishMachiFrameStatus = services.PublishMachiFrameStatus;
         _hardwareRaytracing = services.HardwareRaytracing;
-        _vendorInitializationReady = !services.VendorInitializationDeferred;
         if (_hardwareRaytracing) BeginMachiPipelinePreparation();
         else SetMachiFrameStatus(MachiFrameStatus.Unsupported);
         _analyzer = services.Analyzer;
@@ -226,7 +221,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
 
     public void Resize(in GpuRenderSize size)
     {
-        if (_machiBackend != null)
+        if (_machiBackend != null && !WaitingForMachiVendorInitialization)
         {
             try
             {
@@ -241,7 +236,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
                 ReleaseMachiTargets();
             }
         }
-        else ReleaseMachiTargets();
+        else if (_machiBackend == null) ReleaseMachiTargets();
 
         bool resizeLayers = _textures[3] == null || _size.Width != size.Width || _size.Height != size.Height;
         _size = size;
@@ -649,22 +644,10 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         SetMachiFrameStatus(MachiFrameStatus.Failed);
     }
 
-    private void RecordMachiDenoisingFailure()
-    {
-        // Auto and DLSS RR start with NRD while warmup owns the vendor contexts.
-        // If NRD fails, allow the handoff to complete before committing to a fallback.
-        if (!_vendorInitializationReady && _settings.FoliaMachiDenoiser is "auto" or "dlss-rr")
-        {
-            _machiWaitingForVendor = true;
-            SetMachiFrameStatus(MachiFrameStatus.Loading);
-        }
-        else RecordMachiFailure(_activeRequest);
-    }
-
-    private MachiDenoisingMode ResolveMachiDenoising(string requested) => requested switch
+    private static MachiDenoisingMode ResolveMachiDenoising(string requested) => requested switch
     {
         "none" => MachiDenoisingMode.None,
-        "auto" or "dlss-rr" when _vendorInitializationReady => MachiDenoisingMode.RayReconstruction,
+        "auto" or "dlss-rr" => MachiDenoisingMode.RayReconstruction,
         _ => MachiDenoisingMode.Nrd
     };
 
@@ -677,11 +660,8 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
 
     private void PrepareMachiTargets(bool active)
     {
-        if (_machiWaitingForVendor)
-        {
-            if (WaitingForMachiVendorInitialization && _machiRequestedScene != null && _failedMachiSelection == null) return;
-            _machiWaitingForVendor = false;
-        }
+        // Scene decoding and uploads can progress while background SDK users release their contexts.
+        if (WaitingForMachiVendorInitialization) return;
         if (!active)
         {
             if (_machiRequestedScene == null || _failedMachiSelection != null)
@@ -732,7 +712,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             if (!backend.DenoisingDisabled && !backend.DenoiserAvailable && !backend.RayReconstructionAvailable)
             {
                 App.WriteCrashLog("Machi DXR initialization", $"Machi NRD initialization failed: {backend.DenoiserResult}.", null);
-                RecordMachiDenoisingFailure();
+                RecordMachiFailure(_activeRequest);
                 ReleaseMachiTargets();
                 Descriptors();
                 return;
@@ -934,7 +914,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.UnorderedAccess, ResourceStates.PixelShaderResource);
         commands.ResourceBarrierTransition(_panelTexture!, ResourceStates.NonPixelShaderResource, ResourceStates.PixelShaderResource);
         if (!_machiBackend.DenoisingDisabled && !_machiBackend.DenoiserAvailable && !_machiBackend.RayReconstructionActive)
-            RecordMachiDenoisingFailure();
+            RecordMachiFailure(_activeRequest);
 
         var depth = _machiBackend.SurfaceDepth;
         var neonPeak = _machiBackend.NeonPeak;
