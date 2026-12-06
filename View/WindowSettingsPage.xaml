@@ -747,6 +747,7 @@
                                 <ComboBoxItem x:Uid="FoliaOption_hanabi" Tag="hanabi" />
                                 <ComboBoxItem x:Uid="FoliaOption_metaphor" Tag="metaphor" />
                                 <ComboBoxItem x:Uid="FoliaOption_nebbia" Tag="nebbia" />
+                                <ComboBoxItem x:Uid="FoliaOption_wenflash" Tag="wenflash" />
                             </ComboBox>
                         </controls:SettingsCard>
                         <controls:SettingsExpander x:Uid="FoliaThemeSettings" IsExpanded="False">

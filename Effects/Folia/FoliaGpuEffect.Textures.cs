@@ -72,6 +72,8 @@ internal sealed unsafe partial class FoliaGpuEffect
                 };
                 if (table == 1 && slot == 3 && _windowFog != null)
                     texture = _windowFog;
+                if (table == 1 && slot == 3 && _wenflashBackgroundA != null)
+                    texture = _wenflashBackgroundA;
                 _device.CreateShaderResourceView(texture!, slot == 0 ? FoliaGpuGlyphAtlas.Srv(texture!) : null, _srv.GetCPUDescriptorHandleForHeapStart() + (table * 9 + slot) * _srvStride);
             }
             var shadow = _atlas!.IsShared ? _glyphAtlas.Shadow! : _textures[5]!;
@@ -82,7 +84,8 @@ internal sealed unsafe partial class FoliaGpuEffect
             var extra = table switch
             {
                 0 => _backgroundHistory,
-                1 => _windowTexture ?? _inkTint,
+                1 => _windowTexture ?? _inkTint ?? _wenflashBackgroundB,
+                3 => _wenflashBlurScratch,
                 _ => null
             };
             _device.CreateShaderResourceView(extra ?? _textures[1]!, null, _srv.GetCPUDescriptorHandleForHeapStart() + (table * 9 + 8) * _srvStride);

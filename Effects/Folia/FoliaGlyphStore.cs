@@ -7,7 +7,7 @@ namespace WinExSpectrumTest.Effects.Folia;
 internal readonly record struct FoliaGlyphKey(string Family, int Weight, bool Italic, string Text);
 internal readonly record struct FoliaGlyphRect(int Page, int X, int Y, int Width, int Height);
 internal sealed record FoliaGlyphSource(FoliaGlyphOutline Outline, int Width, int Height, float X, float Y,
-    float Advance, float BearingX, float BearingY, float CenterY, float LineHeight);
+    float Advance, float BearingX, float BearingY, float CenterY, float LineHeight, float AlphabeticBaseline);
 
 internal sealed class FoliaCachedGlyph(FoliaGlyphKey key, FoliaGlyphSource source, FoliaGlyphRect rect)
 {
@@ -17,7 +17,7 @@ internal sealed class FoliaCachedGlyph(FoliaGlyphKey key, FoliaGlyphSource sourc
     internal FoliaGlyph Glyph { get; } = new((float)rect.X / FoliaGlyphStore.PageSize, (float)rect.Y / FoliaGlyphStore.PageSize,
         (float)rect.Width / FoliaGlyphStore.PageSize, (float)rect.Height / FoliaGlyphStore.PageSize,
         source.Width / 96f, source.Height / 96f, source.Advance / 96f, source.BearingX / 96f, source.BearingY / 96f,
-        source.CenterY, source.LineHeight, rect.Page);
+        source.CenterY, source.LineHeight, rect.Page, source.AlphabeticBaseline);
     internal int Owners;
     internal long LastUse;
     internal volatile bool Resident;

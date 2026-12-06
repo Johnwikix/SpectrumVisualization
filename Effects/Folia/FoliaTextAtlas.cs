@@ -14,7 +14,8 @@ using System.Numerics;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
-internal readonly record struct FoliaGlyph(float U, float V, float Uw, float Vh, float Width, float Height, float Advance, float BearingX, float BearingY, float CanvasCenterY = 0, float LineHeight = 1.32f, int Page = 0);
+internal readonly record struct FoliaGlyph(float U, float V, float Uw, float Vh, float Width, float Height,
+    float Advance, float BearingX, float BearingY, float CanvasCenterY = 0, float LineHeight = 1.32f, int Page = 0, float AlphabeticBaseline = 0);
 internal readonly record struct FoliaPreparedGlyph(FoliaGlyph Glyph, float Offset, double Start, double End, int Word, int Index, Vector3? ActiveColor = null);
 internal readonly record struct FoliaTextBounds(float Left, float Top, float Right, float Bottom)
 {
@@ -148,6 +149,20 @@ internal sealed class FoliaTextAtlas : IDisposable
     private const float Em = 96;
     private const int Padding = 24;
     internal const float GlyphPaddingEm = Padding / Em;
+    private float? _wenflashReferenceInkMidpoint;
+
+    internal float WenflashReferenceInkMidpoint(CanvasDevice device, CanvasTextFormat format)
+    {
+        if (_wenflashReferenceInkMidpoint is { } inkMidpoint) return inkMidpoint;
+        // Pixi centers each line on the ink of this reference string about its alphabetic
+        // baseline. Measure it once for the atlas's font and weight using native shaping.
+        using var reference = new CanvasTextLayout(device, "|ÉqÅM", format, 2048, 256);
+        var ink = reference.DrawBounds;
+        var (baseline, _) = FoliaDistanceField.TextMetrics(reference);
+        inkMidpoint = ((float)(ink.Y + ink.Height * .5) - baseline) / format.FontSize;
+        _wenflashReferenceInkMidpoint = inkMidpoint;
+        return inkMidpoint;
+    }
     internal int Width
     {
         get;
@@ -289,14 +304,14 @@ internal sealed class FoliaTextAtlas : IDisposable
                                 using var layout = new CanvasTextLayout(device, request.Text, worker.Format, 2048, 256);
                                 var bounds = layout.DrawBounds;
                                 using var geometry = CanvasGeometry.CreateText(layout);
-                                float center = FoliaDistanceField.CanvasMiddleCenter(layout, Em);
+                                float center = FoliaDistanceField.CanvasMiddleCenter(layout, Em, out float baseline);
                                 return new FoliaGlyphSource(new FoliaGlyphOutline(geometry),
                                     Math.Max(1, (int)Math.Ceiling(bounds.Width) + Padding * 2),
                                     Math.Max(1, (int)Math.Ceiling(bounds.Height) + Padding * 2),
                                     Padding - (float)bounds.X, Padding - (float)bounds.Y,
                                     (float)layout.LayoutBoundsIncludingTrailingWhitespace.Width,
                                     (float)bounds.X - Padding, (float)bounds.Y - Padding,
-                                    center, (float)layout.LayoutBounds.Height / Em);
+                                    center, (float)layout.LayoutBounds.Height / Em, baseline);
                             });
                             return worker;
                         }, static worker => worker.Dispose());
@@ -375,11 +390,12 @@ internal sealed class FoliaTextAtlas : IDisposable
                     using var outline = CanvasGeometry.CreateText(layout);
                     tiles[i] = FoliaGlyphCache.Get(outline, entry.Width, entry.Height, Padding - entry.XBearing, Padding - entry.YBearing,
                         worker.Field, worker.Coverage, worker.Horizontal, kernel);
+                    float center = FoliaDistanceField.CanvasMiddleCenter(layout, Em, out float baseline);
                     metrics[i] = new((float)entry.X / Width, (float)entry.Y / Height,
                         (float)entry.Width / Width, (float)entry.Height / Height,
                         entry.Width / Em, entry.Height / Em, entry.Advance / Em,
                         (entry.XBearing - Padding) / Em, (entry.YBearing - Padding) / Em,
-                        FoliaDistanceField.CanvasMiddleCenter(layout, Em), (float)layout.LayoutBounds.Height / Em);
+                        center, (float)layout.LayoutBounds.Height / Em, AlphabeticBaseline: baseline);
                     return worker;
                 }, static worker => worker.Dispose());
                 for (int i = 0; i < entries.Count; i++)

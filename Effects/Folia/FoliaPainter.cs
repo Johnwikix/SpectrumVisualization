@@ -162,6 +162,32 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
         return 1 + ((int)MathF.Round(rgb.X) << 16 | (int)MathF.Round(rgb.Y) << 8 | (int)MathF.Round(rgb.Z));
     }
 
+    internal void WenflashGlyph(in FoliaGlyph glyph, Vector2 anchor, Vector2 font,
+        float rotation, Vector3 color, float alpha, float blur, float glow, bool outline, float stroke, float anchorY)
+    {
+        if (alpha <= .001f || font.X < .1f || font.Y < .1f || Count >= _instances.Length)
+            return;
+        var size = new Vector2(glyph.Width, glyph.Height) * font;
+        var localCenter = new Vector2(glyph.BearingX + glyph.Width * .5f - glyph.Advance * .5f,
+            glyph.BearingY + glyph.Height * .5f - anchorY) * font;
+        var (sin, cos) = MathF.SinCos(rotation);
+        var center = anchor + new Vector2(localCenter.X * cos - localCenter.Y * sin, localCenter.X * sin + localCenter.Y * cos);
+        float reach = Math.Max(size.X, size.Y) * .72f;
+        if (center.X + reach < 0 || center.Y + reach < 0 || center.X - reach > Width || center.Y - reach > Height)
+            return;
+        Vector2 origin = center - size * .5f;
+        _instances[Count++] = new()
+        {
+            Rect = new(origin, size.X, size.Y),
+            Uv = new(glyph.U, glyph.V, glyph.Uw, glyph.Vh),
+            Color = new(color, Math.Clamp(alpha, 0, 1)),
+            Transform = new(rotation, 0, blur, glow),
+            Shape = default,
+            GlyphData = new(glyph.Page, 0, 0, 0),
+            Effect = new(1, 0, outline ? stroke : 0, 0)
+        };
+    }
+
     internal void GlyphQuad(in FoliaGlyph glyph, Vector2 topLeft, Vector2 topRight, Vector2 bottomRight, Vector2 bottomLeft,
         Vector4 depths, Vector3 color, float alpha, float glow = 0, bool additive = false)
     {

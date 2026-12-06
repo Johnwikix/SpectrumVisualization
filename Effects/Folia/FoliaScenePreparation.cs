@@ -12,7 +12,7 @@ namespace WinExSpectrumTest.Effects.Folia;
 internal readonly record struct FoliaSceneRequest(FoliaSong Song, string Family, int Weight,
     string Mode, string Background, float Width, float Height, float Scale, bool TemperaDecor = true, FoliaThemeSettings? Theme = null,
     string MachiScene = "auto", string? MachiIdleScene = null, string SubtitleFamily = LyricSubtitleLayout.DefaultFontFamily,
-    int ImageEffectIndex = 0, bool PrepareBackgroundTransition = false)
+    int ImageEffectIndex = 0, bool PrepareBackgroundTransition = false, Vector3[]? WenflashPalette = null)
 {
     internal bool Matches(in FoliaSceneRequest other) => ReferenceEquals(Song, other.Song)
         && Family == other.Family && Weight == other.Weight && SubtitleFamily == other.SubtitleFamily
@@ -21,6 +21,7 @@ internal readonly record struct FoliaSceneRequest(FoliaSong Song, string Family,
         && MatchesImageEffect(other)
         && (Mode != "machi" || MachiScene == other.MachiScene && MachiIdleScene == other.MachiIdleScene)
         && (Mode != "tempera" || TemperaDecor == other.TemperaDecor)
+        && ReferenceEquals(WenflashPalette, other.WenflashPalette)
         && (Theme ?? FoliaThemeSettings.Default) == (other.Theme ?? FoliaThemeSettings.Default);
 
     internal bool MatchesImageEffect(in FoliaSceneRequest other) => Background != "nomand" || ImageEffectIndex == other.ImageEffectIndex;
@@ -66,6 +67,7 @@ internal sealed class FoliaModePlan
     internal FoliaHanabi? Hanabi { get; }
     internal FoliaMetaphor? Metaphor { get; }
     internal FoliaNebbia? Nebbia { get; }
+    internal WenflashLyricStage? Wenflash { get; }
     internal FoliaMachi? Machi { get; }
     internal FoliaMachi.Plan? MachiPlan { get; }
 
@@ -76,6 +78,7 @@ internal sealed class FoliaModePlan
             case "hanabi": Hanabi = new(atlas, request, token); break;
             case "metaphor": Metaphor = new(atlas, request, token); break;
             case "nebbia": Nebbia = new(atlas, request, token); break;
+            case FoliaSettings.WenflashMode: Wenflash = new(atlas, request, token); break;
             case "monet": Monet.Prepare(atlas, request, token); break;
             case "pendolo": Pendolo.Prepare(atlas, request.Width, request.Height, request.Scale, request.Family, request.Weight, token, request.Song.Palette); break;
             case "machi":
@@ -254,11 +257,17 @@ internal sealed class FoliaScenePreparation : IDisposable
                     }
                 }
                 var theme = request.Theme ?? FoliaThemeSettings.Default;
-                request = request with { Song = _themes.Resolve(request.Song, theme, token) };
+                request = request with
+                {
+                    Song = request.Mode == FoliaSettings.WenflashMode
+                        ? request.Song with { DisplayCoverRgba = null, IsLightTheme = theme.Variant == "light" }
+                        : _themes.Resolve(request.Song, theme, token)
+                };
                 // Shared stages have no track text to rasterize before lyrics arrive,
                 // except for Monet's own cover layout. Reuse the empty atlas across
                 // those notifications instead of queuing title glyphs that never draw.
-                var atlasRequest = request.Song.Lines.Length == 0 && request.Mode is not ("monet" or "machi" or "hanabi" or "metaphor" or "nebbia")
+                var atlasRequest = request.Song.Lines.Length == 0 && request.Mode is not
+                    ("monet" or "machi" or "hanabi" or "metaphor" or "nebbia" or FoliaSettings.WenflashMode)
                     ? request with { Song = FoliaSong.Empty } : request;
                 if (_atlas == null || _atlasRequest.Family != atlasRequest.Family || _atlasRequest.Weight != atlasRequest.Weight
                     || _atlasRequest.SubtitleFamily != atlasRequest.SubtitleFamily
@@ -281,6 +290,12 @@ internal sealed class FoliaScenePreparation : IDisposable
                         || _planRequest.Song.CoverWidth != request.Song.CoverWidth || _planRequest.Song.CoverHeight != request.Song.CoverHeight
                         || _planRequest.Song.IsLightTheme != request.Song.IsLightTheme || !ReferenceEquals(_planRequest.Song.Palette, request.Song.Palette))
                     || request.Mode == "tempera" && _planRequest.TemperaDecor != request.TemperaDecor
+                    || request.Mode == FoliaSettings.WenflashMode
+                        && (!FoliaSong.SameTrack(_planRequest.Song, request.Song)
+                            || (request.WenflashPalette != null
+                                ? !ReferenceEquals(_plan.Wenflash?.Palette, request.WenflashPalette)
+                                : _planRequest.WenflashPalette != null || !FoliaSong.SameCoverImage(_planRequest.Song, request.Song))
+                            || _planRequest.Song.IsLightTheme != request.Song.IsLightTheme)
                     || request.Mode == "monet" && (_planRequest.Song.CoverWidth > 0) != (request.Song.CoverWidth > 0))
                 {
                     var plan = new FoliaModePlan(_atlas, request, token, machi);

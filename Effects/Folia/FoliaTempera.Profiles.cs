@@ -1,8 +1,21 @@
 // Tempera composition profiles adapted from Folia (AGPL-3.0).
+using System.Numerics;
+
 namespace WinExSpectrumTest.Effects.Folia;
 
 internal sealed partial class FoliaTempera
 {
+    // resolveTemperaShotCandidates and chooseWithoutRepeat share this profile table.
+    internal static (string Kind, Vector2 Direction, float FontScale) WenflashEntrance(uint seed, bool quiet, bool chorus, string? previous)
+    {
+        var candidates = quiet ? Candidates.Quiet : chorus ? Candidates.Chorus : Profiles;
+        int first = (int)(seed % (uint)candidates.Length);
+        var chosen = candidates[first];
+        for (int i = 0; chosen.Kind == previous && i < candidates.Length - 1; i++)
+            chosen = candidates[(first + i + 1) % candidates.Length];
+        return (chosen.Kind, new((float)chosen.EnterX, (float)chosen.EnterY), (float)chosen.FontScale);
+    }
+
     private sealed record Profile(string Kind, string Mood, string Align, double Cx, double Cy, double W, double H,
         double Rotation, double FontScale, double EnterX, double EnterY, double Travel, double ZoomStart, double ZoomEnd, bool SharedDecor);
 

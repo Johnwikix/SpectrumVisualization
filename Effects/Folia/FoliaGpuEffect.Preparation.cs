@@ -1,5 +1,6 @@
 using WinExSpectrumTest.Service;
 using System;
+using System.Numerics;
 using WinExSpectrumTest.Model;
 
 namespace WinExSpectrumTest.Effects.Folia;
@@ -16,10 +17,24 @@ internal sealed unsafe partial class FoliaGpuEffect
     {
         float dpi = _size.PixelsPerDip;
         string mode = _settings.FoliaLyricMode;
-        return new(song, _settings.FoliaFontFamily, _settings.FoliaFontWeight,
+        int weight = _settings.FoliaFontWeight;
+        if (mode == FoliaSettings.WenflashMode && weight == 300)
+            weight = 700;
+        Vector3[]? stagePalette = null;
+        if (mode == FoliaSettings.WenflashMode && _activeRequest.Mode == mode
+            && _wenflash is { HasLyrics: true } wenflash && FoliaSong.SameTrack(_activeRequest.Song, song))
+        {
+            // Zilux2's lookupCover refreshes the shared photograph independently of the
+            // published lyric scene. Freeze only a palette that has actually been presented.
+            stagePalette = _activeRequest.WenflashPalette;
+            if (stagePalette == null && !FoliaSong.SameCoverImage(_activeRequest.Song, song))
+                stagePalette = wenflash.Palette;
+        }
+        return new(song, _settings.FoliaFontFamily, weight,
             mode, _settings.FoliaBackground, _size.OutputWidth / dpi,
             _size.OutputHeight / dpi, _settings.FoliaFontScale, _settings.FoliaTemperaDecor, _settings.FoliaResolvedTheme,
-            SubtitleFamily: _settings.SubtitleFontFamily, ImageEffectIndex: FoliaSettings.IndexOf(FoliaSettings.ImageEffects, _settings.FoliaImageEffect));
+            SubtitleFamily: _settings.SubtitleFontFamily, ImageEffectIndex: FoliaSettings.IndexOf(FoliaSettings.ImageEffects, _settings.FoliaImageEffect),
+            WenflashPalette: stagePalette);
     }
 
     private bool ShowsSong(FoliaSong current) => _hasScene && current.Title.Length != 0
@@ -154,6 +169,7 @@ internal sealed unsafe partial class FoliaGpuEffect
             _hanabi = plan.Hanabi;
             _metaphor = plan.Metaphor;
             _nebbia = plan.Nebbia;
+            _wenflash = plan.Wenflash;
             _latent.SetPalette(request.Song, scene.Colors);
             _activeRequest = request;
             CommitBackgroundTransition();

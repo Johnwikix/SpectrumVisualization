@@ -40,10 +40,11 @@ internal static unsafe partial class FoliaDistanceField
         return (baseline, xHeight);
     }
 
-    internal static float CanvasMiddleCenter(CanvasTextLayout layout, float em)
+    internal static float CanvasMiddleCenter(CanvasTextLayout layout, float em, out float alphabeticBaseline)
     {
         var (baseline, xHeight) = TextMetrics(layout);
         var bounds = layout.DrawBounds;
+        alphabeticBaseline = baseline / em;
         return ((float)(bounds.Y + bounds.Height * .5) - baseline) / em + xHeight * .5f;
     }
 

@@ -417,6 +417,8 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaModeName_hanabi" xml:space="preserve"><value>Hanabi</value></data>
   <data name="FoliaModeName_metaphor" xml:space="preserve"><value>Metaphor</value></data>
   <data name="FoliaModeName_nebbia" xml:space="preserve"><value>Nebbia</value></data>
+  <data name="FoliaModeName_wenflash" xml:space="preserve"><value>Wenflash</value></data>
+  <data name="FoliaOption_wenflash.Content" xml:space="preserve"><value>Wenflash</value></data>
   <data name="FoliaOption_hanabi.Content" xml:space="preserve"><value>Hanabi</value></data>
   <data name="FoliaOption_metaphor.Content" xml:space="preserve"><value>Metaphor</value></data>
   <data name="FoliaOption_nebbia.Content" xml:space="preserve"><value>Nebbia</value></data>

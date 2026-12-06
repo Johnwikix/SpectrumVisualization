@@ -20,6 +20,8 @@ internal static class ShaderCatalog
         Pair(SonicTerrainSource.Code, "ParticleVS", "ParticlePS");
         Pair(FoliaShaderLibrary.Background("Stage"), "Fullscreen", "PS", "CopyPS", "TemporalPS", "VignettePS", "LatentCompositePS", "BackgroundSnapshotPS", "BackgroundBlendPS");
         Pair(FoliaShaderLibrary.Background("Stage"), "SpriteVS", "SpritePS", "InkFieldPS", "WindowMaskPS");
+        Pair(FoliaShaderLibrary.Background("Stage"), "WenflashSpriteVS", "WenflashSpritePS");
+        Pair(FoliaShaderLibrary.Background("Stage"), "WenflashGlowVS", "WenflashGlowPS");
         compile(FoliaShaderLibrary.Background("Stage"), "MachiPanelVS", "vs_5_0");
         compile(FoliaShaderLibrary.Background("Stage"), "MachiPanelPS", "ps_5_0");
         Pair(FoliaShaderLibrary.Background("Machi"), "Fullscreen", "AtmospherePS", "LensPS");
@@ -28,6 +30,7 @@ internal static class ShaderCatalog
         compile(FoliaShaderLibrary.Load("MachiOcean"), "Displace", "cs_6_0");
         Pair(FoliaShaderLibrary.Background("Stage"), "ClockworkVS", "ClockworkPS");
         Pair(FoliaShaderLibrary.Background("LyricMaterials"), "Fullscreen", "HanabiSkyPS", "InkDevelopPS", "NebbiaFogPS", "NebbiaPS");
+        Pair(FoliaShaderLibrary.Background("Wenflash"), "Fullscreen", "WenflashCoverHorizontalPS", "WenflashCoverVerticalPS", "WenflashCompositePS");
         compile(MachiDxrShaders.Trace, "", "lib_6_3");
         foreach (string pass in MachiDxrShaders.InlinePasses)
             compile(MachiDxrShaders.InlineTrace, pass, "cs_6_5");

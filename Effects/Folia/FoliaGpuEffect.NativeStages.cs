@@ -11,13 +11,14 @@ using WinExSpectrumTest.Rendering;
 namespace WinExSpectrumTest.Effects.Folia;
 
 // The values are shared with the stage shaders, independently of the settings menu order.
-internal enum FoliaNativeStage { None, Hanabi, Metaphor, Nebbia }
+internal enum FoliaNativeStage { None, Hanabi, Metaphor, Nebbia, Wenflash = 5 }
 
 internal sealed unsafe partial class FoliaGpuEffect
 {
     private FoliaHanabi? _hanabi;
     private FoliaMetaphor? _metaphor;
     private FoliaNebbia? _nebbia;
+    private WenflashLyricStage? _wenflash;
     private FoliaNativeStage _nativeStage, _targetStage;
     private ID3D12PipelineState? _hanabiSky, _inkField, _inkDevelop, _windowMask, _windowScene;
     private ID3D12Resource? _inkTint, _windowTexture;
@@ -36,6 +37,7 @@ internal sealed unsafe partial class FoliaGpuEffect
         "hanabi" => FoliaNativeStage.Hanabi,
         "metaphor" => FoliaNativeStage.Metaphor,
         "nebbia" => FoliaNativeStage.Nebbia,
+        FoliaSettings.WenflashMode => FoliaNativeStage.Wenflash,
         _ => FoliaNativeStage.None
     };
 
@@ -69,6 +71,9 @@ internal sealed unsafe partial class FoliaGpuEffect
                 _windowScene ??= Pipeline("LyricMaterials", "Fullscreen", "NebbiaPS", preparation: token);
                 _windowFogPipeline ??= Pipeline("LyricMaterials", "Fullscreen", "NebbiaFogPS", preparation: token);
                 break;
+            case FoliaNativeStage.Wenflash:
+                PrepareWenflashPipelines(token);
+                break;
         }
     }
 
@@ -91,6 +96,9 @@ internal sealed unsafe partial class FoliaGpuEffect
                 _windowFogWidth = 2 * Math.Max(1, (_size.Width + 3) / 4);
                 _windowFogHeight = Math.Max(1, (_size.Height + 3) / 4);
                 _windowFog = StageTarget(Format.R16G16B16A16_Float, _windowFogWidth, _windowFogHeight, 1);
+                break;
+            case FoliaNativeStage.Wenflash:
+                PrepareWenflashTargets();
                 break;
         }
         _targetStage = stage;
@@ -135,6 +143,7 @@ internal sealed unsafe partial class FoliaGpuEffect
 
     private void ReleaseStageTargets()
     {
+        ReleaseWenflashTargets();
         GpuGraphics.DisposeResource(_windowTexture);
         GpuGraphics.DisposeResource(_windowFog);
         _windowFog = null;
@@ -155,9 +164,11 @@ internal sealed unsafe partial class FoliaGpuEffect
         GpuGraphics.DisposeResource(_windowMask);
         GpuGraphics.DisposeResource(_windowScene);
         GpuGraphics.DisposeResource(_windowFogPipeline);
+        DisposeWenflashPipelines();
         _hanabi = null;
         _metaphor = null;
         _nebbia = null;
+        _wenflash = null;
     }
 
     private int WriteNativeStage(Span<FoliaInstance> instances, double position, float width, float height, float scale,
@@ -193,6 +204,10 @@ internal sealed unsafe partial class FoliaGpuEffect
                 _data[38].Z = intensity;
                 _data[38].W = _nebbiaWindowSetting;
                 _data[39] = new(focus, (float)_nebbiaTime, 0);
+                break;
+            case FoliaNativeStage.Wenflash:
+                _data[38] = new((float)_nativeStage, 0, 0, 0);
+                _wenflash!.Write(ref painter, position, _lyricsVisible, reset, out _data[39]);
                 break;
         }
         // Subtitle sprites follow the native foreground and draw after its compositing pass.
@@ -264,6 +279,9 @@ internal sealed unsafe partial class FoliaGpuEffect
                 commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
                 RecordFullStage(commands, Rtv(0), _windowScene!, 1);
                 commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
+                break;
+            case FoliaNativeStage.Wenflash:
+                RecordWenflash(commands);
                 break;
         }
         // The common output expects the stage root bindings even if bloom used a private heap.

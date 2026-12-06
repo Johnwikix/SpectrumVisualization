@@ -90,3 +90,17 @@ Text uses original DirectWrite Bezier outlines encoded as half-float MTSDF throu
 msdfgen v1.13 (MIT), commit 1874bcf7d9624ccc85b4bc9a85d78116f690f35b.
 Only the native cold conversion bridge invokes it; steady-state shaders reconstruct
 coverage using screen derivatives without re-rasterizing or resizing bitmap text.
+
+### Zilux2 Wenflash
+
+The native Wenflash stage in `Effects/Folia` adapts Zilux2 commit
+[`0dd20bc9afe7cb391c5b719d66965629dda02892`](https://github.com/KaFuuChino2006/Zilux2/tree/0dd20bc9afe7cb391c5b719d66965629dda02892).
+Zilux2's setting defaults, cover colors, emphasis words and shared artwork are
+copyright © 2026 KaFuuChino2006 and distributed under the MIT license in
+`Zilux2-LICENSE.txt`. Windows artwork sampling follows
+`src/Zilux2/Online/LocalMusicServer.cs`. The lyric layout, timing, hash, camera,
+decoration and matte implementations adapt the AGPL-3.0 sources in
+`web/src/ui/lumiere-folia/`, for which `LICENSE` applies.
+`WenflashLyricStage.PhraseArtGeometry.cs` contains the ordered geometry from
+`wenflashPhraseArt.ts` and `wenflashPvMotifs.ts`. Spectrum builds it with the
+native scene and renders it with DirectWrite glyphs and Direct3D 12 sprites.

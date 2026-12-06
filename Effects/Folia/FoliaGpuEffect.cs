@@ -240,7 +240,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     {
         preparation?.ThrowIfCancellationRequested();
         string shader = FoliaShaderLibrary.Background(file);
-        int pipelineVersion = file == "Print" ? 13 : ps is "CopyPS" or "TemporalPS" ? 12 : 10;
+        int pipelineVersion = file == "Print" || ps == "TemporalPS" ? 13 : ps == "CopyPS" ? 12 : 10;
         var description = new GraphicsPipelineStateDescription
         {
             RootSignature = _root,
@@ -328,11 +328,16 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             _device.CreateRenderTargetView(_reactive, null, Rtv(3));
         }
     }
-    private ID3D12Resource Texture(Format format, ResourceStates state, ResourceFlags flags) => _device.CreateCommittedResource(new HeapProperties(HeapType.Default), HeapFlags.None, ResourceDescription.Texture2D(format, (uint)_size.Width, (uint)_size.Height, 1, 1, 1, 0, flags), state);
+    private ID3D12Resource Texture(Format format, ResourceStates state, ResourceFlags flags, ClearValue? clearValue = null) =>
+        _device.CreateCommittedResource(new HeapProperties(HeapType.Default), HeapFlags.None,
+            ResourceDescription.Texture2D(format, (uint)_size.Width, (uint)_size.Height, 1, 1, 1, 0, flags), state, clearValue);
     private CpuDescriptorHandle Rtv(int slot) => _rtv.GetCPUDescriptorHandleForHeapStart() + slot * _rtvStride;
     private void CreateStageLayer()
     {
-        _textures[4] = Texture(Format.R16G16B16A16_Float, ResourceStates.PixelShaderResource, ResourceFlags.AllowRenderTarget);
+        const Format format = Format.R16G16B16A16_Float;
+        // The transparent sprite and ink passes clear this layer before drawing.
+        var transparent = new ClearValue(format, new Vortice.Mathematics.Color4(0, 0, 0, 0));
+        _textures[4] = Texture(format, ResourceStates.PixelShaderResource, ResourceFlags.AllowRenderTarget, transparent);
         _device.CreateRenderTargetView(_textures[4]!, null, Rtv(1));
     }
 
@@ -377,7 +382,8 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         using var audio = _analyzer.ReadFrame();
         ReadOnlySpan<float> features = audio.Features;
         var motion = _realtimeMotion.Update(features, elapsedSeconds,
-            _settings.FoliaRealtimeMotion && (native || mode is "sonnet" or "diorama" or "pendolo"), clock.Playing, motionReset);
+            _settings.FoliaRealtimeMotion && (native && _nativeStage != FoliaNativeStage.Wenflash
+                || mode is "sonnet" or "diorama" or "pendolo"), clock.Playing, motionReset);
         _sonnet.Motion = mode == "sonnet" ? motion.Scale(_settings.FoliaSonnetMotionStrength) : default;
         _diorama.SetMotion(mode == "diorama" ? motion.Scale(_settings.FoliaDioramaMotionStrength) : default, position, motionReset);
         _pendolo.Motion = mode == "pendolo" ? motion.Scale(_settings.FoliaPendoloMotionStrength) : default;
@@ -549,6 +555,8 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             "pendolo" => _pendolo.GraphicsCount, _ => 0 };
         _data[8] = new(mode == "tempera" && _atlas.Lines.Length == 0 ? song.Palette[1] : _tempera.InkColor, 1);
         _data[9] = new(mode == "tempera" && _atlas.Lines.Length == 0 ? song.Palette[0] : _tempera.PaperColor, 1);
+        if (_nativeStage == FoliaNativeStage.Wenflash)
+            PrepareWenflashFrame(song, instances.Slice(_backgroundCount, _nativeForegroundCount));
         // Assemble and read frame state in cached CPU memory. Write-combined GPU memory is write-only here.
         _data.AsSpan().CopyTo(new Span<Vector4>(_mappedFrame, _data.Length));
         instances[..(_backgroundCount + _count)].CopyTo(new Span<FoliaInstance>(_mapped, Capacity));

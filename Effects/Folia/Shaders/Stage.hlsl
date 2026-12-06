@@ -107,8 +107,12 @@ TemporalOutput TemporalPS(float4 p:SV_Position,float2 uv:TEXCOORD0) {
         float2 previousUV=sampleUV+(o.motion+PreviousJitter.xy-Jitter.xy)/Screen.xy;
         float3 previous=PreviousStageTexture.SampleLevel(LinearClamp,previousUV,0).rgb;
         float3 delta=abs(current-previous);
-        float sensitivity=4;
-        if(Jitter.w<.5) {
+        // Wenflash's independently moving ink and rotating screen-space matte
+        // have no single reprojection vector. Retain static cover history while
+        // rejecting color changes directly at the moving ink and matte edges.
+        bool wenflash = NativeLyric.x == 5;
+        float sensitivity=wenflash ? 8 : 4;
+        if(Jitter.w<.5 && !wenflash) {
             float3 low=previous,high=previous;
             // Static glyph edges can change coverage with jitter. On a lyric cut,
             // use direct color differences to reject the previous glyph locally.
@@ -345,6 +349,114 @@ float4 SpritePS(SpriteOutput input):SV_Target {
         alpha*=step(0,Cross2(b-a,uv-a)*direction)*step(0,Cross2(c-b,uv-b)*direction)*step(0,Cross2(a-c,uv-c)*direction);
     }
     return float4(color*alpha,alpha);
+}
+
+SpriteOutput ExpandWenflashGlyph(SpriteOutput output, Instance instance, float blur) {
+    // Filters can spread beyond the glyph quad. Expand it in the glyph's own
+    // coordinate system so that the blur follows its camera rotation and scale.
+    float2 growth = 2.5 * blur;
+    float2 shift = (output.uv - .5) * growth * 2;
+    output.uv += shift / max(instance.rect.zw, .001);
+    shift.x += shift.y * instance.transform.y;
+    shift = Rot(shift, instance.transform.x) / Screen.zw;
+    output.position.xy += shift * float2(2, -2);
+    output.pixel += shift;
+    return output;
+}
+
+SpriteOutput WenflashSpriteVS(uint vertex : SV_VertexID, uint id : SV_InstanceID) {
+    SpriteOutput output = SpriteVS(vertex, id);
+    Instance instance = ReadInstance(id + InstanceOffset);
+    if (instance.shape.x != 0 || instance.transform.z <= .01) return output;
+    return ExpandWenflashGlyph(output, instance, instance.transform.z);
+}
+
+float WenflashGlowRadius(Instance instance) {
+    return clamp(instance.rect.w * .05, 3.5 * Options.z, 9 * Options.z);
+}
+
+SpriteOutput WenflashGlowVS(uint vertex : SV_VertexID, uint id : SV_InstanceID) {
+    SpriteOutput output = SpriteVS(vertex, id);
+    Instance instance = ReadInstance(id + InstanceOffset);
+    if (instance.shape.x == 0 && instance.transform.w > 0)
+        return ExpandWenflashGlyph(output, instance, WenflashGlowRadius(instance));
+    // No halo quads reach rasterization for the other instances in this draw.
+    output.position = float4(2, 2, 0, 1);
+    return output;
+}
+
+float WenflashGlyphAlpha(Instance glyph, float2 uv, float range, float stroke) {
+    if (any(uv < 0) || any(uv > 1)) return 0;
+    float2 atlasUV = glyph.uv.xy + uv * glyph.uv.zw;
+    float2 border = .5 / TextureSize.xy;
+    atlasUV = clamp(atlasUV, glyph.uv.xy + border, glyph.uv.xy + glyph.uv.zw - border);
+    float4 distance = AtlasTexture.SampleLevel(LinearClamp, float3(atlasUV, glyph.glyphData.x), 0);
+    if (stroke > 0) return saturate(stroke * .5 + .5 - abs((distance.a - .5) * range));
+    return saturate((Median3(distance.rgb) - .5) * range + .5);
+}
+
+float WenflashBlurredGlyph(Instance ink, float2 uv, float range, float stroke, float blur) {
+    // Separable 5x5 Gaussian on glyph coverage. Both fill and hollow plates
+    // stay transparent outside the glyph, so impressions can fade over one another.
+    static const float weights[5] = { .0544887, .2442013, .4026200, .2442013, .0544887 };
+    float2 stepUV = blur / max(ink.rect.zw, .001);
+    float alpha = 0;
+    [unroll] for (int y = -2; y <= 2; ++y) {
+        [unroll] for (int x = -2; x <= 2; ++x) {
+            alpha += WenflashGlyphAlpha(ink, uv + float2(x, y) * stepUV, range, stroke)
+                * weights[x + 2] * weights[y + 2];
+        }
+    }
+    return alpha;
+}
+
+float4 WenflashGlowPS(SpriteOutput input) : SV_Target {
+    Instance ink = ReadInstance(input.instance);
+    float range = GlyphPixelRange(ink.uv.xy + input.uv * ink.uv.zw);
+    float alpha = WenflashBlurredGlyph(ink, input.uv, range, 0, WenflashGlowRadius(ink)) * ink.color.a * ink.transform.w;
+    return float4(ink.color.rgb * alpha, alpha);
+}
+
+float WenflashShapeAlpha(Instance ink, float2 uv) {
+    int kind = (int)ink.shape.x;
+    if (kind == 7) {
+        float2 edgeDistance = min(uv, 1 - uv) * ink.rect.zw;
+        float distance = min(edgeDistance.x, edgeDistance.y);
+        float edge = max(fwidth(distance), .001) * .5;
+        return 1 - smoothstep(ink.shape.y - edge, ink.shape.y + edge, distance);
+    }
+    if (kind == 12) {
+        float distance = length(uv * 2 - 1) - 1;
+        float edge = max(fwidth(distance), .001) * .5;
+        return 1 - smoothstep(-edge, edge, distance);
+    }
+    if (kind == 14) {
+        float2 a = ink.uv.xy, b = ink.uv.zw, c = ink.effect.xy;
+        float orientation = Cross2(b - a, c - a) >= 0 ? 1 : -1;
+        float3 side = orientation * float3(Cross2(b - a, uv - a), Cross2(c - b, uv - b), Cross2(a - c, uv - c));
+        float3 aa = max(fwidth(side), .00001) * .5;
+        float3 inside = smoothstep(-aa, aa, side);
+        return inside.x * inside.y * inside.z;
+    }
+    return 1;
+}
+
+float4 WenflashSpritePS(SpriteOutput input) : SV_Target {
+    Instance ink = ReadInstance(input.instance);
+    if (ink.shape.x != 0) {
+        float alpha = WenflashShapeAlpha(ink, input.uv) * ink.color.a;
+        return float4(ink.color.rgb * alpha, alpha);
+    }
+    float range = GlyphPixelRange(ink.uv.xy + input.uv * ink.uv.zw);
+    float stroke = ink.effect.z * Options.z * Screen.x / Screen.z;
+    float alpha;
+    [branch] if (ink.transform.z <= .01) alpha = WenflashGlyphAlpha(ink, input.uv, range, stroke);
+    else alpha = WenflashBlurredGlyph(ink, input.uv, range, stroke, ink.transform.z);
+    float reveal = ink.effect.x >= 1 ? 1 : ink.effect.y > 0
+        ? 1 - smoothstep(ink.effect.x - ink.effect.y, ink.effect.x + ink.effect.y, input.uv.x)
+        : step(input.uv.x, ink.effect.x);
+    alpha *= ink.color.a * reveal;
+    return float4(ink.color.rgb * alpha, alpha);
 }
 
 struct InkFields {

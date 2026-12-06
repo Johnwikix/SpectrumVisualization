@@ -417,6 +417,8 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="FoliaModeName_hanabi" xml:space="preserve"><value>花火</value></data>
   <data name="FoliaModeName_metaphor" xml:space="preserve"><value>隐喻</value></data>
   <data name="FoliaModeName_nebbia" xml:space="preserve"><value>雾笺</value></data>
+  <data name="FoliaModeName_wenflash" xml:space="preserve"><value>文闪</value></data>
+  <data name="FoliaOption_wenflash.Content" xml:space="preserve"><value>文闪</value></data>
   <data name="FoliaOption_hanabi.Content" xml:space="preserve"><value>花火</value></data>
   <data name="FoliaOption_metaphor.Content" xml:space="preserve"><value>隐喻</value></data>
   <data name="FoliaOption_nebbia.Content" xml:space="preserve"><value>雾笺</value></data>
