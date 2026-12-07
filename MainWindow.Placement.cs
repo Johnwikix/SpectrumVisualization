@@ -23,7 +23,7 @@ public sealed partial class MainWindow
         var preferred = _windows.PreferredDisplay(this);
         _usingFallbackDisplay = Settings.TargetDisplayId is not null && preferred is null;
         var target = Settings.TargetDisplayId is null ? savedDisplay ?? _windows.PrimaryDisplay : preferred ?? _windows.PrimaryDisplay;
-        var initialSize = new SizeInt32(1024, 1024);
+        var initialSize = new SizeInt32(720, 720);
         if (target is not null && target.WorkArea.Width > 0 && target.WorkArea.Height > 0)
             ApplyWidgetPlacement(placement, target, center: target.RuntimeId != savedDisplay?.RuntimeId,
                 initialSize: initialSize, restorePresenter: placement is not { IsFullScreen: true });

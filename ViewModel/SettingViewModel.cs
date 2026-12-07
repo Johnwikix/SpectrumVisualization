@@ -741,6 +741,11 @@ namespace WinExSpectrumTest.ViewModel
                 NotifyLyricsSettings();
                 return;
             }
+            if (name == nameof(AppSettings.BottomSubtitleEnabled))
+            {
+                OnPropertyChanged(nameof(BottomSubtitleEnabled));
+                return;
+            }
             if (name == nameof(AppSettings.SubtitleFontFamily))
             {
                 OnPropertyChanged(nameof(SelectedSubtitleFont));
@@ -870,6 +875,7 @@ namespace WinExSpectrumTest.ViewModel
             VisualEffect = _settings.VisualEffect;
             NotifyFoliaSettings();
             NotifyLyricsSettings();
+            OnPropertyChanged(nameof(BottomSubtitleEnabled));
             OnPropertyChanged(nameof(SelectedSubtitleFont));
             OnPropertyChanged(nameof(SubtitleFontSize));
             OnPropertyChanged(nameof(SubtitleFontSizeLabel));

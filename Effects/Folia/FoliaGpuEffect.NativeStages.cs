@@ -171,7 +171,7 @@ internal sealed unsafe partial class FoliaGpuEffect
     }
 
     private int WriteNativeStage(Span<FoliaInstance> instances, double position, float width, float height, float scale,
-        int anchor, in FoliaMotionFrame motion, bool reset, ReadOnlySpan<float> features, float bottomInset = 0)
+        int anchor, in FoliaMotionFrame motion, bool reset, ReadOnlySpan<float> features, int? subtitleFontSize, float bottomInset = 0)
     {
         var atlas = _atlas!;
         var painter = new FoliaPainter(instances, width, height, bottomInset);
@@ -220,11 +220,11 @@ internal sealed unsafe partial class FoliaGpuEffect
         _nativeForegroundCount = painter.Count;
         if (_nativeStage == FoliaNativeStage.Hanabi && _lyricsVisible)
             _hanabi!.WriteCredits(ref painter, position);
-        if (anchor >= 0)
+        if (anchor >= 0 && subtitleFontSize is int size)
         {
             Vector3 textColor = _nativeStage == FoliaNativeStage.Metaphor
                 ? new(_data[5].X, _data[5].Y, _data[5].Z) : new(.91f, .92f, .97f);
-            FoliaLyricLayout.Subtitle(ref painter, atlas, atlas.Timeline.FindActive(anchor, position), textColor, textColor, _settings.SubtitleFontSize);
+            FoliaLyricLayout.Subtitle(ref painter, atlas, atlas.Timeline.FindActive(anchor, position), textColor, textColor, size);
         }
         if (_nativeStage == FoliaNativeStage.Wenflash && _wenflashInkOpacity < 1)
             painter.FadeFrom(0, _wenflashInkOpacity);

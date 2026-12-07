@@ -485,12 +485,12 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="MachiSceneName_kowloon" xml:space="preserve"><value>Kowloon bar</value></data>
   <data name="MachiSceneName_cruise" xml:space="preserve"><value>Ocean cruise</value></data>
   <data name="MachiCapabilityPending" xml:space="preserve"><value>Rayscape requires a GPU with DXR support.</value></data>
-  <data name="MachiRequiresDxr" xml:space="preserve"><value>This GPU does not support DXR. Rayscape is unavailable and displays bottom lyric subtitles only.</value></data>
+  <data name="MachiRequiresDxr" xml:space="preserve"><value>This GPU does not support DXR, so the Rayscape stage is unavailable. You can still enable bottom subtitles in General.</value></data>
   <data name="MachiDxrAvailable" xml:space="preserve"><value>Hardware ray tracing is available.</value></data>
   <data name="MachiNrdActive" xml:space="preserve"><value>Hardware path tracing with NRD is active.</value></data>
   <data name="MachiRrActive" xml:space="preserve"><value>Hardware path tracing with DLSS Ray Reconstruction is active.</value></data>
   <data name="MachiRrFallback" xml:space="preserve"><value>DLSS Ray Reconstruction is unavailable. NRD is active.</value></data>
-  <data name="MachiStageFailed" xml:space="preserve"><value>Rayscape initialization failed. Showing lyric subtitles only; switch scene or effect to retry.</value></data>
+  <data name="MachiStageFailed" xml:space="preserve"><value>The Rayscape stage could not start. Switch scenes or effects to retry. You can still enable bottom subtitles in General.</value></data>
   <data name="MachiFrameLoading" xml:space="preserve"><value>Rendering the Rayscape scene…</value></data>
   <data name="MachiFrameFailed" xml:space="preserve"><value>Rayscape could not render. Switch scenes or effects to retry.</value></data>
   <data name="FoliaMetaphorSettings.Header" xml:space="preserve"><value>Metaphor settings</value></data>
@@ -655,6 +655,9 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="SonicLyrics.Description" xml:space="preserve"><value>Show synced lyrics and translations along the bottom. Configure subtitle font and size in General.</value></data>
   <data name="SonicLyricsToggle.AutomationProperties.Name" xml:space="preserve"><value>Lyrics subtitle</value></data>
   <data name="GeneralSubtitleSection.Text" xml:space="preserve"><value>Lyrics subtitle</value></data>
+  <data name="BottomSubtitle.Header" xml:space="preserve"><value>Bottom subtitles</value></data>
+  <data name="BottomSubtitle.Description" xml:space="preserve"><value>Show synchronized lyrics and translations along the bottom of this window.</value></data>
+  <data name="BottomSubtitleToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Bottom subtitles</value></data>
   <data name="SubtitleFontFamily.Header" xml:space="preserve"><value>Subtitle font</value></data>
   <data name="SubtitleFontFamily.Description" xml:space="preserve"><value>Applies independently to bottom lyrics subtitles across Aurora Ring, Sonic Topography, Folia, and Rayscape without changing Folia's stage typography.</value></data>
   <data name="SubtitleFontPicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Subtitle font</value></data>

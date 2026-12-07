@@ -338,7 +338,8 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         float layoutHeight = _hasScene ? _activeRequest.Height : _size.OutputHeight / dpi;
         float bottomInsetDip = _size.BottomInsetPixels / dpi;
         var instances = _prepared.AsSpan();
-        int anchor = _lyricsVisible ? FoliaLyricLayout.FindLine(_atlas.Lines, position) : -1;
+        bool showBottomSubtitle = _settings.BottomSubtitleEnabled;
+        int anchor = _lyricsVisible && (_machiActive || showBottomSubtitle) ? FoliaLyricLayout.FindLine(_atlas.Lines, position) : -1;
 
         if (_machiActive)
         {
@@ -349,7 +350,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             bool showTranslation = ReferenceEquals(_activeRequest.Song.Lines, request.Song.Lines);
             _nativeForegroundCount = _machiPlan.WritePanel(instances, board, position, _animation, _activeRequest.Scale,
                 _lyricsVisible, showTranslation);
-            if (anchor >= 0)
+            if (showBottomSubtitle && anchor >= 0)
             {
                 var subtitles = new FoliaPainter(instances[_nativeForegroundCount..], layoutWidth, layoutHeight, bottomInsetDip);
                 // The traced stage is already linear HDR. Use linear white for the final overlay.

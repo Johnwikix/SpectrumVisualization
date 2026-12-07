@@ -46,6 +46,7 @@ namespace WinExSpectrumTest.Service
             runtime.FoliaTheme = settings.FoliaTheme;
             runtime.LyricsCacheEnabled = settings.LyricsCacheEnabled;
             runtime.LyricsCacheFolder = settings.LyricsCacheFolder;
+            runtime.BottomSubtitleEnabled = settings.BottomSubtitleEnabled;
             runtime.SubtitleFontFamily = settings.SubtitleFontFamily;
             runtime.SubtitleFontSize = settings.SubtitleFontSize;
             runtime.FoliaFumeGeometry = settings.FoliaFumeGeometry;
@@ -216,6 +217,7 @@ namespace WinExSpectrumTest.Service
                 FoliaTheme = runtime.FoliaTheme,
                 LyricsCacheEnabled = runtime.LyricsCacheEnabled,
                 LyricsCacheFolder = runtime.LyricsCacheFolder,
+                BottomSubtitleEnabled = runtime.BottomSubtitleEnabled,
                 SubtitleFontFamily = runtime.SubtitleFontFamily,
                 SubtitleFontSize = runtime.SubtitleFontSize,
                 FoliaFumeGeometry = runtime.FoliaFumeGeometry,

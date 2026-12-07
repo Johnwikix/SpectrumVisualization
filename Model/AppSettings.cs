@@ -35,6 +35,8 @@ namespace WinExSpectrumTest.Model
         private string _lyricsCacheFolder = "";
         public string LyricsCacheFolder { get => _lyricsCacheFolder; set => Set(ref _lyricsCacheFolder, value?.Trim() ?? ""); }
 
+        private bool _bottomSubtitleEnabled = true;
+        public bool BottomSubtitleEnabled { get => _bottomSubtitleEnabled; set => Set(ref _bottomSubtitleEnabled, value); }
         public const string SubtitleDefaultFontFamily = "Microsoft YaHei";
         public const int SubtitleMinimumFontSize = 12;
         public const int SubtitleDefaultFontSize = 22;

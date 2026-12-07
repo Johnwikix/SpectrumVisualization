@@ -478,9 +478,11 @@ public sealed partial class CanvasPanel : UserControl
         if (_card != null) _card.Visibility = usesMedia ? Visibility.Visible : Visibility.Collapsed;
         _media?.SetActive(usesMedia && render);
         bool decodeCover = _activeId is Effects.Folia.FoliaGpuEffect.EffectId or Effects.Rayscape.RayscapeGpuEffect.EffectId;
-        bool sonicLyrics = _activeId == Effects.Sonic.SonicTopographyEffect.EffectId && _settings.SonicLyricsEnabled;
+        bool bottomSubtitle = _settings.BottomSubtitleEnabled;
+        bool sonicLyrics = _activeId == Effects.Sonic.SonicTopographyEffect.EffectId && bottomSubtitle && _settings.SonicLyricsEnabled;
         bool usesLyrics = EffectUsesLyrics(_activeId);
-        _foliaPlayback.SetActive(usesLyrics && render, decodeCover: decodeCover);
+        // The stage effects still need playback with their subtitle overlays hidden.
+        _foliaPlayback.SetActive(usesLyrics && render && (decodeCover || bottomSubtitle), decodeCover: decodeCover);
         if (!usesLyrics) _foliaPlayback.ReleaseSong();
         if (sonicLyrics && render) EnsureSonicLyricsOverlay();
         if (_sonicLyricsOverlay != null) _sonicLyricsOverlay.Visibility = sonicLyrics ? Visibility.Visible : Visibility.Collapsed;
@@ -535,7 +537,11 @@ public sealed partial class CanvasPanel : UserControl
         }
         if (name == nameof(AppSettings.VisualEffect)) { RequestEffect(_settings.VisualEffect); return; }
         if (name == nameof(AppSettings.ShowDebugOverlay)) { UpdateDebugOverlay(); return; }
-        if (name is nameof(AppSettings.AuroraLyricsEnabled) or nameof(AppSettings.SonicLyricsEnabled)) { ApplyActivity(); return; }
+        if (name is nameof(AppSettings.BottomSubtitleEnabled) or nameof(AppSettings.AuroraLyricsEnabled) or nameof(AppSettings.SonicLyricsEnabled))
+        {
+            ApplyActivity();
+            return;
+        }
         if (name == nameof(AppSettings.RefreshRate)) { ChangeRefreshRate(); return; }
         if (name is nameof(AppSettings.FoliaMachiGpuQualityOverride) or nameof(AppSettings.FoliaMachiGpuQuality)
             or nameof(AppSettings.FoliaMachiDlssPreset) or nameof(AppSettings.FoliaMachiDenoiser))

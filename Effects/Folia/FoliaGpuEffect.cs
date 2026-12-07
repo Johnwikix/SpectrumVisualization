@@ -70,7 +70,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     private readonly FoliaRealtimeMotion _realtimeMotion = new();
     private string _lastMode = "", _lastBackground = "";
     private bool _lastCoverBackground;
-    private int _lastSubtitleFontSize = -1;
+    private int? _lastSubtitleFontSize;
     private const double TrackPauseGraceSeconds = .25;
     private double _secondsSincePlaying = TrackPauseGraceSeconds;
     private double _lastPosition, _stagePosition;
@@ -405,11 +405,15 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         bool modeChanged = _lastMode != mode;
         bool backgroundChanged = _lastBackground != backgroundMode;
         int imageEffectIndex = _hasScene ? _activeRequest.ImageEffectIndex : 0;
+        int modeIndex = FoliaSettings.IndexOf(FoliaSettings.LyricModes, mode);
+        int? subtitleFontSize = _settings.BottomSubtitleEnabled && (native || FoliaLyricLayout.UsesBottomSubtitle(modeIndex))
+            ? _settings.SubtitleFontSize : null;
         bool seek = Math.Abs(position - _lastPosition) > .5;
         bool motionReset = songChanged || modeChanged || seek || elapsedSeconds > .25;
         bool localHistoryCut = showedSong != _lyricsVisible || !ReferenceEquals(previousScene, _activeScene)
-            || _lyricsVisible && (seek || _lastSubtitleFontSize != _settings.SubtitleFontSize);
-        _lastSubtitleFontSize = _settings.SubtitleFontSize;
+            || _lyricsVisible && seek
+            || (_lyricsVisible || wenflash && _wenflashExitOpacity > 0) && _lastSubtitleFontSize != subtitleFontSize;
+        _lastSubtitleFontSize = subtitleFontSize;
         using var audio = _analyzer.ReadFrame();
         ReadOnlySpan<float> features = audio.Features;
         bool realtimeMotion = _settings.FoliaRealtimeMotion;
@@ -486,7 +490,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         }
         _data[0] = new(_size.Width, _size.Height, _size.OutputWidth, _size.OutputHeight);
         _data[1] = new(backgroundMode is "monet" or "nomand" ? (float)_backgroundTime : (float)_animation, (float)position, energy, (float)elapsedSeconds);
-        _data[2] = new(FoliaSettings.IndexOf(FoliaSettings.BackgroundModes, backgroundMode), FoliaSettings.IndexOf(FoliaSettings.LyricModes, mode), imageEffectIndex, 1);
+        _data[2] = new(FoliaSettings.IndexOf(FoliaSettings.BackgroundModes, backgroundMode), modeIndex, imageEffectIndex, 1);
         _data[27] = _data[3];
         _data[3] = new(_temporal ? _frame.JitterX : 0, _temporal ? _frame.JitterY : 0,
             _frame.Reset || wenflashCut ? 1 : 0, localHistoryCut ? 1 : 0);
@@ -581,8 +585,8 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _data[38] = _data[39] = default;
         float bottomInsetDip = _size.BottomInsetPixels / dpi;
         bool stageReset = wenflash ? songChanged || modeChanged || wenflashSeek : motionReset;
-        _count = native ? WriteNativeStage(instances[_backgroundCount..], _stagePosition, layoutWidth, layoutHeight, fontScale, lineIndex, motion, stageReset, features, bottomInsetDip)
-            : FoliaLyricLayout.Write(_settings, instances[_backgroundCount..], _atlas, song, _stagePosition, (float)_lineAmbient, (int)_data[2].Y, layoutWidth, layoutHeight, fontScale, _lumiere, _cadenza, _tempera, _sonnet, _diorama, _fume, _tilt, _pendolo, _glowWords, _partita, _monet, _lyricsVisible, lineIndex, bottomInsetDip);
+        _count = native ? WriteNativeStage(instances[_backgroundCount..], _stagePosition, layoutWidth, layoutHeight, fontScale, lineIndex, motion, stageReset, features, subtitleFontSize, bottomInsetDip)
+            : FoliaLyricLayout.Write(_settings, instances[_backgroundCount..], _atlas, song, _stagePosition, (float)_lineAmbient, modeIndex, layoutWidth, layoutHeight, fontScale, _lumiere, _cadenza, _tempera, _sonnet, _diorama, _fume, _tilt, _pendolo, _glowWords, _partita, _monet, subtitleFontSize, _lyricsVisible, lineIndex, bottomInsetDip);
         if (mode == "sonnet")
         {
             var overlay = new FoliaPainter(instances[(_backgroundCount + _count)..], layoutWidth, layoutHeight, bottomInsetDip);

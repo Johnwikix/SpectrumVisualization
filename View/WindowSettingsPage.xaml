@@ -366,6 +366,13 @@
                             x:Uid="GeneralSubtitleSection"
                             Margin="0,20,0,10"
                             FontSize="16" />
+                        <controls:SettingsCard x:Uid="BottomSubtitle">
+                            <ToggleSwitch
+                                x:Uid="BottomSubtitleToggle"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="BottomSubtitleEnabled"
+                                IsOn="{x:Bind ViewModel.BottomSubtitleEnabled, Mode=TwoWay}" />
+                        </controls:SettingsCard>
                         <controls:SettingsCard x:Uid="SubtitleFontFamily">
                             <ComboBox
                                 x:Uid="SubtitleFontPicker"

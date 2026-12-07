@@ -7,8 +7,10 @@ namespace WinExSpectrumTest.Effects.Folia;
 /// <summary>Native lyric stage entry. Specialized layouts share timing / glyph coverage, never a XAML text overlay.</summary>
 internal static partial class FoliaLyricLayout
 {
+    internal static bool UsesBottomSubtitle(int mode) => mode is not (3 or 4 or 7 or 9);
+
     internal static int Write(AppSettings settings, Span<FoliaInstance> output, FoliaTextAtlas atlas, FoliaSong song,
-        double time, float animationTime, int mode, float width, float height, float fontScale, FoliaLumiere lumiere, FoliaCadenza cadenza, FoliaTempera tempera, FoliaSonnet sonnet, FoliaDiorama diorama, FoliaFume fume, FoliaTilt tilt, FoliaPendolo pendolo, FoliaGlowWords glowWords, FoliaPartita partita, FoliaMonet monet, bool showSong = true, int? lineAnchor = null, float bottomInset = 0)
+        double time, float animationTime, int mode, float width, float height, float fontScale, FoliaLumiere lumiere, FoliaCadenza cadenza, FoliaTempera tempera, FoliaSonnet sonnet, FoliaDiorama diorama, FoliaFume fume, FoliaTilt tilt, FoliaPendolo pendolo, FoliaGlowWords glowWords, FoliaPartita partita, FoliaMonet monet, int? subtitleFontSize, bool showSong = true, int? lineAnchor = null, float bottomInset = 0)
     {
         var painter = new FoliaPainter(output, width, height, bottomInset);
         var palette = song.Palette;
@@ -26,7 +28,7 @@ internal static partial class FoliaLyricLayout
             return painter.Count;
         }
         int anchor = lineAnchor ?? FindLine(atlas.Lines, time);
-        int active = mode is 3 or 4 or 7 or 9 ? -1 : atlas.Timeline.FindActive(anchor, time);
+        int active = UsesBottomSubtitle(mode) ? atlas.Timeline.FindActive(anchor, time) : -1;
         int index = Math.Clamp(anchor, 0, atlas.Lines.Length - 1);
         bool timed = mode is 0 or 1 or 2 or 5;
         if (timed && active >= 0)
@@ -79,8 +81,8 @@ internal static partial class FoliaLyricLayout
         if (timed)
             glowWords.Handoff?.Compose(ref painter, output, active, time, glowWords.HandoffTime, timing);
         int firstSubtitle = painter.Count;
-        if (mode is not (3 or 4 or 7 or 9))
-            Subtitle(ref painter, atlas, active, primary, secondary, settings.SubtitleFontSize);
+        if (subtitleFontSize is int size)
+            Subtitle(ref painter, atlas, active, primary, secondary, size);
         if (mode == 10)
             sonnet.SubtitleCount = painter.Count - firstSubtitle;
         return painter.Count;

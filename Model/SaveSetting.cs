@@ -13,6 +13,7 @@ namespace WinExSpectrumTest.Model
         public FoliaThemeSettings FoliaTheme { get; set; } = FoliaThemeSettings.Default;
         public bool LyricsCacheEnabled { get; set; } = true;
         public string LyricsCacheFolder { get; set; } = "";
+        public bool BottomSubtitleEnabled { get; set; } = true;
         public string SubtitleFontFamily { get; set; } = AppSettings.SubtitleDefaultFontFamily;
         public int SubtitleFontSize { get; set; } = AppSettings.SubtitleDefaultFontSize;
         /// <summary>Gets or sets whether sonnet: geometry and hud is enabled.</summary>

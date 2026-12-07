@@ -50,6 +50,12 @@ public partial class SettingViewModel
         set { if (value is not null) _settings.FoliaFontFamily = value.Name; }
     }
 
+    public bool BottomSubtitleEnabled
+    {
+        get => _settings.BottomSubtitleEnabled;
+        set { if (_isInitialized) _settings.BottomSubtitleEnabled = value; }
+    }
+
     public ObservableCollection<FontChoice> SubtitleFonts => FoliaFonts;
 
     public FontChoice SelectedSubtitleFont
