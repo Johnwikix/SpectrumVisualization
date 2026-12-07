@@ -63,6 +63,8 @@ namespace WinExSpectrumTest.Model
         public float FoliaFontScale { get; set; } = 1;
         public string FoliaFontFamily { get; set; } = "Microsoft YaHei";
         public int FoliaFontWeight { get; set; } = 300;
+        public bool FoliaWenflashMonochrome { get; set; }
+        public bool FoliaWenflashLetterbox { get; set; } = true;
         public bool CoverPulseEnabled { get; set; } = true;
         public bool AuroraLyricsEnabled { get; set; } = true;
         public string SmtcTextAnimation { get; set; } = "none";

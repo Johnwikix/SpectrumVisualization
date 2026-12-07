@@ -496,6 +496,11 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaMetaphorSettings.Header" xml:space="preserve"><value>Metaphor settings</value></data>
   <data name="FoliaMetaphorNegative.Header" xml:space="preserve"><value>Light ink on dark paper</value></data>
   <data name="FoliaNebbiaSettings.Header" xml:space="preserve"><value>Fog Writing</value></data>
+  <data name="FoliaWenflashSettings.Header" xml:space="preserve"><value>Wenflash settings</value></data>
+  <data name="FoliaWenflashMonochrome.Header" xml:space="preserve"><value>Black and white</value></data>
+  <data name="FoliaWenflashMonochrome.Description" xml:space="preserve"><value>Show lyrics, subtitles and the selected dynamic background in grayscale. Background motion continues.</value></data>
+  <data name="FoliaWenflashLetterbox.Header" xml:space="preserve"><value>Animated letterbox</value></data>
+  <data name="FoliaWenflashLetterbox.Description" xml:space="preserve"><value>Show edge mattes that rotate and change thickness with the lyric camera.</value></data>
   <data name="FoliaNebbiaBehind.Header" xml:space="preserve"><value>Window view</value></data>
   <data name="FoliaNebbiaBehind_night.Content" xml:space="preserve"><value>Night street</value></data>
   <data name="FoliaNebbiaBehind_aquarium.Content" xml:space="preserve"><value>Aquarium</value></data>

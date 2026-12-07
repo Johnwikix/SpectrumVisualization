@@ -1435,6 +1435,20 @@
                                 </controls:SettingsCard>
                             </controls:SettingsExpander.Items>
                         </controls:SettingsExpander>
+                        <controls:SettingsExpander x:Uid="FoliaWenflashSettings" IsExpanded="False">
+                            <controls:SettingsExpander.Items>
+                                <controls:SettingsCard x:Name="FoliaWenflashMonochromeCard" x:Uid="FoliaWenflashMonochrome">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaWenflashMonochromeCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaWenflashMonochrome, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard x:Name="FoliaWenflashLetterboxCard" x:Uid="FoliaWenflashLetterbox">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaWenflashLetterboxCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaWenflashLetterbox, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                            </controls:SettingsExpander.Items>
+                        </controls:SettingsExpander>
                         <controls:SettingsCard x:Uid="FoliaRealtimeMotion">
                             <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaRealtimeMotion, Mode=TwoWay}" />
                         </controls:SettingsCard>

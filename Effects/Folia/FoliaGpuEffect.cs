@@ -84,6 +84,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             _sampledRequest = request;
             _sampledClock = playback.Clock;
             _sampledPosition = _sampledClock.Now;
+            _sampledWenflashOptions = ReadWenflashOptions();
             bool metaphorCut = false;
             if (_nativeStage == FoliaNativeStage.Metaphor)
             {
@@ -93,6 +94,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             }
             return _upload is { Complete: true } upload && upload.Scene.Request.Matches(request) && ChangesSceneTopology(request)
                 || _lastCoverBackground != _settings.FoliaCoverBackground
+                || _nativeStage == FoliaNativeStage.Wenflash && _sampledWenflashOptions != _wenflashOptions
                 || _nativeStage == FoliaNativeStage.Nebbia && NebbiaWindowSetting() != _nebbiaWindowSetting
                 || metaphorCut;
         }
@@ -189,7 +191,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         PrepareNativePipelines(stage, token);
         if (request.Mode is "lumiere" or "hanabi")
             _bloomPipelines ??= new(_device, _pipelineGeneration, token);
-        if (stage == FoliaNativeStage.None)
+        if (UsesSharedBackground(stage))
             PrepareBackgroundPipelines(request.Background, request.ImageEffectIndex, token);
         if (request.PrepareBackgroundTransition)
             PrepareBackgroundTransitionPipelines(token);
@@ -353,14 +355,16 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         bool showedSong = _lyricsVisible;
         var previousScene = _activeScene;
         var request = _sampledRequest ?? DesiredScene(playback.Song);
+        _wenflashOptions = _sampledRequest.HasValue ? _sampledWenflashOptions : ReadWenflashOptions();
         _sampledRequest = null;
         bool songChanged = UpdatePreparedScene(request);
         var song = _song!;
         _nativeStage = ActiveNativeStage();
         PrepareStageTargets(_nativeStage);
         bool native = _nativeStage != FoliaNativeStage.None;
+        bool sharedBackground = UsesSharedBackground(_nativeStage);
         string mode = _hasScene ? _activeRequest.Mode : "classic";
-        string backgroundMode = _hasScene && !native ? _activeRequest.Background : "common";
+        string backgroundMode = _hasScene && sharedBackground ? _activeRequest.Background : "common";
         float fontScale = _hasScene ? _activeRequest.Scale : 1;
         // Use the same song and clock samples as the pre-frame hard-cut check.
         var clock = _sampledClock ?? playback.Clock;
@@ -489,7 +493,9 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             if (clock.Playing)
                 _nebbiaTime = (_nebbiaTime + delta) % 3600;
         }
-        _backgroundCount = (native && !windowBackdrop) || (mode == "fume" && backgroundMode == "common") ? 0 : _geometry.Write(instances, song, (int)_data[2].X, (float)_animation, energy, layoutWidth, layoutHeight, !ambientPlaying, features);
+        _backgroundCount = (sharedBackground || windowBackdrop) && (mode != "fume" || backgroundMode != "common")
+            ? _geometry.Write(instances, song, (int)_data[2].X, (float)_animation, energy, layoutWidth, layoutHeight, !ambientPlaying, features)
+            : 0;
         if ((int)_data[2].Y == 12)
         {
             _lumiere.Update(_settings, new Span<Vector4>(_lightData, 52), song, _stagePosition, _size.Width, _size.Height, features[FeatureIndex.Bass]);
@@ -556,7 +562,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _data[8] = new(mode == "tempera" && _atlas.Lines.Length == 0 ? song.Palette[1] : _tempera.InkColor, 1);
         _data[9] = new(mode == "tempera" && _atlas.Lines.Length == 0 ? song.Palette[0] : _tempera.PaperColor, 1);
         if (_nativeStage == FoliaNativeStage.Wenflash)
-            PrepareWenflashFrame(song, instances.Slice(_backgroundCount, _nativeForegroundCount));
+            PrepareWenflashFrame(instances.Slice(_backgroundCount, _nativeForegroundCount));
         // Assemble and read frame state in cached CPU memory. Write-combined GPU memory is write-only here.
         _data.AsSpan().CopyTo(new Span<Vector4>(_mappedFrame, _data.Length));
         instances[..(_backgroundCount + _count)].CopyTo(new Span<FoliaInstance>(_mapped, Capacity));

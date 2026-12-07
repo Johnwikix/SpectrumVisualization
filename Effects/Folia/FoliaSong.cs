@@ -45,6 +45,9 @@ internal sealed record FoliaSong(string Title, string Artist, FoliaLine[] Lines,
         && a.CoverHeight == b.CoverHeight
         && ReferenceEquals(a.DisplayCoverRgba ?? a.CoverRgba, b.DisplayCoverRgba ?? b.CoverRgba);
 
+    internal static bool SameSourceCoverImage(FoliaSong a, FoliaSong b) => a.CoverWidth == b.CoverWidth
+        && a.CoverHeight == b.CoverHeight && ReferenceEquals(a.CoverRgba, b.CoverRgba);
+
     internal static FoliaLine[] Parse(string lyrics, string? translation, double duration)
     {
         var data = ParseRaw(lyrics);

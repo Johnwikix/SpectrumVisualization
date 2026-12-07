@@ -147,6 +147,8 @@ namespace WinExSpectrumTest.Service
             runtime.FoliaLyricMode = settings.FoliaLyricMode;
             runtime.FoliaCoverBackground = settings.FoliaCoverBackground;
             runtime.FoliaBackground = settings.FoliaBackground;
+            runtime.FoliaWenflashMonochrome = settings.FoliaWenflashMonochrome;
+            runtime.FoliaWenflashLetterbox = settings.FoliaWenflashLetterbox;
             runtime.FoliaImageEffect = settings.FoliaImageEffect;
             runtime.FoliaFontScale = settings.FoliaFontScale;
             runtime.FoliaFontFamily = settings.FoliaFontFamily;
@@ -317,6 +319,8 @@ namespace WinExSpectrumTest.Service
                 FoliaLyricMode = runtime.FoliaLyricMode,
                 FoliaCoverBackground = runtime.FoliaCoverBackground,
                 FoliaBackground = runtime.FoliaBackground,
+                FoliaWenflashMonochrome = runtime.FoliaWenflashMonochrome,
+                FoliaWenflashLetterbox = runtime.FoliaWenflashLetterbox,
                 FoliaImageEffect = runtime.FoliaImageEffect,
                 FoliaFontScale = runtime.FoliaFontScale,
                 FoliaFontFamily = runtime.FoliaFontFamily,

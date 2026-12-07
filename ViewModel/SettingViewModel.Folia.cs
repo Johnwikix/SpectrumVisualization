@@ -86,6 +86,16 @@ public partial class SettingViewModel
         set => _settings.FoliaImageEffect = value;
     }
     public bool IsFoliaImageBackground => _settings.FoliaBackground == "nomand";
+    public bool FoliaWenflashMonochrome
+    {
+        get => _settings.FoliaWenflashMonochrome;
+        set => _settings.FoliaWenflashMonochrome = value;
+    }
+    public bool FoliaWenflashLetterbox
+    {
+        get => _settings.FoliaWenflashLetterbox;
+        set => _settings.FoliaWenflashLetterbox = value;
+    }
     public double FoliaFontScale
     {
         get => _settings.FoliaFontScale * 100;
@@ -413,6 +423,8 @@ public partial class SettingViewModel
         OnPropertyChanged(nameof(FoliaMetaphorNegative));
         OnPropertyChanged(nameof(FoliaNebbiaBehind));
         OnPropertyChanged(nameof(FoliaNebbiaGlass));
+        OnPropertyChanged(nameof(FoliaWenflashMonochrome));
+        OnPropertyChanged(nameof(FoliaWenflashLetterbox));
         OnPropertyChanged(nameof(FoliaRealtimeMotion));
         OnPropertyChanged(nameof(FoliaSonnetMotionStrength));
         OnPropertyChanged(nameof(FoliaDioramaMotionStrength));

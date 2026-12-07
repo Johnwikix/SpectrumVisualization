@@ -67,6 +67,11 @@ namespace WinExSpectrumTest.Model
         private int _foliaFontWeight = 300;
         public int FoliaFontWeight { get => _foliaFontWeight; set => Set(ref _foliaFontWeight, Math.Clamp(value, 100, 900)); }
 
+        private bool _foliaWenflashMonochrome;
+        private bool _foliaWenflashLetterbox = true;
+        public bool FoliaWenflashMonochrome { get => _foliaWenflashMonochrome; set => Set(ref _foliaWenflashMonochrome, value); }
+        public bool FoliaWenflashLetterbox { get => _foliaWenflashLetterbox; set => Set(ref _foliaWenflashLetterbox, value); }
+
         private bool _FoliaSonnetBackgroundMg = true;
         /// <summary>Gets or sets whether sonnet: geometry and hud is enabled.</summary>
         public bool FoliaSonnetBackgroundMg { get => _FoliaSonnetBackgroundMg; set => Set(ref _FoliaSonnetBackgroundMg, value); }

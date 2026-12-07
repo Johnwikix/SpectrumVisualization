@@ -257,17 +257,12 @@ internal sealed class FoliaScenePreparation : IDisposable
                     }
                 }
                 var theme = request.Theme ?? FoliaThemeSettings.Default;
-                request = request with
-                {
-                    Song = request.Mode == FoliaSettings.WenflashMode
-                        ? request.Song with { DisplayCoverRgba = null, IsLightTheme = theme.Variant == "light" }
-                        : _themes.Resolve(request.Song, theme, token)
-                };
+                request = request with { Song = _themes.Resolve(request.Song, theme, token) };
                 // Shared stages have no track text to rasterize before lyrics arrive,
                 // except for Monet's own cover layout. Reuse the empty atlas across
                 // those notifications instead of queuing title glyphs that never draw.
                 var atlasRequest = request.Song.Lines.Length == 0 && request.Mode is not
-                    ("monet" or "machi" or "hanabi" or "metaphor" or "nebbia" or FoliaSettings.WenflashMode)
+                    ("monet" or "machi" or "hanabi" or "metaphor" or "nebbia")
                     ? request with { Song = FoliaSong.Empty } : request;
                 if (_atlas == null || _atlasRequest.Family != atlasRequest.Family || _atlasRequest.Weight != atlasRequest.Weight
                     || _atlasRequest.SubtitleFamily != atlasRequest.SubtitleFamily
@@ -294,8 +289,7 @@ internal sealed class FoliaScenePreparation : IDisposable
                         && (!FoliaSong.SameTrack(_planRequest.Song, request.Song)
                             || (request.WenflashPalette != null
                                 ? !ReferenceEquals(_plan.Wenflash?.Palette, request.WenflashPalette)
-                                : _planRequest.WenflashPalette != null || !FoliaSong.SameCoverImage(_planRequest.Song, request.Song))
-                            || _planRequest.Song.IsLightTheme != request.Song.IsLightTheme)
+                                : _planRequest.WenflashPalette != null || !FoliaSong.SameSourceCoverImage(_planRequest.Song, request.Song)))
                     || request.Mode == "monet" && (_planRequest.Song.CoverWidth > 0) != (request.Song.CoverWidth > 0))
                 {
                     var plan = new FoliaModePlan(_atlas, request, token, machi);

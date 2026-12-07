@@ -27,7 +27,7 @@ internal sealed unsafe partial class FoliaGpuEffect
             // Zilux2's lookupCover refreshes the shared photograph independently of the
             // published lyric scene. Freeze only a palette that has actually been presented.
             stagePalette = _activeRequest.WenflashPalette;
-            if (stagePalette == null && !FoliaSong.SameCoverImage(_activeRequest.Song, song))
+            if (stagePalette == null && !FoliaSong.SameSourceCoverImage(_activeRequest.Song, song))
                 stagePalette = wenflash.Palette;
         }
         return new(song, _settings.FoliaFontFamily, weight,

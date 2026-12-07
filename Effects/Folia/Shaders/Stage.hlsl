@@ -87,7 +87,12 @@ float InversionLuminance(float2 uv){return dot(BackdropTexture.SampleLevel(Linea
 float4 CopyPS(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     float4 stage = BackdropTexture.SampleLevel(LinearClamp,uv,0);
     float3 color = max(stage.rgb,0);
-    return NativeLyric.x == 4 ? float4(color,stage.a) : float4(ToLinear(color),1);
+    if(NativeLyric.x == 4) return float4(color,stage.a);
+    color=ToLinear(color);
+    // Wenflash resolves its backdrop, print and subtitles into the same stage.
+    if(NativeLyric.x == 5 && PostProcess.y > .5)
+        color=dot(color,float3(.2126,.7152,.0722));
+    return float4(color,1);
 }
 float4 BackgroundSnapshotPS(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     return BackdropTexture.SampleLevel(LinearClamp,uv,0);
@@ -108,7 +113,7 @@ TemporalOutput TemporalPS(float4 p:SV_Position,float2 uv:TEXCOORD0) {
         float3 previous=PreviousStageTexture.SampleLevel(LinearClamp,previousUV,0).rgb;
         float3 delta=abs(current-previous);
         // Wenflash's independently moving ink and rotating screen-space matte
-        // have no single reprojection vector. Retain static cover history while
+        // have no single reprojection vector. Retain static background history while
         // rejecting color changes directly at the moving ink and matte edges.
         bool wenflash = NativeLyric.x == 5;
         float sensitivity=wenflash ? 8 : 4;

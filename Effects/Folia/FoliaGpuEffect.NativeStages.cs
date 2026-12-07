@@ -51,6 +51,9 @@ internal sealed unsafe partial class FoliaGpuEffect
     private FoliaNativeStage ActiveNativeStage() =>
         _hasScene ? NativeStage(_activeRequest.Mode) : FoliaNativeStage.None;
 
+    private static bool UsesSharedBackground(FoliaNativeStage stage) =>
+        stage is FoliaNativeStage.None or FoliaNativeStage.Wenflash;
+
     private void PrepareNativePipelines(FoliaNativeStage stage, CancellationToken token)
     {
         switch (stage)
@@ -97,16 +100,13 @@ internal sealed unsafe partial class FoliaGpuEffect
                 _windowFogHeight = Math.Max(1, (_size.Height + 3) / 4);
                 _windowFog = StageTarget(Format.R16G16B16A16_Float, _windowFogWidth, _windowFogHeight, 1);
                 break;
-            case FoliaNativeStage.Wenflash:
-                PrepareWenflashTargets();
-                break;
         }
         _targetStage = stage;
         Descriptors();
     }
 
     private ID3D12PipelineState StagePipeline(string file, string vs, string ps, CancellationToken token, in BlendDescription blend,
-        Format color, Format geometry = Format.Unknown, bool depth = true)
+        Format color, Format geometry = Format.Unknown, bool depth = true, int version = 10)
     {
         token.ThrowIfCancellationRequested();
         string source = FoliaShaderLibrary.Background(file);
@@ -128,7 +128,7 @@ internal sealed unsafe partial class FoliaGpuEffect
         };
         token.ThrowIfCancellationRequested();
         return GpuPipelineCache.CreateBackgroundGraphics(_device, description,
-            $"Folia/{_rootLayoutKey}/v10/{file}/{vs}/{ps}/{color}/{geometry}/{mesh}", _pipelineGeneration);
+            $"Folia/{_rootLayoutKey}/v{version}/{file}/{vs}/{ps}/{color}/{geometry}/{mesh}", _pipelineGeneration);
     }
 
     private CpuDescriptorHandle NativeRtv(int slot) => _stageRtv!.GetCPUDescriptorHandleForHeapStart() + slot * _rtvStride;
@@ -143,7 +143,6 @@ internal sealed unsafe partial class FoliaGpuEffect
 
     private void ReleaseStageTargets()
     {
-        ReleaseWenflashTargets();
         GpuGraphics.DisposeResource(_windowTexture);
         GpuGraphics.DisposeResource(_windowFog);
         _windowFog = null;

@@ -30,7 +30,7 @@ internal static class ShaderCatalog
         compile(FoliaShaderLibrary.Load("MachiOcean"), "Displace", "cs_6_0");
         Pair(FoliaShaderLibrary.Background("Stage"), "ClockworkVS", "ClockworkPS");
         Pair(FoliaShaderLibrary.Background("LyricMaterials"), "Fullscreen", "HanabiSkyPS", "InkDevelopPS", "NebbiaFogPS", "NebbiaPS");
-        Pair(FoliaShaderLibrary.Background("Wenflash"), "Fullscreen", "WenflashCoverHorizontalPS", "WenflashCoverVerticalPS", "WenflashCompositePS");
+        Pair(FoliaShaderLibrary.Background("Wenflash"), "Fullscreen", "WenflashPrintPS");
         compile(MachiDxrShaders.Trace, "", "lib_6_3");
         foreach (string pass in MachiDxrShaders.InlinePasses)
             compile(MachiDxrShaders.InlineTrace, pass, "cs_6_5");

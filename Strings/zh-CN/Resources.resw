@@ -496,6 +496,11 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="FoliaMetaphorSettings.Header" xml:space="preserve"><value>隐喻设置</value></data>
   <data name="FoliaMetaphorNegative.Header" xml:space="preserve"><value>深纸浅墨</value></data>
   <data name="FoliaNebbiaSettings.Header" xml:space="preserve"><value>雾笺</value></data>
+  <data name="FoliaWenflashSettings.Header" xml:space="preserve"><value>文闪设置</value></data>
+  <data name="FoliaWenflashMonochrome.Header" xml:space="preserve"><value>黑白模式</value></data>
+  <data name="FoliaWenflashMonochrome.Description" xml:space="preserve"><value>以灰阶显示歌词、字幕和所选动态背景，保留背景动效。</value></data>
+  <data name="FoliaWenflashLetterbox.Header" xml:space="preserve"><value>动态遮幅</value></data>
+  <data name="FoliaWenflashLetterbox.Description" xml:space="preserve"><value>在画面边缘显示随歌词镜头旋转和改变宽度的遮幅。</value></data>
   <data name="FoliaNebbiaBehind.Header" xml:space="preserve"><value>窗外景色</value></data>
   <data name="FoliaNebbiaBehind_night.Content" xml:space="preserve"><value>夜间街道</value></data>
   <data name="FoliaNebbiaBehind_aquarium.Content" xml:space="preserve"><value>水族箱</value></data>
