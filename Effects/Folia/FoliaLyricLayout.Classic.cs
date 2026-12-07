@@ -80,7 +80,7 @@ internal static partial class FoliaLyricLayout
             float y = centerY + localX * s + localY * c - (glyph.Glyph.BearingY + glyph.Glyph.Height * .5f) * size;
             float glow = FoliaGlowWords.CharGlow(glyph, time, word.End);
             p.Glyph(glyph.Glyph, x, y, size, Vector3.Lerp(primary, glyph.ActiveColor ?? accent, pose.ColorMix), pose.Alpha,
-                rotation, pose.Blur, glow, emission: glow * .5f);
+                rotation, pose.Blur, glow, emission: glow * .5f, paperWhite: 1);
 
         }
         FoliaGlowWords.Breathe(ref p, firstInstance, animation);

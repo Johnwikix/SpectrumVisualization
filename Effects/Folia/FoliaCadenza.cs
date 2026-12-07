@@ -99,7 +99,7 @@ internal sealed partial class FoliaCadenza
                 float letterGlow = state.Glow * glow;
                 p.Glyph(glyph.Glyph, cx - (glyph.Glyph.BearingX + glyph.Glyph.Width * .5f) * font,
                     cy - (glyph.Glyph.BearingY + glyph.Glyph.Height * .5f) * font, font, Vector3.Lerp(primary, glyph.ActiveColor ?? accent, state.Mix), state.Alpha,
-                    state.Rotation, state.Blur, letterGlow, emission: letterGlow * .52f);
+                    state.Rotation, state.Blur, letterGlow, emission: letterGlow * .52f, paperWhite: 1);
             }
         }
         ApplyEnvelope(ref p, firstInstance, line.Source, time, timing);

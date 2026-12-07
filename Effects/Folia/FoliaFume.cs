@@ -106,7 +106,7 @@ internal sealed partial class FoliaFume
                     float baseline = xy.Y + block.LineHeight * camera.Z * .52f;
                     float glow = (waiting ? 0 : time <= trailStart ? .84f * enter : .1f + .16f * (1 - trail)) * settings.FoliaFumeGlow;
                     p.GlyphCentered(glyph.Glyph, xy.X + glyph.Glyph.Advance * font * .5f, baseline, font, color, opacity,
-                        glow: glow, emission: (block.Hero ? .58f : .42f) * glow);
+                        glow: glow, emission: (block.Hero ? .58f : .42f) * glow, paperWhite: block.Line == index ? 1 : 0);
                     float lead = Math.Clamp((float)Math.Min(durationGlyph * .86, (line.Source.End - line.Source.Start) * .16), .055f, block.Hero ? .2f : .16f);
                     double activation = trailStart - lead, finish = trailStart + lead * .42;
                     if (time > activation && time < finish)

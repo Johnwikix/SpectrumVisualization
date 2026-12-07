@@ -108,14 +108,14 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
 
     internal void GlyphCentered(in FoliaGlyph glyph, float x, float y, float font, Vector3 color, float alpha,
         float rotation = 0, float glow = 0, bool outline = false, float outlineWidth = 1.05f, float letterSpacing = 0,
-        float emission = 0)
+        float emission = 0, float paperWhite = 0)
     {
         float localX = (glyph.BearingX + glyph.Width * .5f - (glyph.Advance + letterSpacing) * .5f) * font;
         float localY = glyph.CanvasCenterY * font;
         float cos = MathF.Cos(rotation), sin = MathF.Sin(rotation);
         float cx = x + localX * cos - localY * sin, cy = y + localX * sin + localY * cos;
         Glyph(glyph, cx - (glyph.BearingX + glyph.Width * .5f) * font, cy - (glyph.BearingY + glyph.Height * .5f) * font,
-            font, color, alpha, rotation, glow: glow, outline: outline, outlineWidth: outlineWidth, emission: emission);
+            font, color, alpha, rotation, glow: glow, outline: outline, outlineWidth: outlineWidth, emission: emission, paperWhite: paperWhite);
     }
 
     internal void InkGlyph(in FoliaGlyph glyph, float x, float y, float font, Vector3 color, float rotation,
@@ -136,7 +136,7 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
 
     internal void Glyph(in FoliaGlyph glyph, float x, float y, float font, Vector3 color, float alpha,
         float rotation = 0, float blur = 0, float glow = 0, float shear = 0, float reveal = 1, float difference = 0, bool outline = false,
-        float outlineWidth = 1.05f, float revealSoftness = 0, Vector3? glowColor = null, float emission = 0)
+        float outlineWidth = 1.05f, float revealSoftness = 0, Vector3? glowColor = null, float emission = 0, float paperWhite = 0)
     {
         if (alpha <= .001f || font < .1f || reveal <= 0 || Count >= _instances.Length)
             return;
@@ -151,7 +151,8 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
             Color = new(color, Math.Clamp(alpha, 0, 1)),
             Transform = new(rotation, shear, blur, glow),
             Shape = new(0, 0, 0, 0),
-            GlyphData = new(glyph.Page, 0, glowColor is { } tint ? PackColor(tint) : 0, emission),
+            // Negative values mark paper-white coverage. Positive values are reserved for additive quads and native ink.
+            GlyphData = new(glyph.Page, -paperWhite, glowColor is { } tint ? PackColor(tint) : 0, emission),
             Effect = new(reveal >= 1 ? 1 : Math.Clamp((glyph.Advance * reveal - glyph.BearingX) / glyph.Width, 0, 1), reveal >= 1 ? 0 : revealSoftness, outline ? outlineWidth : 0, difference)
         };
     }
@@ -192,7 +193,7 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
     }
 
     internal void GlyphQuad(in FoliaGlyph glyph, Vector2 topLeft, Vector2 topRight, Vector2 bottomRight, Vector2 bottomLeft,
-        Vector4 depths, Vector3 color, float alpha, float glow = 0, bool additive = false)
+        Vector4 depths, Vector3 color, float alpha, float glow = 0, bool additive = false, float paperWhite = 0)
     {
         if (alpha <= .001f || Count >= _instances.Length)
             return;
@@ -204,7 +205,7 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
             Uv = new(glyph.U, glyph.V, glyph.Uw, glyph.Vh),
             Color = new(color, Math.Clamp(alpha, 0, 1)),
             Shape = new(25, depths.X, depths.Y, depths.Z),
-            GlyphData = new(glyph.Page, additive ? 1 : 0, 0, 0),
+            GlyphData = new(glyph.Page, additive ? 1 : -paperWhite, 0, 0),
             Effect = new(depths.W, 0, 0, glow)
         };
     }

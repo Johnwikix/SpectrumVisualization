@@ -56,7 +56,7 @@ float4 InkDevelopPS(float4 pixel:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     float2 warp=(float2(InkNoise(p*3.2+float2(0,seconds*.16)),InkNoise(p*3.2+float2(17.3,-seconds*.13)))-.5)*.024+
         (float2(InkNoise(p*9+float2(seconds*.3,3)),InkNoise(p*9+float2(31.7,-seconds*.27)))-.5)*.007;
     float2 at=uv+float2(warp.x/aspect,-warp.y);
-    float3 field=LayerTexture.SampleLevel(LinearClamp,at,0).rgb;
+    float4 field=LayerTexture.SampleLevel(LinearClamp,at,0);
     float4 tint=BackgroundHistoryTexture.SampleLevel(LinearClamp,at,0);
     float3 accentColor=tint.a>.002?saturate(tint.rgb/tint.a):Palette[3].rgb;
     float threshold=.5+(InkNoise(fragment*.45+seed*91)-.5)*.16+(NoiseCell(floor(fragment*.9)+seed*13)-.5)*.08;
@@ -86,7 +86,14 @@ float4 InkDevelopPS(float4 pixel:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     float speck=step(.988,NoiseCell(floor(fragment/2.2)+beat*3.7+.5));
     color*=1+((fine-.5)*.22+(mottle-.5)*.1);
     color=lerp(color,lerp(inkColor,paper,ink),speck*.55);
-    return float4(saturate(color),1);
+    color=saturate(color);
+    if (HdrLighting.w >= 3 && field.a > .55) {
+        float3 linearColor = ToLinear(color);
+        float lightOnPaper = dot(linearColor - ToLinear(paper), float3(.2126, .7152, .0722));
+        float weight = LyricPaperWhiteWeight(field.a) * smoothstep(.02, .12, lightOnPaper) * smoothstep(.22, .46, PeakChannel(color));
+        if (weight > 0) color = ToSrgb(LiftLyricInk(linearColor, weight));
+    }
+    return float4(color,1);
 }
 
 // Nebbia night scene adapted from nebbiaSceneCommonGlsl.ts, nebbiaSceneGlsl.ts and
@@ -747,6 +754,12 @@ float4 NebbiaPS(float4 pixel:SV_Position,float2 uv:TEXCOORD0):SV_Target {
         float emission=.68*smoothstep(.18,.9,reflection)*(1-snow);
         if(emission>0) color=FoliaHighlight(color,emission);
         if(PeakChannel(transmittedLight)>0) color=ToSrgb(ToLinear(color)+transmittedLight);
+        if (HdrLighting.w >= 3 && clear > .55) {
+            float3 linearColor = ToLinear(color);
+            float brighterThroughGlass = dot(linearColor - ToLinear(saturate(fog)), float3(.2126, .7152, .0722));
+            float weight = LyricPaperWhiteWeight(clear * (1 - snow)) * smoothstep(.02, .12, brighterThroughGlass);
+            if (weight > 0) color = ToSrgb(LiftLyricInk(linearColor, weight));
+        }
     }
     return float4(color,1);
 }

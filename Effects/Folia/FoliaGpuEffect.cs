@@ -5,6 +5,7 @@ using System.Threading;
 using Vortice.Direct3D;
 using Vortice.Direct3D12;
 using Vortice.DXGI;
+using Vortice.Mathematics;
 using WinExSpectrumTest.Audio;
 using WinExSpectrumTest.Model;
 using WinExSpectrumTest.Rendering;
@@ -113,7 +114,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     private FoliaInstance* _mapped;
     private FoliaInstance[] _prepared = null!;
     private readonly ID3D12PipelineState?[] _backgrounds = new ID3D12PipelineState?[8];
-    private ID3D12PipelineState _copy = null!, _sprites = null!;
+    private ID3D12PipelineState _copy = null!, _sprites = null!, _lyricCoverage = null!;
     private ID3D12PipelineState? _screenSprites;
     private ID3D12PipelineState? _temporalCopy;
     private readonly ID3D12Resource?[] _textures = new ID3D12Resource?[7];
@@ -142,10 +143,13 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     public ID3D12Resource Reactive => _reactive!;
     public bool CanPresentFrame => _hasScene || _scenePreparationFailed;
     public bool UsesSceneHighlights => true;
-    public void SetHdrOutput(bool hdr)
+    private float _hdrPeakToWhite = 1;
+    public void SetHdrOutput(bool hdr, float whiteNits = 200, float peakNits = 1000)
     {
-        _hdrOutputChanged |= _hdrOutput != hdr;
+        float peakToWhite = hdr ? peakNits / whiteNits : 1;
+        _hdrOutputChanged |= _hdrOutput != hdr || _hdrPeakToWhite != peakToWhite;
         _hdrOutput = hdr;
+        _hdrPeakToWhite = peakToWhite;
     }
 
     public void Initialize(in GpuEffectServices services)
@@ -157,7 +161,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _srvStride = (int)_device.GetDescriptorHandleIncrementSize(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView);
         _rtvStride = (int)_device.GetDescriptorHandleIncrementSize(DescriptorHeapType.RenderTargetView);
         _srv = _device.CreateDescriptorHeap(new(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView, 36, DescriptorHeapFlags.ShaderVisible));
-        _rtv = _device.CreateDescriptorHeap(new(DescriptorHeapType.RenderTargetView, 6));
+        _rtv = _device.CreateDescriptorHeap(new(DescriptorHeapType.RenderTargetView, 7));
         _dsv = _device.CreateDescriptorHeap(new(DescriptorHeapType.DepthStencilView, 1));
         _constants = _device.CreateCommittedResource(new HeapProperties(HeapType.Upload), HeapFlags.None,
             ResourceDescription.Buffer(ClockConstantsOffset + 768), ResourceStates.GenericRead);
@@ -186,6 +190,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _backgrounds[0] = Pipeline("Stage", "Fullscreen", "PS");
         _copy = Pipeline("Stage", "Fullscreen", "CopyPS");
         _sprites = Pipeline("Stage", "SpriteVS", "SpritePS", sprites: true);
+        _lyricCoverage = Pipeline("Stage", "LyricCoverageVS", "LyricCoveragePS", sprites: true, target: Format.R8_UNorm);
         _vignette = Pipeline("Stage", "Fullscreen", "VignettePS", sprites: true);
         SetImage(2, 128, 128, FoliaAssets.Noise(), Format.B8G8R8A8_UNorm);
         _atlas = FoliaTextAtlas.Placeholder;
@@ -253,16 +258,16 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
 
     private static StaticSamplerDescription Sampler(uint index, TextureAddressMode address) => new(index, Filter.MinMagMipLinear, address, address, address, 0, 0, ComparisonFunction.Never, StaticBorderColor.TransparentBlack, 0, float.MaxValue, ShaderVisibility.All, 0);
     private ID3D12PipelineState Pipeline(string file, string vs, string ps, bool sprites = false, bool temporal = false,
-        bool screen = false, CancellationToken? preparation = null)
+        bool screen = false, CancellationToken? preparation = null, Format target = Format.R16G16B16A16_Float)
     {
         preparation?.ThrowIfCancellationRequested();
         string shader = FoliaShaderLibrary.Background(file);
         int pipelineVersion = ps switch
         {
-            "CopyPS" or "TemporalPS" => 16,
-            "SpritePS" => 12,
-            "WenflashSpritePS" => 13,
-            _ => file == "Print" ? 15 : ps == "NebbiaPS" ? 12 : 11
+            "CopyPS" or "TemporalPS" => 17,
+            "SpritePS" => 13,
+            "WenflashSpritePS" => 14,
+            _ => file == "Print" ? 16 : ps is "NebbiaPS" or "InkDevelopPS" ? 13 : 11
         };
         var description = new GraphicsPipelineStateDescription
         {
@@ -270,7 +275,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             VertexShader = ShaderCompiler.Compile(shader, vs, "vs_5_0"),
             PixelShader = ShaderCompiler.Compile(shader, ps, "ps_5_0"),
             PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
-            RenderTargetFormats = temporal ? [Format.R16G16B16A16_Float, Format.R16G16_Float, Format.R8_UNorm] : [Format.R16G16B16A16_Float],
+            RenderTargetFormats = temporal ? [Format.R16G16B16A16_Float, Format.R16G16_Float, Format.R8_UNorm] : [target],
             DepthStencilFormat = temporal ? Format.D32_Float : Format.Unknown,
             SampleDescription = new(1, 0),
             SampleMask = uint.MaxValue,
@@ -402,7 +407,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         bool songChanged = UpdatePreparedScene(request);
         var song = _song!;
         _nativeStage = ActiveNativeStage();
-        PrepareStageTargets(_nativeStage);
+        PrepareStageTargets(_nativeStage, !song.IsLightTheme || _activeRequest.Mode == "tempera");
         bool native = _nativeStage != FoliaNativeStage.None;
         bool nebbia = _nativeStage == FoliaNativeStage.Nebbia;
         if (nebbia)
@@ -529,7 +534,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _data[27] = _data[3];
         _data[3] = new(_temporal ? _frame.JitterX : 0, _temporal ? _frame.JitterY : 0,
             _frame.Reset || wenflashCut || audioStopped || hdrOutputChanged ? 1 : 0, localHistoryCut ? 1 : 0);
-        _data[40] = new(_hdrOutput ? 1 : 0, 0, 0, 0);
+        _data[40] = new(_hdrOutput ? 1 : 0, _hdrPeakToWhite, 0, 0);
         for (int i = 0; i < 10; i++)
             _data[4 + i] = new(song.Palette[i % song.Palette.Length], 1);
         _data[14] = new(_atlas!.Width, _atlas.Height, song.CoverWidth, song.CoverHeight);
@@ -625,6 +630,13 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         bool stageReset = wenflash ? songChanged || modeChanged || wenflashSeek : motionReset;
         _count = native ? WriteNativeStage(instances[_backgroundCount..], _stagePosition, layoutWidth, layoutHeight, fontScale, lineIndex, motion, stageReset, subtitleFontSize, bottomInsetDip)
             : FoliaLyricLayout.Write(_settings, instances[_backgroundCount..], _atlas, song, _stagePosition, (float)_lineAmbient, modeIndex, layoutWidth, layoutHeight, fontScale, _lumiere, _cadenza, _tempera, _sonnet, _diorama, _fume, _tilt, _pendolo, _glowWords, _partita, _monet, subtitleFontSize, _lyricsVisible, lineIndex, bottomInsetDip);
+        if (_hdrOutput && _count != 0)
+        {
+            if (_nativeStage is FoliaNativeStage.Metaphor or FoliaNativeStage.Nebbia)
+                _data[40].W = 3;
+            else if (_lyricPaperMask != null)
+                _data[40].W = mode == "tempera" && _settings.FoliaTemperaPostProcess ? 2 : 1;
+        }
         if (mode == "sonnet")
         {
             var overlay = new FoliaPainter(instances[(_backgroundCount + _count)..], layoutWidth, layoutHeight, bottomInsetDip);
@@ -654,6 +666,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         UploadImages(commands);
         if (!CanPresentFrame) return;
         SetFoliaState(commands);
+        if ((int)_data[2].Y != 11) RecordLyricCoverage(commands);
         if (_nativeStage == FoliaNativeStage.None)
             RecordSharedStage(commands);
         else
@@ -736,6 +749,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         }
         if (!tempera) return;
 
+        RecordLyricCoverage(commands);
         // Tempera's inverse ink samples the composed backdrop while drawing into a separate target.
         CopyScratch(commands, 3, 4, ResourceStates.RenderTarget);
         commands.OMSetRenderTargets(Rtv(1));
@@ -753,6 +767,22 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             commands.DrawInstanced(3, 1, 0, 0);
             commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
         }
+    }
+
+    private void RecordLyricCoverage(ID3D12GraphicsCommandList commands)
+    {
+        if (_data[40].W <= 0 || _data[40].W >= 3) return;
+        var mask = _lyricPaperMask!;
+        var target = Rtv(6);
+        commands.ResourceBarrierTransition(mask, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
+        commands.ClearRenderTargetView(target, default(Color4));
+        commands.OMSetRenderTargets(target);
+        // Tempera needs the backdrop here. Table 3 omits the mask SRV while it is the render target.
+        Bind(commands, 3);
+        commands.SetPipelineState(_lyricCoverage);
+        SetInstanceOffset(commands, (uint)_backgroundCount);
+        commands.DrawInstanced(6, (uint)_count, 0, 0);
+        commands.ResourceBarrierTransition(mask, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
     }
 
     private void RecordStageOutput(ID3D12GraphicsCommandList commands, CpuDescriptorHandle target)
@@ -860,6 +890,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         GpuGraphics.DisposeResource(_reactive);
         GpuGraphics.DisposeResource(_copy);
         GpuGraphics.DisposeResource(_sprites);
+        GpuGraphics.DisposeResource(_lyricCoverage);
         GpuGraphics.DisposeResource(_screenSprites);
         GpuGraphics.DisposeResource(_temporalCopy);
         GpuGraphics.DisposeResource(_root);

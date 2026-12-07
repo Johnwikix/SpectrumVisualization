@@ -3,7 +3,15 @@ using System.IO;
 namespace WinExSpectrumTest.Rendering;
 internal static class ColorOutputShaderSource
 {
-    internal const string Source = """
+    internal const string HdrColorMath = """
+        static const float HdrHighlightSceneRange = 3;
+        float3 ToRec2020(float3 c) {
+            return float3(dot(c,float3(.627404,.329283,.0433136)),
+                dot(c,float3(.069097,.919540,.0113612)),dot(c,float3(.0163916,.0880132,.895595)));
+        }
+        """;
+
+    internal const string Source = HdrColorMath + "\n" + """
         Texture2D<float4> image : register(t0);
         Texture2D<float4> unfilteredScene : register(t1);
         SamplerState sampleImage : register(s0);
@@ -15,10 +23,6 @@ internal static class ColorOutputShaderSource
         }
         float MaxChannel(float3 c) {
             return max(c.r,max(c.g,c.b));
-        }
-        float3 ToRec2020(float3 c) {
-            return float3(dot(c,float3(.627404,.329283,.0433136)),
-                dot(c,float3(.069097,.919540,.0113612)),dot(c,float3(.0163916,.0880132,.895595)));
         }
         float3 MapLegacyHdr(float3 c) {
             c *= whiteNits;
@@ -45,7 +49,7 @@ internal static class ColorOutputShaderSource
             if (high <= 1) return display*whiteNits;
 
             // Allocate a fixed scene range to the configured headroom independently of diffuse exposure.
-            float t = saturate((high-1)/3);
+            float t = saturate((high-1)/HdrHighlightSceneRange);
             float highlight = t*(2-t);
             float3 diffuse = display*(whiteNits/high);
             float3 emission = display*((peakNits-whiteNits)*highlight/MaxChannel(display));

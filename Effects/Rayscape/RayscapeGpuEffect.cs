@@ -119,7 +119,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     }
 
     public bool UsesSceneHighlights => true;
-    public void SetHdrOutput(bool hdr) => _hdrOutput = hdr;
+    public void SetHdrOutput(bool hdr, float whiteNits, float peakNits) => _hdrOutput = hdr;
     private bool CanPresentMachi => _machiActive && _installedMachiScene == _machiRequestedScene &&
         _failedMachiSelection == null && !WaitingForMachiVendorInitialization;
     public bool CanPresentFrame => CanPresentMachi ||

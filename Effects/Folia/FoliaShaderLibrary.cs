@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using WinExSpectrumTest.Rendering;
 
 namespace WinExSpectrumTest.Effects.Folia;
 
@@ -25,8 +26,10 @@ internal static class FoliaShaderLibrary
     internal static string Background(string name)
     {
         string shared = Load("Shared"), source = Load(name);
+        if (name is "Stage" or "Print" or "Sonnet" or "LyricMaterials" or "Wenflash")
+            return ColorOutputShaderSource.HdrColorMath + "\n" + shared + "\n" + Read("LyricPaperWhite") + "\n" + source;
         // Latent's two source canvases stay unjittered; their final scaled composite samples once.
-        if (name is "Stage" or "Sora" or "Print" or "Sonnet" or "mesh-gradient" or "dithering" or "LyricMaterials" or "Machi" or "Wenflash") return shared + "\n" + source;
+        if (name is "Sora" or "mesh-gradient" or "dithering" or "Machi") return shared + "\n" + source;
         // Backgrounds evaluate at the same subpixel location as geometry. Post effects must
         // preserve those samples, rather than shifting an already rasterized picture again.
         return shared + "\n#define PS UnjitteredPS\n" + source

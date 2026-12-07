@@ -82,7 +82,8 @@ internal sealed unsafe partial class FoliaGpuEffect
             var extra = table switch
             {
                 0 => _backgroundHistory,
-                1 => _windowTexture ?? _inkTint,
+                1 => _windowTexture ?? _inkTint ?? _wenflashTextMask,
+                2 => _lyricPaperMask,
                 _ => null
             };
             _device.CreateShaderResourceView(extra ?? _textures[1]!, null, _srv.GetCPUDescriptorHandleForHeapStart() + (table * 9 + 8) * _srvStride);

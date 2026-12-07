@@ -5,18 +5,8 @@ float4 Scene(float2 uv) {
     return LayerTexture.SampleLevel(LinearClamp,uv,0);
 }
 float4 PS(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target {
-    float2 sampleUV=uv;
-    float2 stableUV=uv-Jitter.xy/Screen.xy;
-    float2 centered=(stableUV-.5)*float2(Screen.x/Screen.y,1);
-    if(SonnetOptions.x>.5) {
-        float r=dot(centered,centered);
-        float radial=1-.3*.32*r+.3*.32*.16*r*r;
-        sampleUV=.5+centered*radial/float2(Screen.x/Screen.y,1)+Jitter.xy/Screen.xy;
-    }
-    float strip=floor((uv.y*Screen.y-Jitter.y)/12);
-    float tear=PostProcess.y;
-    float random=Hash(float2(strip,floor(PostProcess.w*24)));
-    sampleUV.x+=(random-.5)*tear*.075*step(.64,random);
+    float2 centered;
+    float2 sampleUV=SonnetLensUv(uv,centered);
     float4 c=Scene(sampleUV);
     if(PostProcess.x>.001) {
         float2 stepUV=PostProcess.x/Screen.xy;

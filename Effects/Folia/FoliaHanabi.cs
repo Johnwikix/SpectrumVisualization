@@ -452,7 +452,7 @@ internal sealed partial class FoliaHanabi
                 painter.GlyphCentered(glyph.Text.Glyph, at.X, at.Y, font, glyph.Outline, show * alpha,
                     rotation, outline: true, outlineWidth: Math.Max(1, font * .065f));
             painter.GlyphCentered(glyph.Text.Glyph, at.X, at.Y, font, ink, show * alpha, rotation,
-                glow: profile.Text.Sing == "glow" ? sung : 0);
+                glow: profile.Text.Sing == "glow" ? sung : 0, paperWhite: 1);
             if (profile.SungBurst is { } burst)
                 Sparks(ref painter, at, unit, age, seed + (uint)glyph.Text.Index, block, alpha, burst);
         }

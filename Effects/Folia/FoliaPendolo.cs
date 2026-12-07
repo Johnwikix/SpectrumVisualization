@@ -202,7 +202,7 @@ internal sealed class FoliaPendolo
             if (sweep)
             {
                 float progress = Math.Clamp((float)((time - glyph.Start) / Math.Max(.001, glyph.End - glyph.Start)), 0, 1);
-                p.Glyph(glyph.Glyph, position.X, position.Y, font * scale, glyph.ActiveColor ?? color, alpha, rotation, reveal: progress);
+                p.Glyph(glyph.Glyph, position.X, position.Y, font * scale, glyph.ActiveColor ?? color, alpha, rotation, reveal: progress, paperWhite: 1);
             }
             x += advance;
         }

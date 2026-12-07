@@ -47,7 +47,7 @@ internal sealed partial class FoliaLumiere
                 Vector3 cold = Vector3.Lerp(_unlit, _lit, illumination * .35f);
                 Vector3 color = Vector3.Lerp(cold, hot, lit);
                 if (layer == 1)
-                    p.GlyphCentered(glyph.Glyph, x, y, font, color, opacity, rotation, letterSpacing: .04f);
+                    p.GlyphCentered(glyph.Glyph, x, y, font, color, opacity, rotation, letterSpacing: .04f, paperWhite: lit);
                 if (layer == 2)
                 {
                     var star = _window.Star(i);

@@ -38,7 +38,7 @@ cbuffer Frame : register(b0) {
     float4 BackgroundTuning;
     float4 NativeLyric; // native mode, onset, bass response, negative print
     float4 NativeComposition;
-    float4 HdrLighting; // x: active HDR output
+    float4 HdrLighting; // HDR active, peak/white ratio, Wenflash mask, shared mask (1/2) or native material (3)
 };
 void Fullscreen(uint id : SV_VertexID, out float4 p : SV_Position, out float2 uv : TEXCOORD0) {
     float2 xy = float2((id << 1) & 2, id & 2);

@@ -175,7 +175,8 @@ internal sealed partial class FoliaDiorama
                 Vector3 color = Vector3.Lerp(li > index ? secondary : primary, keywordTarget, Math.Clamp(mix, 0, 1));
                 color = Vector3.Lerp(color, background ?? FoliaSong.Empty.Palette[0], fog);
                 p.GlyphQuad(glyph.Glyph, a, b, d, e, new(za, zb, zd, ze), color,
-                    opacity * life * (li == index ? reveal : 1), settings.FoliaDioramaGlow ? light * .9f * settings.FoliaDioramaGlowStrength : 0);
+                    opacity * life * (li == index ? reveal : 1), settings.FoliaDioramaGlow ? light * .9f * settings.FoliaDioramaGlowStrength : 0,
+                    paperWhite: li == index ? 1 : 0);
                 if (settings.FoliaDioramaSoul && soul > .015f)
                 {
                     float flight = sung ? FoliaPainter.Ease((float)(time - glyph.End) / .5f) : 0;

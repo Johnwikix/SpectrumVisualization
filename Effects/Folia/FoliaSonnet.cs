@@ -168,7 +168,7 @@ internal sealed partial class FoliaSonnet
                 }
                 p.Glyph(g.Glyph, position.X - g.Glyph.Advance * font * .5f, position.Y - font * .6f, font,
                     decorative ? g.EmphasisColor ?? accent : primary, decorative ? .12f : .16f + reveal * .84f, angle + text.Rotation + g.EntryRotation * entry,
-                    glow: decorative ? 0 : 1, outline: decorative, glowColor: g.EmphasisColor);
+                    glow: decorative ? 0 : 1, outline: decorative, glowColor: g.EmphasisColor, paperWhite: decorative ? 0 : 1);
             }
         }
         if (layer == 0)

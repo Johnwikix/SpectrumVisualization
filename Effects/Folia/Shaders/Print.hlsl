@@ -5,12 +5,9 @@ float4 SampleScene(float2 uv) {
 }
 float4 PS(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     // Evaluate the lens in scene coordinates, then sample its already jittered source.
-    uv-=Jitter.xy/Screen.xy;p.xy-=Jitter.xy;
-    float aspect=Screen.x/Screen.y;
-    float2 centered=uv-.5;centered.x*=aspect;
-    float radiusSquared=dot(centered,centered),curvature=SceneTuning.x*.32;
-    float radialScale=1-curvature*radiusSquared+curvature*.16*radiusSquared*radiusSquared;
-    float2 lens=centered*radialScale;lens.x/=aspect;lens+=.5;
+    p.xy-=Jitter.xy;
+    float2 centered;
+    float2 lens=TemperaLensUv(uv,centered);
     float4 c=SampleScene(lens);
     float2 shift=float2(TemperaTuning.z*.0035,0);
     c.r=SampleScene(lens+shift).r;

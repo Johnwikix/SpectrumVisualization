@@ -495,7 +495,7 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         LastFrameRendered = false;
         LastPresentMilliseconds = 0;
         LastGpuWaitMilliseconds = 0;
-        _effect.SetHdrOutput(_hdr);
+        _effect.SetHdrOutput(_hdr, white, peak);
         bool ownsReconstruction = StageOwnsReconstruction;
         if (_reconstructionDirty || _stageOwnsReconstruction != ownsReconstruction ||
             (ownsReconstruction && _effect is IMachiRenderEffect stage && _machiDenoising != stage.RequestedMachiDenoising))

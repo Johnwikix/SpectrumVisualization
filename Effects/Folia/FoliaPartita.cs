@@ -196,7 +196,7 @@ internal sealed class FoliaPartita
                     float glow = FoliaGlowWords.CharGlow(glyph, time, word.Finish);
                     p.Glyph(glyph.Glyph, cx - (glyph.Glyph.BearingX + glyph.Glyph.Width * .5f) * size,
                         cy - (glyph.Glyph.BearingY + glyph.Glyph.Height * .5f) * size, size, Vector3.Lerp(primary, glyph.ActiveColor ?? accent, pose.ColorMix), pose.Alpha,
-                        pose.Rotation, pose.Blur, glow, emission: glow * .5f);
+                        pose.Rotation, pose.Blur, glow, emission: glow * .5f, paperWhite: 1);
                 }
                 xCursor += span + 12.8f;
             }

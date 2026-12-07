@@ -108,7 +108,7 @@ internal static partial class FoliaLyricLayout
                     }
                     float reveal = FoliaPainter.Ease((float)(time - glyph.Start) / .22f);
                     p.Glyph(glyph.Glyph, x + metric.W + dx, paintY + (i == index ? 16 : 12) * groupScale + dy + (1.45f - glyph.Glyph.LineHeight) * metric.Z * .5f,
-                        metric.Z, right ? themeBackground : primary, alpha * reveal);
+                        metric.Z, right ? themeBackground : primary, alpha * reveal, paperWhite: !right && i == index ? 1 : 0);
                     dx += advance;
                 }
             }

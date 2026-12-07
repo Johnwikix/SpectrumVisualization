@@ -18,7 +18,8 @@ internal sealed unsafe partial class FoliaGpuEffect
     private const double WenflashClockCorrectionSeconds = .08;
     private static readonly Vector4 WenflashIdleComposition = new(0, .125f, .75f, .05f);
     private static readonly Color4 WenflashPaper = new(0, 0, 0, 1);
-    private ID3D12PipelineState? _wenflashSprites, _wenflashGlow, _wenflashPrint;
+    private ID3D12PipelineState? _wenflashSprites, _wenflashMaskedSprites, _wenflashGlow, _wenflashPrint;
+    private ID3D12Resource? _wenflashTextMask;
     private bool _wenflashHasGlow, _wenflashMonochrome, _wenflashChangingTrack;
     private float _wenflashInversion, _wenflashInkOpacity, _wenflashExitOpacity;
     private double _wenflashExitPosition;
@@ -192,15 +193,18 @@ internal sealed unsafe partial class FoliaGpuEffect
     private void PrepareWenflashPipelines(CancellationToken token)
     {
         _wenflashSprites ??= Pipeline("Stage", "WenflashSpriteVS", "WenflashSpritePS", sprites: true, preparation: token);
+        _wenflashMaskedSprites ??= StagePipeline("Stage", "WenflashSpriteVS", "WenflashMaskedSpritePS", token,
+            BlendDescription.AlphaBlend, Format.R16G16B16A16_Float, Format.R8_UNorm, depth: false, version: 14);
         _wenflashGlow ??= StagePipeline("Stage", "WenflashGlowVS", "WenflashGlowPS", token,
             new BlendDescription(Blend.One, Blend.One, Blend.One, Blend.One), Format.R16G16B16A16_Float, version: 11);
         _wenflashPrint ??= StagePipeline("Wenflash", "Fullscreen", "WenflashPrintPS", token,
-            BlendDescription.AlphaBlend, Format.R16G16B16A16_Float, version: 13);
+            BlendDescription.AlphaBlend, Format.R16G16B16A16_Float, version: 14);
     }
 
     private void DisposeWenflashPipelines()
     {
         GpuGraphics.DisposeResource(_wenflashSprites);
+        GpuGraphics.DisposeResource(_wenflashMaskedSprites);
         GpuGraphics.DisposeResource(_wenflashGlow);
         GpuGraphics.DisposeResource(_wenflashPrint);
     }
@@ -215,6 +219,7 @@ internal sealed unsafe partial class FoliaGpuEffect
     {
         _data[26].Y = _wenflashMonochrome ? 1 : 0;
         _data[26].Z = _wenflashInversion;
+        _data[40].Z = _wenflashTextMask != null && !foreground.IsEmpty ? 1 : 0;
         var composition = _data[39];
         var style = composition.Y > 0 ? WenflashMatte.Lyrics : noLyrics ? WenflashMatte.None : WenflashMatte.Idle;
         if (style != _wenflashMatteStyle)
@@ -264,7 +269,9 @@ internal sealed unsafe partial class FoliaGpuEffect
             commands.ClearRenderTargetView(inkTarget, new Color4(0, 0, 0, 0));
             if (_wenflashHasGlow)
                 RecordNativeInstances(commands, inkTarget, _wenflashGlow!);
-            if (_nativeForegroundCount != 0)
+            if (_data[40].Z > 0)
+                RecordWenflashMaskedSprites(commands, inkTarget);
+            else if (_nativeForegroundCount != 0)
                 RecordNativeInstances(commands, inkTarget, _wenflashSprites!);
             commands.ResourceBarrierTransition(ink, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
         }
@@ -276,5 +283,17 @@ internal sealed unsafe partial class FoliaGpuEffect
         if (hasPrint)
             RecordFullStage(commands, Rtv(0), _wenflashPrint!, 1);
         commands.ResourceBarrierTransition(stage, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
+    }
+
+    private void RecordWenflashMaskedSprites(ID3D12GraphicsCommandList commands, CpuDescriptorHandle inkTarget)
+    {
+        var mask = _wenflashTextMask!;
+        var maskTarget = NativeRtv(0);
+        commands.ResourceBarrierTransition(mask, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
+        commands.ClearRenderTargetView(maskTarget, new Color4(0, 0, 0, 0));
+        CpuDescriptorHandle* targets = stackalloc CpuDescriptorHandle[2] { inkTarget, maskTarget };
+        commands.OMSetRenderTargets(2, targets, false, null);
+        RecordNativeDraw(commands, _wenflashMaskedSprites!);
+        commands.ResourceBarrierTransition(mask, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
     }
 }

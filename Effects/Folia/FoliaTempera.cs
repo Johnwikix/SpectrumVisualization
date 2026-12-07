@@ -202,7 +202,7 @@ internal sealed partial class FoliaTempera
             // Print misregistration shares the inversion pass, so it cannot contaminate its own backdrop.
             if (settings.FoliaTemperaDecor)
                 p.Glyph(g.Shape, point.X - g.Shape.Advance * font * .5f + g.Font * .06f, point.Y - font * .6f + g.Font * .08f, font, glyphColor, alpha * .34f, angle, blur: pose.Blur, difference: inversion);
-            p.Glyph(g.Shape, point.X - g.Shape.Advance * font * .5f, point.Y - font * .6f, font, glyphColor, alpha, angle, blur: pose.Blur, difference: inversion);
+            p.Glyph(g.Shape, point.X - g.Shape.Advance * font * .5f, point.Y - font * .6f, font, glyphColor, alpha, angle, blur: pose.Blur, difference: inversion, paperWhite: 1);
             float echoAlpha = echo * (1 - FoliaMotion.Enter(reveal)) * .5f;
             if (echoAlpha > .004f)
                 for (int layer = 0; layer < 2; layer++)

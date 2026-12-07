@@ -22,6 +22,7 @@ internal sealed unsafe partial class FoliaGpuEffect
     private FoliaNativeStage _nativeStage, _targetStage;
     private ID3D12PipelineState? _hanabiSky, _inkField, _inkDevelop, _windowMask, _windowScene;
     private ID3D12Resource? _inkTint, _windowTexture;
+    private ID3D12Resource? _lyricPaperMask;
     private ID3D12PipelineState? _windowFogPipeline;
     private ID3D12Resource? _windowFog;
     private ID3D12DescriptorHeap? _stageRtv;
@@ -63,7 +64,7 @@ internal sealed unsafe partial class FoliaGpuEffect
                 break;
             case FoliaNativeStage.Metaphor:
                 _inkField ??= StagePipeline("Stage", "SpriteVS", "InkFieldPS", token, new BlendDescription(Blend.One, Blend.One, Blend.One, Blend.One),
-                    Format.R16G16B16A16_Float, Format.R16G16B16A16_Float, depth: false);
+                    Format.R16G16B16A16_Float, Format.R16G16B16A16_Float, depth: false, version: 11);
                 _inkDevelop ??= Pipeline("LyricMaterials", "Fullscreen", "InkDevelopPS", preparation: token);
                 break;
             case FoliaNativeStage.Nebbia:
@@ -80,9 +81,11 @@ internal sealed unsafe partial class FoliaGpuEffect
         }
     }
 
-    private void PrepareStageTargets(FoliaNativeStage stage)
+    private void PrepareStageTargets(FoliaNativeStage stage, bool allowSharedLyricMask)
     {
-        if (stage == _targetStage)
+        bool wenflashMask = stage == FoliaNativeStage.Wenflash && _hdrOutput && !_wenflashOptions.Monochrome;
+        bool lyricMask = _hdrOutput && (stage == FoliaNativeStage.Hanabi || stage == FoliaNativeStage.None && allowSharedLyricMask);
+        if (stage == _targetStage && wenflashMask == (_wenflashTextMask != null) && lyricMask == (_lyricPaperMask != null))
             return;
         ReleaseStageTargets();
         switch (stage)
@@ -100,6 +103,17 @@ internal sealed unsafe partial class FoliaGpuEffect
                 _windowFogHeight = Math.Max(1, (_size.Height + 3) / 4);
                 _windowFog = StageTarget(Format.R16G16B16A16_Float, _windowFogWidth, _windowFogHeight, 1);
                 break;
+            case FoliaNativeStage.Wenflash when wenflashMask:
+                _stageRtv = _device.CreateDescriptorHeap(new(DescriptorHeapType.RenderTargetView, 1));
+                _wenflashTextMask = StageTarget(Format.R8_UNorm, _size.Width, _size.Height, 0,
+                    new ClearValue(Format.R8_UNorm, default(Color4)));
+                break;
+        }
+        if (lyricMask)
+        {
+            var clear = new ClearValue(Format.R8_UNorm, default(Color4));
+            _lyricPaperMask = Texture(Format.R8_UNorm, ResourceStates.PixelShaderResource, ResourceFlags.AllowRenderTarget, clear);
+            _device.CreateRenderTargetView(_lyricPaperMask, null, Rtv(6));
         }
         _targetStage = stage;
         Descriptors();
@@ -133,10 +147,10 @@ internal sealed unsafe partial class FoliaGpuEffect
 
     private CpuDescriptorHandle NativeRtv(int slot) => _stageRtv!.GetCPUDescriptorHandleForHeapStart() + slot * _rtvStride;
 
-    private ID3D12Resource StageTarget(Format format, int width, int height, int index)
+    private ID3D12Resource StageTarget(Format format, int width, int height, int index, ClearValue? clear = null)
     {
         var resource = _device.CreateCommittedResource(new HeapProperties(HeapType.Default), HeapFlags.None,
-            ResourceDescription.Texture2D(format, (uint)width, (uint)height, 1, 1, 1, 0, ResourceFlags.AllowRenderTarget), ResourceStates.PixelShaderResource);
+            ResourceDescription.Texture2D(format, (uint)width, (uint)height, 1, 1, 1, 0, ResourceFlags.AllowRenderTarget), ResourceStates.PixelShaderResource, clear);
         _device.CreateRenderTargetView(resource, null, NativeRtv(index));
         return resource;
     }
@@ -148,6 +162,10 @@ internal sealed unsafe partial class FoliaGpuEffect
         _windowFog = null;
         GpuGraphics.DisposeResource(_inkTint);
         _inkTint = null;
+        GpuGraphics.DisposeResource(_wenflashTextMask);
+        _wenflashTextMask = null;
+        GpuGraphics.DisposeResource(_lyricPaperMask);
+        _lyricPaperMask = null;
         GpuGraphics.DisposeResource(_stageRtv);
         _windowTexture = null;
         _stageRtv = null;
@@ -305,8 +323,13 @@ internal sealed unsafe partial class FoliaGpuEffect
 
     private void RecordNativeInstances(ID3D12GraphicsCommandList commands, CpuDescriptorHandle target, ID3D12PipelineState pipeline)
     {
-        Bind(commands, 0);
         commands.OMSetRenderTargets(target);
+        RecordNativeDraw(commands, pipeline);
+    }
+
+    private void RecordNativeDraw(ID3D12GraphicsCommandList commands, ID3D12PipelineState pipeline)
+    {
+        Bind(commands, 0);
         commands.SetPipelineState(pipeline);
         SetInstanceOffset(commands, (uint)_backgroundCount);
         commands.DrawInstanced(6, (uint)_nativeForegroundCount, 0, 0);

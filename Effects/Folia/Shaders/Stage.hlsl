@@ -94,7 +94,28 @@ float4 CopyPS(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target {
         color = saturate(color);
         color = lerp(color, 1 - color, PostProcess.z);
     }
-    return float4(ToLinear(color),1);
+    float3 linearColor = ToLinear(color);
+    [branch] if (HdrLighting.w > 0 && HdrLighting.w < 3) {
+        float2 maskUv = uv;
+        float visibility = 1;
+        float2 centered;
+        if (HdrLighting.w == 2) {
+            maskUv = TemperaLensUv(uv, centered) + Jitter.xy / Screen.xy;
+            visibility -= saturate(smoothstep(.52, 1.08, length(centered)) * TemperaTuning.w * .6);
+        } else if (Parameters.y == 10) {
+            maskUv = SonnetLensUv(uv, centered);
+            visibility = saturate(PostProcess.z);
+            if (SonnetOptions.x > .5)
+                visibility *= 1 - saturate(smoothstep(.52, 1.08, length(centered)) * .85 * .6);
+        }
+        if (all(maskUv >= 0) && all(maskUv <= 1)) {
+            float coverage = BackgroundHistoryTexture.SampleLevel(LinearClamp, maskUv, 0).r * visibility;
+            // Lumiere's lit letters stay translucent by design, even at full glyph coverage.
+            float weight = Parameters.y == 12 ? smoothstep(.48, .78, coverage) : LyricPaperWhiteWeight(coverage);
+            linearColor = LiftLyricInk(linearColor, weight);
+        }
+    }
+    return float4(linearColor,1);
 }
 float4 BackgroundSnapshotPS(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     return BackdropTexture.SampleLevel(LinearClamp,uv,0);
@@ -184,6 +205,58 @@ float4 SampleGlyph(Instance glyph,float2 uv,out float2 glyphUV,out float range) 
     range=GlyphPixelRange(atlasUV);
     return AtlasTexture.SampleLevel(LinearClamp,float3(glyphUV,glyph.glyphData.x),0);
 }
+float GlyphCoverage(Instance v, float signedDistance, float trueDistance, float blur) {
+    float coverage=saturate(signedDistance+.5);
+    if(blur>.01) coverage=saturate(.5+trueDistance/max(1,blur*2.5));
+    if(v.effect.z>0) coverage=max(saturate(v.effect.z*Screen.x/Screen.z+.5-abs(trueDistance)),coverage*.14);
+    return coverage;
+}
+float GlyphOpacity(Instance v, SpriteOutput input, int kind) {
+    float reveal=v.effect.y>0 ? 1-smoothstep(v.effect.x-v.effect.y,v.effect.x+v.effect.y,input.uv.x) : step(input.uv.x,v.effect.x);
+    float opacity=v.color.a*(kind==25?1:reveal);
+    if(kind==0&&v.shape.w>.5) {
+        float railY=(input.pixel.y*Screen.w-v.shape.y)/max(v.shape.z-v.shape.y,.001);
+        opacity*=saturate(railY/.11)*saturate((1-railY)/.12);
+    }
+    return opacity;
+}
+float3 GlyphBodyColor(Instance v, float2 backdropUV, int kind) {
+    if(kind==0&&v.effect.w>1.5){
+        float2 d=1.5/Screen.xy;float lum=InversionLuminance(backdropUV)*.4;
+        lum+=(InversionLuminance(backdropUV+d)+InversionLuminance(backdropUV-d)+InversionLuminance(backdropUV+float2(d.x,-d.y))+InversionLuminance(backdropUV+float2(-d.x,d.y)))*.15;
+        float ink=dot(Palette[4].rgb,float3(.2126,.7152,.0722)),paper=dot(Palette[5].rgb,float3(.2126,.7152,.0722));
+        return lerp(Palette[4].rgb,Palette[5].rgb,step(abs(lum-ink)+.015,abs(lum-paper)));
+    }
+    if(kind==0&&v.effect.w>0) {
+        float3 base=BackdropTexture.SampleLevel(LinearClamp,backdropUV,0).rgb;
+        return abs((FoliaHdr() ? FoliaDiffuse(base) : base)-v.color.rgb);
+    }
+    return v.color.rgb;
+}
+
+SpriteOutput LyricCoverageVS(uint vertex : SV_VertexID, uint id : SV_InstanceID) {
+    Instance v = ReadInstance(id + InstanceOffset);
+    if (v.glyphData.y < 0 && (v.shape.x == 0 || v.shape.x == 25))
+        return SpriteVS(vertex, id);
+    SpriteOutput clipped = (SpriteOutput)0;
+    clipped.position = float4(2, 2, 0, 1);
+    return clipped;
+}
+float4 LyricCoveragePS(SpriteOutput input) : SV_Target {
+    Instance v = ReadInstance(input.instance);
+    int kind = (int)v.shape.x;
+    float2 glyphUv;
+    float range;
+    float4 distances = SampleGlyph(v, input.uv, glyphUv, range);
+    float blur = kind == 25 ? 0 : v.transform.z * Screen.x / Screen.z;
+    float coverage = GlyphCoverage(v, (Median3(distances.rgb) - .5) * range, (distances.a - .5) * range, blur);
+    float opacity = coverage * GlyphOpacity(v, input, kind);
+    float3 pigment = GlyphBodyColor(v, input.pixel + Jitter.xy / Screen.xy, kind);
+    // Dark ink stays dark, including Tempera's backdrop-dependent inverse lettering.
+    float eligible = smoothstep(.22, .46, PeakChannel(pigment));
+    return float4(opacity * eligible * -v.glyphData.y, 0, 0, opacity);
+}
+
 float4 SpritePS(SpriteOutput input):SV_Target {
     Instance v=ReadInstance(input.instance);float2 uv=input.uv;
     float alpha=v.color.a;float3 color=v.color.rgb;
@@ -203,29 +276,11 @@ float4 SpritePS(SpriteOutput input):SV_Target {
             return float4(fill.xxx, outline) * alpha;
         }
         float blur=kind==25?0:v.transform.z*Screen.x/Screen.z;
-        float coverage=saturate(signedDistance+.5);
-        if(blur>.01) coverage=saturate(.5+trueDistance/max(1,blur*2.5));
-        if(v.effect.z>0) coverage=max(saturate(v.effect.z*Screen.x/Screen.z+.5-abs(trueDistance)),coverage*.14);
+        float coverage=GlyphCoverage(v,signedDistance,trueDistance,blur);
         float glowStrength=kind==25?v.effect.w:v.transform.w;
         float halo=glowStrength>0 ? GlyphShadowTexture.SampleLevel(LinearClamp,float3(glyphUV,v.glyphData.x),0) : 0;
-        float2 backdropUV=input.pixel+Jitter.xy/Screen.xy;
-        if(kind==0&&v.effect.w>0) {
-            float3 base=BackdropTexture.SampleLevel(LinearClamp,backdropUV,0).rgb;
-            color=abs((FoliaHdr() ? FoliaDiffuse(base) : base)-v.color.rgb);
-        }
-        if(kind==0&&v.effect.w>1.5){
-            float2 d=1.5/Screen.xy;float lum=InversionLuminance(backdropUV)*.4;
-            lum+=(InversionLuminance(backdropUV+d)+InversionLuminance(backdropUV-d)+InversionLuminance(backdropUV+float2(d.x,-d.y))+InversionLuminance(backdropUV+float2(-d.x,d.y)))*.15;
-            float ink=dot(Palette[4].rgb,float3(.2126,.7152,.0722)),paper=dot(Palette[5].rgb,float3(.2126,.7152,.0722));
-            color=lerp(Palette[4].rgb,Palette[5].rgb,step(abs(lum-ink)+.015,abs(lum-paper)));
-        }
-        float reveal=v.effect.y>0 ? 1-smoothstep(v.effect.x-v.effect.y,v.effect.x+v.effect.y,uv.x) : step(uv.x,v.effect.x);
-        float opacity=alpha*(kind==25?1:reveal);
-        if(kind==0&&v.shape.w>.5) {
-            float railY=(input.pixel.y*Screen.w-v.shape.y)/max(v.shape.z-v.shape.y,.001);
-            float mask=saturate(railY/.11)*saturate((1-railY)/.12);
-            opacity*=mask;
-        }
+        color=GlyphBodyColor(v,input.pixel+Jitter.xy/Screen.xy,kind);
+        float opacity=GlyphOpacity(v,input,kind);
         float glow=halo*.8*glowStrength*(1-coverage);
         float3 rgb=color*(coverage+glow);
         if(v.glyphData.z>0) {
@@ -470,36 +525,41 @@ float WenflashShapeAlpha(Instance ink, float2 uv) {
     return 1;
 }
 
-float4 WenflashSpritePS(SpriteOutput input) : SV_Target {
-    Instance ink = ReadInstance(input.instance);
+float4 WenflashSprite(Instance ink, float2 uv) {
     float3 color = PostProcess.y > .5 ? 1 : ink.color.rgb;
     if (ink.shape.x != 0) {
-        float alpha = WenflashShapeAlpha(ink, input.uv) * ink.color.a;
+        float alpha = WenflashShapeAlpha(ink, uv) * ink.color.a;
         return float4(color * alpha, alpha);
     }
-    float range = GlyphPixelRange(ink.uv.xy + input.uv * ink.uv.zw);
+    float range = GlyphPixelRange(ink.uv.xy + uv * ink.uv.zw);
     float stroke = ink.effect.z * Options.z * Screen.x / Screen.z;
     float alpha;
-    [branch] if (ink.transform.z <= .01) alpha = WenflashGlyphAlpha(ink, input.uv, range, stroke);
-    else alpha = WenflashBlurredGlyph(ink, input.uv, range, stroke, ink.transform.z);
+    [branch] if (ink.transform.z <= .01) alpha = WenflashGlyphAlpha(ink, uv, range, stroke);
+    else alpha = WenflashBlurredGlyph(ink, uv, range, stroke, ink.transform.z);
     float reveal = ink.effect.x >= 1 ? 1 : ink.effect.y > 0
-        ? 1 - smoothstep(ink.effect.x - ink.effect.y, ink.effect.x + ink.effect.y, input.uv.x)
-        : step(input.uv.x, ink.effect.x);
+        ? 1 - smoothstep(ink.effect.x - ink.effect.y, ink.effect.x + ink.effect.y, uv.x)
+        : step(uv.x, ink.effect.x);
     alpha *= ink.color.a * reveal;
-    if (FoliaHdr() && PostProcess.y < .5 && ink.effect.w > .5) {
-        float3 linearInk = ToLinear(color);
-        float peak = PeakChannel(linearInk);
-        if (peak > .0001) {
-            float3 tint = linearInk / peak;
-            // Bring the opaque core to paper-white luminance inside the RGB ceiling.
-            // Partially covered edges keep the pigment and the original alpha.
-            float luminanceDeficit = dot(1 - tint, float3(.2126, .7152, .0722));
-            const float paperWhiteTolerance = .002;
-            float whiteMix = 1 - saturate(paperWhiteTolerance / max(paperWhiteTolerance, luminanceDeficit));
-            color = ToSrgb(lerp(tint, 1, whiteMix * smoothstep(.60, .95, alpha)));
-        }
-    }
     return float4(color * alpha, alpha);
+}
+
+float4 WenflashSpritePS(SpriteOutput input) : SV_Target {
+    return WenflashSprite(ReadInstance(input.instance), input.uv);
+}
+
+struct WenflashMaskedSprite {
+    float4 ink : SV_Target0;
+    float4 mask : SV_Target1;
+};
+
+WenflashMaskedSprite WenflashMaskedSpritePS(SpriteOutput input) {
+    Instance ink = ReadInstance(input.instance);
+    WenflashMaskedSprite result;
+    result.ink = WenflashSprite(ink, input.uv);
+    // Preserve blend alpha for unmarked sprites so they can occlude the text mask.
+    float coverage = ink.shape.x == 0 && ink.effect.w > .5 ? result.ink.a : 0;
+    result.mask = float4(coverage, 0, 0, result.ink.a);
+    return result;
 }
 
 struct InkFields {
@@ -531,12 +591,12 @@ InkFields InkFieldPS(SpriteOutput input) {
             float k=max(0,1-dot(q,q));
             core=k*k*k*1.45;
             halo=k*k*(mix.y*.6+.55*(mix.x+mix.z));
-            result.amount=float4(core*mix.x,halo,core*mix.z,1);
+            result.amount=float4(core*mix.x,halo,core*mix.z,0);
         } else if (kind==1) {
             float band=abs(length(local/scale)-.88);
             core=1-smoothstep(.012,.03,band);
             halo=1-smoothstep(.02,.12,band);
-            result.amount=float4(core*mix.x,core*mix.y+halo*.35,core*mix.z,1);
+            result.amount=float4(core*mix.x,core*mix.y+halo*.35,core*mix.z,0);
         } else {
             const float STROKE=.016;
             float reach=STROKE;
@@ -560,7 +620,7 @@ InkFields InkFieldPS(SpriteOutput input) {
             float soft=min(reach,STROKE);
             core=(1-smoothstep(reach-soft*.8,reach+soft*1.4,distance))*cut;
             halo=(1-smoothstep(reach,reach+.11,distance))*cut*max(min(1,mix.x+mix.z)*.55,mix.y*.4);
-            result.amount=float4(core*mix.x,core*mix.y+halo,core*mix.z,1);
+            result.amount=float4(core*mix.x,core*mix.y+halo,core*mix.z,0);
         }
         result.color=float4(Palette[3].rgb,1)*(core*mix.z);
         return result;
@@ -586,7 +646,9 @@ InkFields InkFieldPS(SpriteOutput input) {
         tone=min(.55,soft*1.6)*on*keep;
     }
     float tinted=v.glyphData.y*ink;
-    result.amount=float4(ink-tinted,tone,tinted,1);
+    // The fourth channel follows developed lyric strokes and excludes annotation glyphs.
+    float lyricCoverage=v.glyphData.z>.5?0:tight*set*keep*keep;
+    result.amount=float4(ink-tinted,tone,tinted,lyricCoverage);
     result.color=float4(v.color.rgb,1)*tinted;
     return result;
 }

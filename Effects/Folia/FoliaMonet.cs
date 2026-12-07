@@ -161,11 +161,11 @@ internal sealed class FoliaMonet
                 x -= glyph.Glyph.Advance * (size - _font) * .5f;
                 top += rise - (size - _font) * .5f;
                 float baseAlpha = appearance.Y;
-                painter.Glyph(glyph.Glyph, x, top, size, color, baseAlpha, blur: blur);
+                painter.Glyph(glyph.Glyph, x, top, size, color, baseAlpha, blur: blur, paperWhite: active ? 1 : 0);
                 float overlay = Math.Max(0, (appearance.X - baseAlpha) / Math.Max(.001f, 1 - baseAlpha));
                 if (progress > 0 && overlay > .001f)
                     painter.Glyph(glyph.Glyph, x, top, size, glyph.ActiveColor ?? color, overlay,
-                        blur: blur, reveal: progress, glow: glow, revealSoftness: .06f, emission: glow * 2.7f);
+                        blur: blur, reveal: progress, glow: glow, revealSoftness: .06f, emission: glow * 2.7f, paperWhite: active ? 1 : 0);
             }
             foreach (var glyph in line.Translation)
                 painter.Glyph(glyph.Source.Glyph, _left + glyph.X, y + glyph.Y, _translationFont, color, appearance.Z, blur: blur);
