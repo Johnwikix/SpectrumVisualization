@@ -45,6 +45,7 @@ namespace WinExSpectrumTest.Services
         public IRandomAccessStreamReference? CurrentThumbnail => CurrentTrack.Thumbnail;
         private long _mediaRequestVersion;
         private Task? _mediaRefresh;
+        private long _mediaPropertiesPendingSince;
         private DateTimeOffset _timelineUpdated;
         private bool _hasTimeline;
         private readonly record struct PlaybackTimeline(bool Playing, TimeSpan Position, TimeSpan Duration, DateTimeOffset Updated, double Rate = 1);
@@ -149,6 +150,7 @@ namespace WinExSpectrumTest.Services
                         if (_stopping) return;
                         _session = null;
                         _mediaRequestVersion++;
+                        _mediaPropertiesPendingSince = 0;
                         PublishSnapshot(EmptyTrack, default(PlaybackTimeline));
                     }
                     return;
@@ -234,6 +236,8 @@ namespace WinExSpectrumTest.Services
                 {
                     if (_stopping) return;
                     _session = selected;
+                    _mediaRequestVersion++;
+                    _mediaPropertiesPendingSince = Stopwatch.GetTimestamp();
                     _hasTimeline = false;
                     _timelineUpdated = default;
                     Volatile.Write(ref _clock, MediaPlaybackClock.Empty);
@@ -256,7 +260,7 @@ namespace WinExSpectrumTest.Services
 
         private void OnMediaPropertiesChanged(GlobalSystemMediaTransportControlsSession sender, MediaPropertiesChangedEventArgs args)
         {
-            if (IsCurrentSession(sender)) _ = RequestMediaRefresh();
+            if (IsCurrentSession(sender)) _ = RequestMediaRefresh(trackMayChange: true);
         }
 
         private async void OnPlaybackInfoChanged(GlobalSystemMediaTransportControlsSession sender, PlaybackInfoChangedEventArgs args)
@@ -283,11 +287,13 @@ namespace WinExSpectrumTest.Services
             catch (Exception caughtException7) { AppLog.Caught(caughtException7); return false; }
         }
 
-        private Task RequestMediaRefresh()
+        private Task RequestMediaRefresh(bool trackMayChange = false)
         {
             lock (_snapshotGate)
             {
                 if (_stopping || _session == null) return Task.CompletedTask;
+                if (trackMayChange && (_mediaPropertiesPendingSince == 0 || _mediaRefresh == null))
+                    _mediaPropertiesPendingSince = Stopwatch.GetTimestamp();
                 _mediaRequestVersion++;
                 return _mediaRefresh ??= Task.Run(RefreshMediaPropertiesAsync);
             }
@@ -323,11 +329,27 @@ namespace WinExSpectrumTest.Services
                             ? null : new(props.Title, props.Artist, props.AlbumTitle, session.SourceAppUserModelId, props.Thumbnail);
                         var timeline = ReadPlaybackTimeline(session);
                         lock (_snapshotGate)
-                            if (MatchesMediaRequest(session, version)) PublishSnapshot(track, timeline);
+                            if (MatchesMediaRequest(session, version))
+                            {
+                                if (track != null) _mediaPropertiesPendingSince = 0;
+                                PublishSnapshot(track, timeline);
+                            }
                     }
                 }
                 catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-                catch (Exception ex) { AppLog.Caught(ex); }
+                catch (Exception ex)
+                {
+                    AppLog.Caught(ex);
+                    // Resume normal clock updates even if the metadata read failed.
+                    bool resumeClock = false;
+                    lock (_snapshotGate)
+                        if (_mediaPropertiesPendingSince != 0 && MatchesMediaRequest(session, version))
+                        {
+                            _mediaPropertiesPendingSince = 0;
+                            resumeClock = true;
+                        }
+                    if (resumeClock) RefreshPlaybackAndTimeline();
+                }
 
                 lock (_snapshotGate)
                 {
@@ -384,7 +406,10 @@ namespace WinExSpectrumTest.Services
                 playingChanged = IsPlaying != clock.Playing;
                 bool newPosition = !_hasTimeline || Position != clock.Position || _timelineUpdated != clock.Updated;
                 double rate = clock.Rate == 0 ? 1 : clock.Rate;
-                timelineChanged = newPosition || Duration != clock.Duration || _clock.Rate != rate;
+                // The position is always current. Renderers that need a coherent
+                // track can recognize a jump received while media properties are in flight.
+                timelineChanged = newPosition || Duration != clock.Duration || _clock.Rate != rate
+                    || _clock.MediaPropertiesPendingSince != _mediaPropertiesPendingSince;
                 if (playingChanged || timelineChanged)
                 {
                     long timestamp = Stopwatch.GetTimestamp();
@@ -394,7 +419,7 @@ namespace WinExSpectrumTest.Services
                     if (newPosition && clock.Playing && clock.Updated > DateTimeOffset.UnixEpoch)
                         position += Math.Max(0, (DateTimeOffset.UtcNow - clock.Updated).TotalSeconds) * rate;
                     Volatile.Write(ref _clock, new(Math.Max(0, position), Math.Max(0, clock.Duration.TotalSeconds),
-                        clock.Playing, timestamp, rate));
+                        clock.Playing, timestamp, rate, _mediaPropertiesPendingSince));
                 }
                 IsPlaying = clock.Playing;
                 _hasTimeline = true;

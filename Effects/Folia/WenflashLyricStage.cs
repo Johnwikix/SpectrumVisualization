@@ -22,6 +22,7 @@ internal sealed partial class WenflashLyricStage
 
     private readonly Shot[] _shots;
     private readonly RollKey[] _rollTrack;
+    private readonly double[] _invertTrack;
     private readonly Vector2 _viewport;
     private readonly Vector3 _ink, _accent;
     internal Vector3[] Palette { get; }
@@ -43,7 +44,8 @@ internal sealed partial class WenflashLyricStage
         Vector3 Color, bool Keyword, bool Glow, bool IsLetterOrDigit, float AnchorY);
     private sealed record Shot(Letter[] Letters, double Start, double Finish, double Exit, double Reveal, double Settle,
         Vector2 Minimum, Vector2 Maximum, Vector2 GlyphCenter, float Tilt, float MaximumFont,
-        uint Seed, uint LayoutSeed, uint Impact, StrokeStyle Stroke, ScoreCell[]? Score, Vector3 DominantInk, PhraseArt? Art);
+        uint Seed, uint LayoutSeed, uint Impact, StrokeStyle Stroke, ScoreCell[]? Score, Vector3 DominantInk, PhraseArt? Art,
+        double KeywordStart);
     private readonly record struct RollKey(double Start, double End, float Angle, double EarliestStart = 0);
     private readonly record struct Impact(double Start, float Angle, float Amplitude, float Decay, float Frequency);
 
@@ -62,6 +64,7 @@ internal sealed partial class WenflashLyricStage
 
         _shots = Compile(atlas, request, track, tints, new(song.Lines, palette, token), token);
         _rollTrack = BuildRollTrack(_shots);
+        _invertTrack = BuildInvertTrack(_shots);
     }
 
     private Shot[] Compile(FoliaTextAtlas atlas, in FoliaSceneRequest request, string track,
@@ -124,6 +127,8 @@ internal sealed partial class WenflashLyricStage
                 previous = new(last.Center.X - last.Advance * .5f, last.Center.Y + last.Font * .5f);
                 Vector2 min = new(float.PositiveInfinity), max = new(float.NegativeInfinity), sum = default;
                 double settle = 0, finish = letters[0].Start + .2;
+                double keywordStart = double.PositiveInfinity;
+                bool wordSynced = source[line.Index] is { WordSynced: true, Words.Length: > 0 };
                 float maximumFont = 0;
                 foreach (ref readonly var letter in letters.AsSpan())
                 {
@@ -134,6 +139,8 @@ internal sealed partial class WenflashLyricStage
                     settle = Math.Max(settle, Math.Max(letter.End, letter.Start + .34));
                     finish = Math.Max(finish, letter.End);
                     maximumFont = Math.Max(maximumFont, letter.Font);
+                    if (wordSynced && letter.Keyword && letter.Start < line.End)
+                        keywordStart = Math.Min(keywordStart, Math.Max(letters[0].Start, letter.Start));
                 }
                 uint impact = FoliaShotTimeline.Seed(FormattableString.Invariant($"line:{i}"));
                 int milliseconds = (int)Math.Floor(letters[0].Start * 1000 + .5);
@@ -142,7 +149,7 @@ internal sealed partial class WenflashLyricStage
                 shots.Add(new(letters, letters[0].Start, finish, 0, settle, settle, min, max,
                     sum / letters.Length, tilt, maximumFont, flashSeed, seed, impact, stroke,
                     Roll(seed, 0, 1747) < .68 ? PrepareScore(letters) : null, DominantInk(letters),
-                    PreparePhraseArt(letters, min, max, maximumFont, seed, _accent)));
+                    PreparePhraseArt(letters, min, max, maximumFont, seed, _accent), keywordStart));
             }
             first = limit;
         }

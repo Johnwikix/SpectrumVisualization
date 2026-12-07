@@ -27,7 +27,7 @@ internal sealed unsafe partial class FoliaGpuEffect
             _backgroundAlpha = 0;
             return;
         }
-        if (!_hasScene || request.Song.Title.Length == 0) return;
+        if (!_hasScene || request.Song.Title.Length == 0 && _activeRequest.Mode != FoliaSettings.WenflashMode) return;
         _transitionPending = true;
     }
 

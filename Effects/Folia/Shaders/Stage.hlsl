@@ -88,11 +88,12 @@ float4 CopyPS(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     float4 stage = BackdropTexture.SampleLevel(LinearClamp,uv,0);
     float3 color = max(stage.rgb,0);
     if(NativeLyric.x == 4) return float4(color,stage.a);
-    color=ToLinear(color);
-    // Wenflash resolves its backdrop, print and subtitles into the same stage.
-    if(NativeLyric.x == 5 && PostProcess.y > .5)
-        color=dot(color,float3(.2126,.7152,.0722));
-    return float4(color,1);
+    // Invert the composited sRGB paper, ink and subtitles together before linear output.
+    if(NativeLyric.x == 5 && PostProcess.y > .5) {
+        color = saturate(color);
+        color = lerp(color, 1 - color, PostProcess.z);
+    }
+    return float4(ToLinear(color),1);
 }
 float4 BackgroundSnapshotPS(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     return BackdropTexture.SampleLevel(LinearClamp,uv,0);
@@ -194,6 +195,12 @@ float4 SpritePS(SpriteOutput input):SV_Target {
         float4 distances=SampleGlyph(v,uv,glyphUV,range);
         float signedDistance=(Median3(distances.rgb)-.5)*range;
         float trueDistance=(distances.a-.5)*range;
+        if(NativeLyric.x == 5 && PostProcess.y > .5) {
+            // Outlined subtitles retain contrast over the independently moving matte.
+            float fill = saturate(signedDistance + .5);
+            float outline = max(fill, saturate(trueDistance + 1.75));
+            return float4(fill.xxx, outline) * alpha;
+        }
         float blur=kind==25?0:v.transform.z*Screen.x/Screen.z;
         float coverage=saturate(signedDistance+.5);
         if(blur>.01) coverage=saturate(.5+trueDistance/max(1,blur*2.5));
@@ -419,7 +426,8 @@ float4 WenflashGlowPS(SpriteOutput input) : SV_Target {
     Instance ink = ReadInstance(input.instance);
     float range = GlyphPixelRange(ink.uv.xy + input.uv * ink.uv.zw);
     float alpha = WenflashBlurredGlyph(ink, input.uv, range, 0, WenflashGlowRadius(ink)) * ink.color.a * ink.transform.w;
-    return float4(ink.color.rgb * alpha, alpha);
+    float3 color = PostProcess.y > .5 ? 1 : ink.color.rgb;
+    return float4(color * alpha, alpha);
 }
 
 float WenflashShapeAlpha(Instance ink, float2 uv) {
@@ -448,9 +456,10 @@ float WenflashShapeAlpha(Instance ink, float2 uv) {
 
 float4 WenflashSpritePS(SpriteOutput input) : SV_Target {
     Instance ink = ReadInstance(input.instance);
+    float3 color = PostProcess.y > .5 ? 1 : ink.color.rgb;
     if (ink.shape.x != 0) {
         float alpha = WenflashShapeAlpha(ink, input.uv) * ink.color.a;
-        return float4(ink.color.rgb * alpha, alpha);
+        return float4(color * alpha, alpha);
     }
     float range = GlyphPixelRange(ink.uv.xy + input.uv * ink.uv.zw);
     float stroke = ink.effect.z * Options.z * Screen.x / Screen.z;
@@ -461,7 +470,7 @@ float4 WenflashSpritePS(SpriteOutput input) : SV_Target {
         ? 1 - smoothstep(ink.effect.x - ink.effect.y, ink.effect.x + ink.effect.y, input.uv.x)
         : step(input.uv.x, ink.effect.x);
     alpha *= ink.color.a * reveal;
-    return float4(ink.color.rgb * alpha, alpha);
+    return float4(color * alpha, alpha);
 }
 
 struct InkFields {

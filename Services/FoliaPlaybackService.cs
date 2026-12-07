@@ -85,8 +85,7 @@ internal sealed class FoliaPlaybackService
             {
                 if (PreviewEnabled)
                 {
-                    State.Publish(FoliaSong.Preview());
-                    State.SetClock(17.6, 64, false);
+                    State.Publish(FoliaSong.Preview(), new(17.6, 64, false, Stopwatch.GetTimestamp()));
                     _status = LyricsPlaybackStatus.ReadyPreview;
                 }
                 else
@@ -95,7 +94,6 @@ internal sealed class FoliaPlaybackService
                     _media.MediaTextChanged += OnMediaChanged;
                     _media.PlaybackChanged += OnPlaybackChanged;
                     _media.TimelineChanged += OnTimelineChanged;
-                    State.SetClock(_media.Clock);
                     requestCurrent = true;
                 }
             }
@@ -150,8 +148,7 @@ internal sealed class FoliaPlaybackService
             _thumbnail = null;
             _trackKey = _songKey = "";
             _status = LyricsPlaybackStatus.Waiting;
-            State.Publish(FoliaSong.Empty);
-            State.SetClock(0, 0, false);
+            State.Publish(FoliaSong.Empty, MediaPlaybackClock.Empty);
         }
         Changed?.Invoke();
     }
@@ -162,7 +159,7 @@ internal sealed class FoliaPlaybackService
     {
         lock (_gate)
         {
-            if (!_active || _stopped) return;
+            if (!_active || _stopped || _trackKey.Length == 0) return;
             State.SetClock(_media.Clock);
         }
     }
@@ -171,7 +168,7 @@ internal sealed class FoliaPlaybackService
         bool retrying;
         lock (_gate)
         {
-            if (!_active || _stopped) return;
+            if (!_active || _stopped || _trackKey.Length == 0) return;
             State.SetClock(_media.Clock);
             retrying = RetryWithKnownDuration();
             var song = State.Song;
@@ -196,7 +193,8 @@ internal sealed class FoliaPlaybackService
             _trackIdentity = identity;
             string title = snapshot.Title?.Trim() ?? "";
             string artist = snapshot.Artist?.Trim() ?? "";
-            var track = new LyricsTrack(title, artist, snapshot.Album?.Trim() ?? "", _media.Clock.Duration);
+            var clock = _media.Clock;
+            var track = new LyricsTrack(title, artist, snapshot.Album?.Trim() ?? "", clock.Duration);
             string sourceId = snapshot.SourceAppId ?? "";
             string key = sourceId + "\n" + track.CacheKey;
             if (!retry && key == _trackKey)
@@ -208,13 +206,11 @@ internal sealed class FoliaPlaybackService
             _request?.Cancel();
             _missWithoutDuration = null;
             long version = ++_version;
-            if (_songKey != key)
-                State.SetClock(_media.Clock);
             // Re-entering the effect / retrying the same song retains its decoded cover and published lyrics.
             State.Publish(title.Length == 0 ? FoliaSong.Empty : (_songKey == key ? State.Song : FoliaSong.Empty) with
             {
                 TrackKey = key, Title = title, Artist = artist, LyricsPending = true, Duration = track.Duration
-            });
+            }, clock);
             _songKey = key;
             CancelCoverLocked();
             _status = title.Length == 0 ? LyricsPlaybackStatus.Waiting : LyricsPlaybackStatus.Loading;
@@ -529,8 +525,7 @@ internal sealed class FoliaPlaybackService
                 _thumbnail = null;
                 _trackKey = "";
                 _songKey = "";
-                State.Publish(FoliaSong.Empty);
-                State.SetClock(0, 0, false);
+                State.Publish(FoliaSong.Empty, MediaPlaybackClock.Empty);
             }
         }
     }

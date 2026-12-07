@@ -170,6 +170,48 @@ internal sealed partial class WenflashLyricStage
         return selected;
     }
 
+    private const double MinimumInvertInterval = 1.25;
+
+    private static double[] BuildInvertTrack(Shot[] shots)
+    {
+        if (shots.Length == 0) return [];
+
+        var cues = new List<double>();
+        double previousCue = double.NegativeInfinity;
+        // Give line-timed excerpts an early first cut, then space out the fallback cuts.
+        int nextLine = 1;
+        for (int i = 0; i < shots.Length; i++)
+        {
+            var shot = shots[i];
+            double nextStart = i + 1 < shots.Length ? shots[i + 1].Start : double.PositiveInfinity;
+            // A sung keyword takes priority. Line-timed lyrics use the same sparse line cadence.
+            bool hasKeyword = shot.KeywordStart < nextStart;
+            if (!hasKeyword && i < nextLine) continue;
+            double cue = hasKeyword ? shot.KeywordStart : shot.Start;
+            if (cue - previousCue < MinimumInvertInterval) continue;
+
+            cues.Add(cue);
+            previousCue = cue;
+            nextLine = i + InvertLineInterval(shot.Seed);
+        }
+        return cues.ToArray();
+    }
+
+    private static int InvertLineInterval(uint seed) => 3 + (int)(Roll(seed, 0, 811) * 4);
+
+    internal bool IsInverted(double time)
+    {
+        // Sample the held polarity directly so scrubbing or skipping frames does not replay cues.
+        int first = 0, end = _invertTrack.Length;
+        while (first < end)
+        {
+            int middle = (first + end) / 2;
+            if (_invertTrack[middle] <= time) first = middle + 1;
+            else end = middle;
+        }
+        return (first & 1) != 0;
+    }
+
     private static RollKey[] BuildRollTrack(Shot[] shots)
     {
         var keys = new List<RollKey>(shots.Length + 2) { new(0, 0, 0) };

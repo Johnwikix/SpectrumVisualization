@@ -1,6 +1,6 @@
 // Zilux2 Wenflash: wenflashLetterbox.ts and the screen-space print chain in
 // temperaOverlapPrint.ts / sonnetLensFilter.ts / sonnetPrintFilters.ts.
-// Premultiplied ink blends over the shared sRGB backdrop before Stage.CopyPS.
+// Premultiplied ink blends over the sRGB backdrop before Stage.CopyPS.
 // NativeLyric.yzw stores RGB shift, contrast and vignette. NativeComposition
 // stores matte angle, normalized matte thickness, lens distortion and grain.
 
@@ -20,7 +20,11 @@ float4 WenflashLetterbox(float2 uv) {
     float edge = css.y * .5 - abs(dot((uv - .5) * css, float2(-sin(angle), cos(angle))));
     float thickness = css.y * NativeComposition.y;
     float coverage = smoothstep(0, max(min(3, thickness), .001), thickness - edge);
-    ink.rgb = lerp(ink.rgb, max(0, ink.a - ink.rgb), coverage);
+    float3 matteInk = max(0, ink.a - ink.rgb);
+    // A light matte lays opposite ink over the black paper. The output pass flips both.
+    if (PostProcess.y > .5)
+        matteInk += 1 - ink.a;
+    ink.rgb = lerp(ink.rgb, matteInk, coverage);
     ink.a += coverage * (1 - ink.a);
     return ink;
 }
@@ -47,7 +51,7 @@ float4 WenflashPrintSample(float2 uv, float2 fragment) {
 
 float4 WenflashPrint(float2 uv, float2 fragment) {
     float4 ink = WenflashPrintSample(uv, fragment);
-    if (NativeLyric.y > 0) {
+    if (NativeLyric.y > 0 && PostProcess.y < .5) {
         float2 shift = float2(.9063, .4226) * NativeLyric.y * 3 / WenflashCssSize();
         float4 red = WenflashPrintSample(uv + shift, fragment + shift * Screen.xy);
         float4 blue = WenflashPrintSample(uv - shift, fragment - shift * Screen.xy);

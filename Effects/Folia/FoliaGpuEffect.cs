@@ -80,10 +80,11 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     {
         get
         {
-            var request = DesiredScene(playback.Song);
+            var sample = playback.Current;
+            var request = DesiredScene(sample.Song);
             _sampledRequest = request;
-            _sampledClock = playback.Clock;
-            _sampledPosition = _sampledClock.Now;
+            _sampledClock = sample.Clock;
+            _sampledPosition = SamplePlaybackPosition(request, sample.Clock);
             _sampledWenflashOptions = ReadWenflashOptions();
             bool metaphorCut = false;
             if (_nativeStage == FoliaNativeStage.Metaphor)
@@ -94,7 +95,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             }
             return _upload is { Complete: true } upload && upload.Scene.Request.Matches(request) && ChangesSceneTopology(request)
                 || _lastCoverBackground != _settings.FoliaCoverBackground
-                || _nativeStage == FoliaNativeStage.Wenflash && _sampledWenflashOptions != _wenflashOptions
+                || WenflashHistoryCut(request, _sampledPosition)
                 || _nativeStage == FoliaNativeStage.Nebbia && NebbiaWindowSetting() != _nebbiaWindowSetting
                 || metaphorCut;
         }
@@ -242,7 +243,12 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     {
         preparation?.ThrowIfCancellationRequested();
         string shader = FoliaShaderLibrary.Background(file);
-        int pipelineVersion = file == "Print" || ps == "TemporalPS" ? 13 : ps == "CopyPS" ? 12 : 10;
+        int pipelineVersion = ps switch
+        {
+            "CopyPS" or "TemporalPS" => 15,
+            "SpritePS" or "WenflashSpritePS" => 11,
+            _ => file == "Print" ? 13 : 10
+        };
         var description = new GraphicsPipelineStateDescription
         {
             RootSignature = _root,
@@ -290,7 +296,9 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         {
             ReleaseStageTargets();
             GpuGraphics.DisposeResource(_textures[3]);
-            _textures[3] = Texture(Format.R16G16B16A16_Float, ResourceStates.PixelShaderResource, ResourceFlags.AllowRenderTarget);
+            const Format stageFormat = Format.R16G16B16A16_Float;
+            _textures[3] = Texture(stageFormat, ResourceStates.PixelShaderResource, ResourceFlags.AllowRenderTarget,
+                new ClearValue(stageFormat, WenflashPaper));
             _device.CreateRenderTargetView(_textures[3]!, null, Rtv(0));
             if (_textures[4] != null)
             {
@@ -354,9 +362,17 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             }
         bool showedSong = _lyricsVisible;
         var previousScene = _activeScene;
-        var request = _sampledRequest ?? DesiredScene(playback.Song);
+        var sample = playback.Current;
+        var request = _sampledRequest ?? DesiredScene(sample.Song);
         _wenflashOptions = _sampledRequest.HasValue ? _sampledWenflashOptions : ReadWenflashOptions();
         _sampledRequest = null;
+        // Use the same song and clock samples as the pre-frame hard-cut check.
+        var clock = _sampledClock ?? sample.Clock;
+        double position = _sampledClock != null ? _sampledPosition : SamplePlaybackPosition(request, clock);
+        _sampledClock = null;
+        float wenflashStep = WenflashHandoffStep(elapsedSeconds);
+        bool wenflashSeek = _nativeStage == FoliaNativeStage.Wenflash && WenflashSeek(request, position);
+        BeginWenflashFrame(request, wenflashStep);
         bool songChanged = UpdatePreparedScene(request);
         var song = _song!;
         _nativeStage = ActiveNativeStage();
@@ -366,10 +382,12 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         string mode = _hasScene ? _activeRequest.Mode : "classic";
         string backgroundMode = _hasScene && sharedBackground ? _activeRequest.Background : "common";
         float fontScale = _hasScene ? _activeRequest.Scale : 1;
-        // Use the same song and clock samples as the pre-frame hard-cut check.
-        var clock = _sampledClock ?? playback.Clock;
-        double position = _sampledClock != null ? _sampledPosition : clock.Now;
-        _sampledClock = null;
+        bool wenflash = _nativeStage == FoliaNativeStage.Wenflash;
+        bool wenflashNoLyrics = wenflash && WenflashSettledWithoutLyrics(request);
+        bool wenflashCut = SampleWenflashPolarity(position, wenflashNoLyrics, wenflashSeek, wenflashStep);
+        if (wenflash)
+            _wenflashInkOpacity = _lyricsVisible && _wenflash!.HasStarted(position)
+                ? Math.Min(1, _wenflashInkOpacity + wenflashStep) : _wenflashExitOpacity;
         double delta = Math.Clamp(elapsedSeconds, 0, .1);
         _secondsSincePlaying = clock.Playing ? 0 : Math.Min(TrackPauseGraceSeconds, _secondsSincePlaying + Math.Max(0, elapsedSeconds));
         bool awaitingTrack = !_lyricsVisible || request.Song.LyricsPending && request.Song.Lines.Length == 0;
@@ -461,7 +479,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _data[2] = new(FoliaSettings.IndexOf(FoliaSettings.BackgroundModes, backgroundMode), FoliaSettings.IndexOf(FoliaSettings.LyricModes, mode), imageEffectIndex, 1);
         _data[27] = _data[3];
         _data[3] = new(_temporal ? _frame.JitterX : 0, _temporal ? _frame.JitterY : 0,
-            _frame.Reset ? 1 : 0, localHistoryCut ? 1 : 0);
+            _frame.Reset || wenflashCut ? 1 : 0, localHistoryCut ? 1 : 0);
         for (int i = 0; i < 10; i++)
             _data[4 + i] = new(song.Palette[i % song.Palette.Length], 1);
         _data[14] = new(_atlas!.Width, _atlas.Height, song.CoverWidth, song.CoverHeight);
@@ -493,8 +511,11 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             if (clock.Playing)
                 _nebbiaTime = (_nebbiaTime + delta) % 3600;
         }
-        _backgroundCount = (sharedBackground || windowBackdrop) && (mode != "fume" || backgroundMode != "common")
-            ? _geometry.Write(instances, song, (int)_data[2].X, (float)_animation, energy, layoutWidth, layoutHeight, !ambientPlaying, features)
+        bool hasBackgroundGeometry = (sharedBackground || windowBackdrop) && (mode != "fume" || backgroundMode != "common");
+        if (hasBackgroundGeometry && ambientPlaying)
+            _geometry.SampleAudio(features);
+        _backgroundCount = hasBackgroundGeometry && !_wenflashMonochrome
+            ? _geometry.Write(instances, song, (int)_data[2].X, (float)_animation, layoutWidth, layoutHeight)
             : 0;
         if ((int)_data[2].Y == 12)
         {
@@ -561,8 +582,8 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             "pendolo" => _pendolo.GraphicsCount, _ => 0 };
         _data[8] = new(mode == "tempera" && _atlas.Lines.Length == 0 ? song.Palette[1] : _tempera.InkColor, 1);
         _data[9] = new(mode == "tempera" && _atlas.Lines.Length == 0 ? song.Palette[0] : _tempera.PaperColor, 1);
-        if (_nativeStage == FoliaNativeStage.Wenflash)
-            PrepareWenflashFrame(instances.Slice(_backgroundCount, _nativeForegroundCount));
+        if (wenflash)
+            PrepareWenflashFrame(instances.Slice(_backgroundCount, _nativeForegroundCount), wenflashNoLyrics, wenflashStep);
         // Assemble and read frame state in cached CPU memory. Write-combined GPU memory is write-only here.
         _data.AsSpan().CopyTo(new Span<Vector4>(_mappedFrame, _data.Length));
         instances[..(_backgroundCount + _count)].CopyTo(new Span<FoliaInstance>(_mapped, Capacity));

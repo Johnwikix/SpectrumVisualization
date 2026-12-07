@@ -12,7 +12,6 @@ internal sealed class FoliaBackgroundGeometry
     private readonly Vector4[] _particles = new Vector4[20];
     private readonly Vector2[] _shapeTiming = new Vector2[15];
     private readonly Vector2[] _particleTiming = new Vector2[20];
-    private float _energy;
     private readonly float[] _bands = new float[4];
 
     internal FoliaBackgroundGeometry()
@@ -31,18 +30,18 @@ internal sealed class FoliaBackgroundGeometry
         }
     }
 
-    internal int Write(Span<FoliaInstance> instances, FoliaSong song, int background, float time, float energy, float width, float height, bool paused = false, ReadOnlySpan<float> features = default)
+    internal void SampleAudio(ReadOnlySpan<float> features)
+    {
+        if (features.Length < FeatureIndex.Count) return;
+        _bands[0] = features[FeatureIndex.Bass];
+        _bands[1] = features[FeatureIndex.LowMid];
+        _bands[2] = features[FeatureIndex.Mid];
+        _bands[3] = (features[FeatureIndex.Brilliance] + features[FeatureIndex.Air]) * .5f;
+    }
+
+    internal int Write(Span<FoliaInstance> instances, FoliaSong song, int background, float time, float width, float height)
     {
         var painter = new FoliaPainter(instances, width, height);
-        if (!paused) _energy = energy;
-        energy = _energy;
-        if (!paused && features.Length >= FeatureIndex.Count)
-        {
-            _bands[0] = features[FeatureIndex.Bass];
-            _bands[1] = features[FeatureIndex.LowMid];
-            _bands[2] = features[FeatureIndex.Mid];
-            _bands[3] = (features[FeatureIndex.Brilliance] + features[FeatureIndex.Air]) * .5f;
-        }
         if (background == 0)
         {
             for (int i = 0; i < _shapes.Length; i++)

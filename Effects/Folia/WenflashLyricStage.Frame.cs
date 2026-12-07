@@ -10,6 +10,8 @@ internal sealed partial class WenflashLyricStage
         internal Vector2 Project(Vector2 point) => Center + Rotate((point - Focus) * Zoom, Angle);
     }
 
+    internal bool HasStarted(double time) => _shots.Length != 0 && time >= _shots[0].Start;
+
     internal void Write(ref FoliaPainter painter, double time, bool visible, bool reset, out Vector4 composition)
     {
         if (!visible || _shots.Length == 0)

@@ -206,7 +206,14 @@ internal sealed unsafe partial class FoliaGpuEffect
                 break;
             case FoliaNativeStage.Wenflash:
                 _data[38] = new((float)_nativeStage, 0, 0, 0);
-                _wenflash!.Write(ref painter, position, _lyricsVisible, reset, out _data[39]);
+                bool exiting = !_lyricsVisible && _wenflashExitOpacity > 0;
+                if (exiting)
+                {
+                    position = _wenflashExitPosition;
+                    anchor = FoliaLyricLayout.FindLine(atlas.Lines, position);
+                }
+                _wenflash!.Write(ref painter, position, _lyricsVisible || exiting, reset && !exiting, out var composition);
+                if (_lyricsVisible) _data[39] = composition;
                 break;
         }
         // Subtitle sprites follow the native foreground and draw after its compositing pass.
@@ -219,6 +226,8 @@ internal sealed unsafe partial class FoliaGpuEffect
                 ? new(_data[5].X, _data[5].Y, _data[5].Z) : new(.91f, .92f, .97f);
             FoliaLyricLayout.Subtitle(ref painter, atlas, atlas.Timeline.FindActive(anchor, position), textColor, textColor, _settings.SubtitleFontSize);
         }
+        if (_nativeStage == FoliaNativeStage.Wenflash && _wenflashInkOpacity < 1)
+            painter.FadeFrom(0, _wenflashInkOpacity);
         return painter.Count;
     }
 

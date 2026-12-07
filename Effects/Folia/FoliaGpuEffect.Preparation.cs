@@ -126,11 +126,13 @@ internal sealed unsafe partial class FoliaGpuEffect
         // A mode or background replacement still commits on the reset frame. Lyric and
         // artwork updates within a stage use local rejection and can commit immediately.
         bool canCommit = candidate is { Complete: true }
-            && (!_temporal || _frame.Reset || !ChangesSceneTopology(request));
+            && (!_temporal || _frame.Reset || !ChangesSceneTopology(request))
+            && CanCommitWenflashScene(request);
         if (canCommit && _transitionPending)
         {
             _transitionPending = false;
-            if (BackgroundChanges(candidate!.Scene))
+            if (!_wenflashMonochrome && !(request.Mode == FoliaSettings.WenflashMode && _wenflashOptions.Monochrome)
+                && BackgroundChanges(candidate!.Scene))
                 CaptureBackgroundTransition();
         }
         if (canCommit && !_captureBackground)
