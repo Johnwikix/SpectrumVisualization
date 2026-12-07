@@ -57,7 +57,7 @@ internal sealed class ColorOutputPipelines : IDisposable
             BlendState = BlendDescription.Opaque,
             RasterizerState = new RasterizerDescription { CullMode = CullMode.None, FillMode = FillMode.Solid },
             DepthStencilState = new DepthStencilDescription { DepthEnable = false, StencilEnable = false }
-        }, $"Output/root-v2/{entry}/{format}");
+        }, $"Output/root-v3/{entry}/{format}");
 
     public void Dispose()
     {

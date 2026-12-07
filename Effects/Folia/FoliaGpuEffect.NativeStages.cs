@@ -241,7 +241,8 @@ internal sealed unsafe partial class FoliaGpuEffect
                 commands.ResourceBarrierTransition(_textures[4]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
                 var bloomTarget = _bloom!.Begin(commands);
                 DrawRange(commands, bloomTarget, 0, _nativeForegroundCount);
-                _bloom.Apply(commands, _textures[3]!, Rtv(0), false, _hanabiBloom, hanabiScreen: true);
+                _bloom.Apply(commands, _textures[3]!, Rtv(0), false, _hanabiBloom, hanabiScreen: true,
+                    preserveHighlights: _hdrOutput);
                 break;
             case FoliaNativeStage.Metaphor:
                 var field = Rtv(1);

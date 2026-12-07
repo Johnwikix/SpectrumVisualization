@@ -30,6 +30,7 @@ internal readonly record struct MachiDxrFrame(MachiCamera Camera, Vector3 Sky, V
     internal bool NoVacancy { get; init; }
     internal bool SpectrumEnabled { get; init; }
     internal bool NeonPeakEnabled { get; init; }
+    internal bool LineLyricHighlight { get; init; }
     internal Vector4 CruiseNeonColorShift { get; init; }
     internal int SamplesPerPixel { get; init; } = 1;
     internal int MaxBounces { get; init; } = 8;
@@ -484,7 +485,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             CruiseEndSpectrum = frame.SpectrumEnabled ? frame.CruiseEndSpectrum : Vector4.Zero,
             Spectrum = frame.SpectrumEnabled ? frame.Spectrum : default,
             MoonDirection = new(moon, 0),
-            MoonRadiance = new(frame.MoonRadiance, 0)
+            MoonRadiance = new(frame.MoonRadiance, frame.LineLyricHighlight ? 1 : 0)
         };
 
         if (_lyrics[frameSlot] != lyrics.NativePointer)

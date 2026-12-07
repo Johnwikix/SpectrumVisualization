@@ -14,7 +14,7 @@ internal sealed partial class FoliaLumiereGeometry
         float Scale, float VRotation, Vector4 Drift, Vector2 Scatter, float Phase, Vector4 Star, float Wobble);
     private sealed record Line(Flow[] Flows, Slot[] Placements, float Jitter, Vector2 Velocity, float Phase, Glyph[] Glyphs);
     private readonly record struct Move(float Orient, float Wrap, float Phase, bool Fly);
-    private readonly record struct Transform(int Current, Vector2 Position, float Scale, float Rotation, float Alpha,
+    private readonly record struct Transform(int Current, Vector2 Position, float Scale, float Rotation, float Alpha, float Focus,
         float Orient, float Wrap, float RestOrient, float RestWrap, int Moves);
     private readonly record struct Protect(int Line, Vector2 Position, Vector2 Rotation, Vector2 Half, float Margin, float Weight);
     private readonly FoliaPreparedLine[] _lyrics;
@@ -27,6 +27,7 @@ internal sealed partial class FoliaLumiereGeometry
     private int _protectCount;
     internal int Low { get; private set; }
     internal int High { get; private set; }
+    internal float LineFocus => _transform.Focus;
     private Transform _transform;
     private int _activeLine;
     private double _time, _slideStart;

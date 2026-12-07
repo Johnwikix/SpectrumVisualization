@@ -16,6 +16,12 @@ StarVertex VS(uint vertex:SV_VertexID,uint index:SV_InstanceID) {
  v.intensity=.3+.7*sin(time*(1+blinkRand*2.5)+xRand*6.283);v.colorType=colorRand;return v;
 }
 float4 PS(StarVertex v):SV_Target {
- float alpha=smoothstep(.5,.1,length(v.uv-.5))*v.intensity;if(alpha<.01)discard;
- float3 color=v.colorType>.90?Palette[3].rgb:Palette[1].rgb;return float4(color*alpha,alpha);
+ float radius=length(v.uv-.5);
+ float alpha=smoothstep(.5,.1,radius)*v.intensity;if(alpha<.01)discard;
+ float3 color=v.colorType>.90?Palette[3].rgb:Palette[1].rgb;
+ if(FoliaHdr()) {
+    float core=smoothstep(.32,.08,radius)*smoothstep(.6,1,v.intensity);
+    color=FoliaHighlight(color,core*.8);
+ }
+ return float4(color*alpha,alpha);
 }

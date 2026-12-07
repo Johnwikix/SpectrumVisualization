@@ -31,16 +31,17 @@ internal sealed partial class FoliaPendoloMesh
             Parts.Add(new(new((float)origin.X, (float)origin.Y), orbit, orbiting, angle, coefficients));
         }
 
-        internal void Triangle(Point a, Point b, Point c, Vector4 color)
+        internal void Triangle(Point a, Point b, Point c, Vector4 color, bool jewel = false)
         {
             Span<float> output = _vertices.GetSpan(21);
-            WriteVertex(output, a, color);
-            WriteVertex(output[7..], b, color);
-            WriteVertex(output[14..], c, color);
+            float part = Parts.Count - 1 + (jewel ? .25f : 0);
+            WriteVertex(output, a, color, part);
+            WriteVertex(output[7..], b, color, part);
+            WriteVertex(output[14..], c, color, part);
             _vertices.Advance(21);
         }
 
-        private void WriteVertex(Span<float> output, Point point, Vector4 color)
+        private static void WriteVertex(Span<float> output, Point point, Vector4 color, float part)
         {
             output[0] = (float)point.X;
             output[1] = (float)point.Y;
@@ -48,7 +49,8 @@ internal sealed partial class FoliaPendoloMesh
             output[3] = color.Y;
             output[4] = color.Z;
             output[5] = color.W;
-            output[6] = Parts.Count - 1;
+            // The integral part selects the transform. The fractional part marks jewel facets.
+            output[6] = part;
         }
 
         internal void Line(Point a, Point b, double width, Vector4 color)
@@ -61,7 +63,7 @@ internal sealed partial class FoliaPendoloMesh
             Triangle(a - normal, b - normal, b + normal, color);
         }
 
-        internal void Circle(Point center, double radius, double width, Vector4 color, int minimumSegments = 64)
+        internal void Circle(Point center, double radius, double width, Vector4 color, int minimumSegments = 64, bool jewel = false)
         {
             if (radius <= 0 || width <= 0) return;
             int segments = Math.Max(minimumSegments, checked((int)Math.Ceiling(radius * 1.25)));
@@ -73,15 +75,15 @@ internal sealed partial class FoliaPendoloMesh
                 var next = Point.Polar(1, (i + 1) * Math.PI * 2 / segments);
                 Point innerA = center + direction * inner, outerA = center + direction * outer;
                 Point innerB = center + next * inner, outerB = center + next * outer;
-                Triangle(outerA, innerA, outerB, color);
-                Triangle(innerA, innerB, outerB, color);
+                Triangle(outerA, innerA, outerB, color, jewel);
+                Triangle(innerA, innerB, outerB, color, jewel);
                 direction = next;
             }
         }
 
         internal void Jewel(double outer, double inner, Vector4 stroke, Vector4 fill, double outerWidth, double innerWidth)
         {
-            Circle(default, outer, outerWidth, stroke, 28);
+            Circle(default, outer, outerWidth, stroke, 28, jewel: true);
             Circle(default, inner, innerWidth, fill, 20);
         }
 

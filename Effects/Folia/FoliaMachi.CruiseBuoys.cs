@@ -18,6 +18,7 @@ internal sealed partial class FoliaMachi
         private const float ChannelClearance = 7.5f;
         private const float MaxLateralOffset = 16;
         private const float RecycleDistance = 96;
+        private const float LampFixture = -1.25f;
         private const int Faces = 8;
         private const int Bands = 8;
         private const int MeshVertices = Faces * Bands * 4 + 2 * (Faces + 1);
@@ -113,7 +114,7 @@ internal sealed partial class FoliaMachi
                 actors[slot] = new(firstIndex, MeshIndices, CruiseBuoyActorKind, Vector3.Zero, Vector3.UnitY);
                 bool warm = slot < SlotsPerSide;
                 Vector3 paint = warm ? new(.46f, .092f, .013f) : new(.024f, .23f, .18f);
-                Vector3 lamp = warm ? new(3.6f, .96f, .13f) : new(.20f, 2.55f, 2.18f);
+                Vector3 lamp = (warm ? new Vector3(3.6f, .96f, .13f) : new Vector3(.20f, 2.55f, 2.18f)) * 1.25f;
                 int v = 0, index = 0;
                 for (int band = 0; band < Bands; band++)
                 {
@@ -175,6 +176,7 @@ internal sealed partial class FoliaMachi
         }
 
         private static Vertex MakeVertex(Vector3 position, Vector3 normal, Vector3 tint, byte material, Vector3 emission) =>
-            new(new(position, material), new(tint, 0), new(normal, emission.X), new(emission.Y, emission.Z, -1, 112));
+            new(new(position, material), new(tint, 0), new(normal, emission.X),
+                new(emission.Y, emission.Z, material == 11 ? LampFixture : -1, 112));
     }
 }

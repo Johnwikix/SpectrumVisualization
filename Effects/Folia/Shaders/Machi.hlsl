@@ -8,7 +8,7 @@ struct SteamEmitter {
 cbuffer MachiPost : register(b1) {
     row_major float4x4 Camera, RayBasis;
     float4 HorizonMist, Weather;
-    float4 Scene; // Vertical view tangent, weather time, lightning, HDR mode with optional neon coverage.
+    float4 Scene; // Vertical view tangent, weather time, lightning, HDR neon coverage enabled.
     float3 SkyTop;
     float FocusDistance;
     float4 Precipitation, RoofY, Roofs[4], Glints[3], Drips[192];
@@ -83,7 +83,7 @@ float3 CruiseSkyAtmosphere(float3 eye, float3 direction) {
     float farEdge = MachiCelestialRadius + halfPixel;
     float2 cosineDistance = 1 - float2(dot(direction, SteamSunDirection.xyz), dot(direction, SteamMoonDirection.xyz));
     float2 disk = 1 - smoothstep(.5 * nearEdge * nearEdge, .5 * farEdge * farEdge, cosineDistance);
-    sky += (SteamSunRadiance.rgb * disk.x + SteamMoonRadiance.rgb * disk.y) * MachiDiskRadianceScale;
+    sky += MachiVisibleCelestialDisks(SteamSunRadiance.rgb,SteamMoonRadiance.rgb,disk);
 
     float cloud = 0;
     float cloudHeight = smoothstep(0,.125,direction.y);
@@ -193,12 +193,24 @@ float4 AtmospherePS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     float3 rgb=lerp(lerp(background,mist,groundFog),mist,distanceFog);
     rgb*=1+.18*Scene.z;
     float neonPeak=0;
-    [branch] if (Scene.w>1.5) {
+    [branch] if (Scene.w>.5) {
         float transmittance=(1-groundFog)*(1-distanceFog);
         // Preserve the exposed HDR cores through light and moderate fog.
         // Dense fog can still obscure them; geometric edge coverage remains independent.
         float visibleCore=smoothstep(.15,.70,transmittance);
-        neonPeak=PreviousStageTexture.SampleLevel(LinearClamp,uv+DepthUvOffset,0).x*visibleCore;
+        // Keep fixture peaks and lyric coverage independent while filtering neighboring pixels.
+        float2 peakMask=PreviousStageTexture.SampleLevel(LinearClamp,uv+DepthUvOffset,0).xy;
+        float peak=peakMask.x;
+        if (peakMask.y>0) {
+            // Sub-resolution rays can straddle thin strokes and their interior holes.
+            // Require more coverage after upsampling before exposing the lyric core.
+            uint width,height;
+            PreviousStageTexture.GetDimensions(width,height);
+            bool upsampled=any(float2(width,height)<Screen.xy);
+            float lyricPeak=NativeLyric.y*(upsampled ? smoothstep(.64,.96,peakMask.y) : smoothstep(.18,.87,peakMask.y));
+            peak=max(peak,lyricPeak);
+        }
+        neonPeak=peak*visibleCore;
     }
     // Source-over steam, weather and subtitles attenuate peak coverage in this alpha encoding.
     return float4(rgb,1-neonPeak);
@@ -271,13 +283,20 @@ float4 LensPS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     // Expose for the street after dusk. Keep the toe linear so low-reflectance
     // asphalt and dark lacquer retain detail under indirect illumination.
     color=max(color,0)*lerp(1.65,1,Weather.w);
-    // PBR Neutral highlight compression for SDR. HDR uses the output transform.
+    return float4(color,1-neonPeak);
+}
+
+float4 MachiSdrOutputPS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
+    // Apply the SDR shoulder to the composited scene. Subtitles are drawn at display white afterwards.
+    float3 color=max(BackdropTexture.SampleLevel(LinearClamp,uv,0).rgb,0);
     float peak=max(color.r,max(color.g,color.b));
-    if(Scene.w<.5 && peak>.76) {
-        float mapped=1-.24*.24/(peak-.52);
+    const float shoulder=.76;
+    if(peak>shoulder) {
+        const float range=1-shoulder;
+        float mapped=1-range*range/(peak-shoulder+range);
         color=lerp(color*(mapped/peak),mapped,1-1/(1+.15*(peak-mapped)));
     }
-    return float4(color,1-neonPeak);
+    return float4(color,1);
 }
 // Roof bounds and downspout cycles are baked from the corresponding upstream set.
 float GroundHeight(float2 xz) {

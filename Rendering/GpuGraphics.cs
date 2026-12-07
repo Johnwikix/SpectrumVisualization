@@ -495,7 +495,7 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         LastFrameRendered = false;
         LastPresentMilliseconds = 0;
         LastGpuWaitMilliseconds = 0;
-        if (_effect is IMachiRenderEffect machi) machi.MachiHdrOutput = _hdr;
+        _effect.SetHdrOutput(_hdr);
         bool ownsReconstruction = StageOwnsReconstruction;
         if (_reconstructionDirty || _stageOwnsReconstruction != ownsReconstruction ||
             (ownsReconstruction && _effect is IMachiRenderEffect stage && _machiDenoising != stage.RequestedMachiDenoising))
@@ -592,7 +592,8 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         var sceneSrv = _srvs.GetGPUDescriptorHandleForHeapStart() + (_temporal != null ? 2 * _srvStride : 0);
         _commands.SetGraphicsRootDescriptorTable(0, sceneSrv);
         bool machiPeak = _hdr && _effect is IMachiRenderEffect { HasMachiNeonPeak: true };
-        float* constants = stackalloc float[6] { _hdr ? 1 : 0, white, peak, machiPeak ? 1 : 0,
+        float highlightMode = machiPeak ? 2 : _effect.UsesSceneHighlights ? 1 : 0;
+        float* constants = stackalloc float[6] { _hdr ? 1 : 0, white, peak, highlightMode,
             1f / Width, 1f / Height };
         _commands.SetGraphicsRoot32BitConstants(1, 6, constants, 0);
         if (spatial)

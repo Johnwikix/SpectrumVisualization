@@ -22,7 +22,9 @@ cbuffer Camera : register(b0)
     float4 OceanParams; // Haze, sea strength, ship speed (zero on land), continuous wave time.
     float4 CruiseEndSpectrum; // Four ordered peak heights for the bow and stern.
     float4 Spectrum[5]; // Nineteen column heights followed by the display activity.
-    float4 MoonDirection, MoonRadiance;
+    float4 MoonDirection;
+    float3 MoonRadiance;
+    float LineLyricHighlight;
 }
 
 // MachiDxrBackend.TraceGuides also controls which UAVs are allocated and transitioned.

@@ -26,9 +26,9 @@ internal static class MachiDxrShaders
     internal static int SignalComponents(MachiDxrSignal signal) => signal switch
     {
         MachiDxrSignal.ViewZ or MachiDxrSignal.ReflectionZ or MachiDxrSignal.TransmissionZ or
-        MachiDxrSignal.Depth or MachiDxrSignal.SpecularDistance or MachiDxrSignal.ReconstructionDepth or MachiDxrSignal.NeonPeak => 1,
+        MachiDxrSignal.Depth or MachiDxrSignal.SpecularDistance or MachiDxrSignal.ReconstructionDepth => 1,
         MachiDxrSignal.Motion or MachiDxrSignal.ReflectionMotion or MachiDxrSignal.TransmissionMotion or
-        MachiDxrSignal.ReconstructionMotion => 2,
+        MachiDxrSignal.ReconstructionMotion or MachiDxrSignal.NeonPeak => 2,
         _ => 4
     };
 

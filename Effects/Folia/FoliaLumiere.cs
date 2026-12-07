@@ -35,15 +35,18 @@ internal sealed partial class FoliaLumiere
     private Profile _profile = null!;
     private readonly Vector4[] _resolved = new Vector4[36];
     private float _local;
+    private float _textKeyLight;
     private Vector3 _light, _lit, _unlit;
 
-    internal void Update(AppSettings settings, Span<Vector4> data, FoliaSong song, double time, float width, float height, float bass, FoliaAudioProfile response)
+    internal void Update(AppSettings settings, Span<Vector4> data, FoliaSong song, double time, float width, float height,
+        float bass, FoliaAudioProfile response, bool hdrOutput = false)
     {
         _background = song.Palette[0];
         if (_shots.Length == 0)
         {
             data.Clear();
             GraphicsCount = TextCount = DarkCount = 0;
+            _textKeyLight = 0;
             _light = song.Palette[1];
             return;
         }
@@ -61,6 +64,9 @@ internal sealed partial class FoliaLumiere
         float aspect = _width / _height;
         float openingTime = (float)(time - _span.X) - _opening * .45f;
         _sceneIntensity = (_hasOpening ? FoliaPainter.Ease((openingTime + .4f) / 1.6f) : 1) * (settings.FoliaLumiereLight * (1 + BurstBoost(time)));
+        // The current lyric gets a key light even between beams. Keep its strength
+        // below the lamp cores as the user raises the stage light.
+        _textKeyLight = hdrOutput ? .63f * _sceneIntensity / (.32f + _sceneIntensity) : 0;
         Vector3 champagne = new(1, .86f, .62f);
         _light = Vector3.Lerp(Vector3.Lerp(champagne, song.Palette[3], .18f), Glow(song.Palette[3], champagne), settings.FoliaLumiereThemeMix);
         _light /= Math.Max(.001f, Math.Max(_light.X, Math.Max(_light.Y, _light.Z)));

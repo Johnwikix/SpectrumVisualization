@@ -112,9 +112,12 @@ internal sealed partial class FoliaDiorama
                     float reaction = Math.Clamp(Math.Abs(Math.Clamp(audio, -1.6f, 1.6f) * .34f) / .29f, 0, 1);
                     float size = Math.Clamp((.052f + (reaction * reaction * reaction + detail * _surfaceGain * .35f) * .3f) * focal / z, 1.4f, 26) * settings.FoliaDioramaParticleScale;
                     Vector3 tint = Vector3.Lerp(color, accent, reaction);
-                    p.Shape(6, xy.X - size * .5f, xy.Y - size * .5f, size, size, tint, life * (cluster.Far ? .5f : .72f));
+                    float glow = reaction * settings.FoliaDioramaParticleGlow;
+                    p.Shape(6, xy.X - size * .5f, xy.Y - size * .5f, size, size, tint, life * (cluster.Far ? .5f : .72f),
+                        emission: cluster.Far ? 0 : Math.Min(.75f, glow));
                     if (settings.FoliaDioramaParticleGlow > 0 && reaction > .01f)
-                        p.Shape(15, xy.X - size * 1.6f, xy.Y - size * 1.6f, size * 3.2f, size * 3.2f, tint, life * reaction * settings.FoliaDioramaParticleGlow * .22f);
+                        p.Shape(15, xy.X - size * 1.6f, xy.Y - size * 1.6f, size * 3.2f, size * 3.2f, tint,
+                            life * reaction * settings.FoliaDioramaParticleGlow * .22f);
                 }
             }
         }

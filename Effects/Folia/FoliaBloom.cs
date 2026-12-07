@@ -93,7 +93,12 @@ internal sealed unsafe class FoliaBloom : IDisposable
                         DepthStencilState = new() { DepthEnable = false, StencilEnable = false }
                     };
                     token.ThrowIfCancellationRequested();
-                    string layout = (entry == "CombineLinear" ? "FoliaBloom/root-v2/" : "FoliaBloom/root-v1/") + entry;
+                    string layout = entry switch
+                    {
+                        "Combine" => "FoliaBloom/root-v3/Combine",
+                        "CombineLinear" => "FoliaBloom/root-v2/CombineLinear",
+                        _ => "FoliaBloom/root-v1/" + entry
+                    };
                     return generation is long current
                         ? GpuPipelineCache.CreateBackgroundGraphics(device, description, layout, current)
                         : GpuPipelineCache.Create(device, description, layout);
@@ -161,7 +166,7 @@ internal sealed unsafe class FoliaBloom : IDisposable
         commands.ResourceBarrierTransition(_textures[target]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
     }
     internal void Apply(ID3D12GraphicsCommandList commands, ID3D12Resource output, CpuDescriptorHandle target, bool text,
-        float strength, bool linearHdr = false, float streaks = 0, bool hanabiScreen = false)
+        float strength, bool linearHdr = false, float streaks = 0, bool hanabiScreen = false, bool preserveHighlights = false)
     {
         commands.ResourceBarrierTransition(_textures[0]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
         commands.SetDescriptorHeaps(_srv);
@@ -190,7 +195,7 @@ internal sealed unsafe class FoliaBloom : IDisposable
             source = 7 + i;
         }
         Bind(commands, 0, source);
-        Constants(commands, 0, threshold, knee, hanabiScreen ? 1 : 0, spread,
+        Constants(commands, 0, threshold, knee, hanabiScreen ? 1 : 0, preserveHighlights ? 1 : 0,
             linearHdr || hanabiScreen ? strength : (text ? 1.15f : 1.5f) * strength,
             linearHdr ? streaks : text || hanabiScreen ? 1 : .25f);
         commands.SetPipelineState(linearHdr ? _pipelines.CombineLinear : _pipelines.Combine);

@@ -38,6 +38,7 @@ cbuffer Frame : register(b0) {
     float4 BackgroundTuning;
     float4 NativeLyric; // native mode, onset, bass response, negative print
     float4 NativeComposition;
+    float4 HdrLighting; // x: active HDR output
 };
 void Fullscreen(uint id : SV_VertexID, out float4 p : SV_Position, out float2 uv : TEXCOORD0) {
     float2 xy = float2((id << 1) & 2, id & 2);
@@ -49,6 +50,22 @@ float3 ToLinear(float3 c) {
 }
 float3 ToSrgb(float3 c) {
     return lerp(c * 12.92, 1.055 * pow(max(c, 0), 1.0 / 2.4) - .055, step(.0031308, c));
+}
+bool FoliaHdr() { return HdrLighting.x > .5; }
+float PeakChannel(float3 color) { return max(color.r, max(color.g, color.b)); }
+float3 FoliaDiffuse(float3 color) {
+    return color / max(1, PeakChannel(color));
+}
+float4 FoliaBackdrop(float3 color) {
+    return float4(max(FoliaHdr() ? FoliaDiffuse(color) : color, 0), 1);
+}
+// Stage blending stays in sRGB. Carry explicit core radiance through its extended range
+// until the output pass decodes it to the linear scene, where diffuse white is 1.
+float3 FoliaHighlight(float3 color, float strength) {
+    float3 diffuse = FoliaDiffuse(max(0, color));
+    strength = saturate(strength);
+    float3 hue = lerp(diffuse / max(.001, PeakChannel(diffuse)), 1, .36 * strength);
+    return ToSrgb(ToLinear(diffuse) + ToLinear(hue) * (3 * strength));
 }
 float2 Rot(float2 p, float a) { float c = cos(a), s = sin(a); return float2(c*p.x-s*p.y,s*p.x+c*p.y); }
 float Hash(float2 p) { return frac(sin(dot(p,float2(127.1,311.7)))*43758.5453123); }

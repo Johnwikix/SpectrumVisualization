@@ -24,7 +24,7 @@ internal static class ShaderCatalog
         Pair(FoliaShaderLibrary.Background("Stage"), "WenflashGlowVS", "WenflashGlowPS");
         compile(FoliaShaderLibrary.Background("Stage"), "MachiPanelVS", "vs_5_0");
         compile(FoliaShaderLibrary.Background("Stage"), "MachiPanelPS", "ps_5_0");
-        Pair(FoliaShaderLibrary.Background("Machi"), "Fullscreen", "AtmospherePS", "LensPS");
+        Pair(FoliaShaderLibrary.Background("Machi"), "Fullscreen", "AtmospherePS", "LensPS", "MachiSdrOutputPS");
         Pair(FoliaShaderLibrary.Background("Machi"), "WeatherVS", "WeatherPS");
         Pair(FoliaShaderLibrary.Background("Machi"), "SteamVS", "SteamPS");
         compile(FoliaShaderLibrary.Load("MachiOcean"), "Displace", "cs_6_0");

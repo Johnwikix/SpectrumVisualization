@@ -96,7 +96,8 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
                 metaphorCut = _negativeInk != _settings.FoliaMetaphorNegative
                     || _metaphorShot >= 0 && shot >= 0 && shot != _metaphorShot;
             }
-            return _upload is { Complete: true } upload && upload.Scene.Request.Matches(request) && ChangesSceneTopology(request)
+            return _hdrOutputChanged
+                || _upload is { Complete: true } upload && upload.Scene.Request.Matches(request) && ChangesSceneTopology(request)
                 || _lastCoverBackground != _settings.FoliaCoverBackground
                 || AudioStopped(_sampledAudioResponse)
                 || WenflashHistoryCut(request, _sampledPosition, WenflashPlaybackStopped(request, _sampledPosition, sample.Clock))
@@ -107,7 +108,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
 
     private bool AudioStopped(FoliaAudioResponse response) => response == FoliaAudioResponse.Off && _lastAudioResponse != FoliaAudioResponse.Off;
 
-    private readonly Vector4[] _data = new Vector4[40]; // Frame cbuffer in Shared.hlsl
+    private readonly Vector4[] _data = new Vector4[41]; // Frame cbuffer in Shared.hlsl
     private Vector4* _mappedFrame;
     private FoliaInstance* _mapped;
     private FoliaInstance[] _prepared = null!;
@@ -129,7 +130,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     private int _lineIndex = int.MinValue;
     private GpuRenderSize _size;
     private bool _sizeTargetsReady;
-    private bool _temporal, _depthReadable, _disposed;
+    private bool _temporal, _depthReadable, _hdrOutput, _hdrOutputChanged, _disposed;
     private TemporalFrame _frame;
     private FoliaTextAtlas? _atlas;
     private FoliaSong? _song;
@@ -140,6 +141,12 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     public ID3D12Resource Motion => _motion!;
     public ID3D12Resource Reactive => _reactive!;
     public bool CanPresentFrame => _hasScene || _scenePreparationFailed;
+    public bool UsesSceneHighlights => true;
+    public void SetHdrOutput(bool hdr)
+    {
+        _hdrOutputChanged |= _hdrOutput != hdr;
+        _hdrOutput = hdr;
+    }
 
     public void Initialize(in GpuEffectServices services)
     {
@@ -198,7 +205,8 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         PrepareNativePipelines(stage, token);
         if (request.Mode is "lumiere" or "hanabi")
             _bloomPipelines ??= new(_device, _pipelineGeneration, token);
-        if (UsesSharedBackground(stage))
+        // Nebbia can switch to the configured shared backdrop without preparing a new lyric plan.
+        if (UsesSharedBackground(stage) || stage == FoliaNativeStage.Nebbia)
             PrepareBackgroundPipelines(request.Background, request.ImageEffectIndex, token);
         if (request.PrepareBackgroundTransition)
             PrepareBackgroundTransitionPipelines(token);
@@ -251,9 +259,10 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         string shader = FoliaShaderLibrary.Background(file);
         int pipelineVersion = ps switch
         {
-            "CopyPS" or "TemporalPS" => 15,
-            "SpritePS" or "WenflashSpritePS" => 11,
-            _ => file == "Print" ? 13 : 10
+            "CopyPS" or "TemporalPS" => 16,
+            "SpritePS" => 13,
+            "WenflashSpritePS" => 11,
+            _ => file == "Print" ? 15 : ps == "NebbiaPS" ? 12 : 11
         };
         var description = new GraphicsPipelineStateDescription
         {
@@ -359,6 +368,10 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
 
     public void PrepareFrame(double elapsedSeconds, int detail)
     {
+        bool hdrOutputChanged = _hdrOutputChanged;
+        _hdrOutputChanged = false;
+        if (hdrOutputChanged)
+            DiscardBackgroundSnapshot();
         AdvanceBackgroundTransition(elapsedSeconds);
         for (int i = 0; i < _uploads.Length; i++)
             if (!_pending[i])
@@ -391,9 +404,13 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _nativeStage = ActiveNativeStage();
         PrepareStageTargets(_nativeStage);
         bool native = _nativeStage != FoliaNativeStage.None;
+        bool nebbia = _nativeStage == FoliaNativeStage.Nebbia;
+        if (nebbia)
+            _nebbiaWindowSetting = NebbiaWindowSetting();
+        bool windowBackdrop = nebbia && _nebbiaWindowSetting % 3 == 2;
         bool sharedBackground = UsesSharedBackground(_nativeStage);
         string mode = _hasScene ? _activeRequest.Mode : "classic";
-        string backgroundMode = _hasScene && sharedBackground ? _activeRequest.Background : "common";
+        string backgroundMode = _hasScene && (sharedBackground || windowBackdrop) ? _activeRequest.Background : "common";
         float fontScale = _hasScene ? _activeRequest.Scale : 1;
         bool wenflash = _nativeStage == FoliaNativeStage.Wenflash;
         if (wenflash && wenflashStopped)
@@ -469,10 +486,6 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         else
             _lineAmbient += delta;
         _lineIndex = lineIndex;
-        bool nebbia = _nativeStage == FoliaNativeStage.Nebbia;
-        if (nebbia)
-            _nebbiaWindowSetting = NebbiaWindowSetting();
-        bool windowBackdrop = nebbia && _nebbiaWindowSetting % 3 == 2;
         // PrepareFrame follows the preceding-frame fence. Exclusive mode resources can
         // be released here instead of retaining the largest visited mode until shutdown.
         bool needsBloom = mode is "lumiere" or "hanabi";
@@ -515,7 +528,8 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _data[2] = new(FoliaSettings.IndexOf(FoliaSettings.BackgroundModes, backgroundMode), modeIndex, imageEffectIndex, 1);
         _data[27] = _data[3];
         _data[3] = new(_temporal ? _frame.JitterX : 0, _temporal ? _frame.JitterY : 0,
-            _frame.Reset || wenflashCut || audioStopped ? 1 : 0, localHistoryCut ? 1 : 0);
+            _frame.Reset || wenflashCut || audioStopped || hdrOutputChanged ? 1 : 0, localHistoryCut ? 1 : 0);
+        _data[40] = new(_hdrOutput ? 1 : 0, 0, 0, 0);
         for (int i = 0; i < 10; i++)
             _data[4 + i] = new(song.Palette[i % song.Palette.Length], 1);
         _data[14] = new(_atlas!.Width, _atlas.Height, song.CoverWidth, song.CoverHeight);
@@ -561,7 +575,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             : 0;
         if ((int)_data[2].Y == 12)
         {
-            _lumiere.Update(_settings, new Span<Vector4>(_lightData, 52), song, _stagePosition, _size.Width, _size.Height, bass, response);
+            _lumiere.Update(_settings, new Span<Vector4>(_lightData, 52), song, _stagePosition, _size.Width, _size.Height, bass, response, _hdrOutput);
         }
         if ((int)_data[2].Y == 1)
         {

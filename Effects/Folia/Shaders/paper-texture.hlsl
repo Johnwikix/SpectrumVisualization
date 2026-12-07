@@ -334,4 +334,4 @@ float4 Paper(float2 inputUV, float4 coordinate) {
 return fragColor;
 }
 
-float4 PS(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target { float4 c=Paper(uv,p);c.rgb=lerp(c.rgb,Palette[0].rgb,SceneTuning.y);return float4(max(c.rgb,0),1);}
+float4 PS(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target { return FoliaBackdrop(lerp(Paper(uv,p).rgb,Palette[0].rgb,SceneTuning.y)); }

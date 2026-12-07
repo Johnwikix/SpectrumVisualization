@@ -72,7 +72,7 @@ RWTexture2D<float> Depth : register(u22);
 RWTexture2D<float> SpecularDistance : register(u23);
 RWTexture2D<float> ReconstructionDepth : register(u24);
 RWTexture2D<float2> ReconstructionMotion : register(u25);
-RWTexture2D<float> NeonPeak : register(u26);
+RWTexture2D<float2> NeonPeak : register(u26);
 
 static const float WaterEta = 1.0 / 1.333;
 static const float WaterF0 = ((1.333 - 1.0) / (1.333 + 1.0)) * ((1.333 - 1.0) / (1.333 + 1.0));
@@ -135,6 +135,13 @@ float3 CelestialDisk(float3 direction)
     float3 moon = dot(direction, MoonDirection.xyz) >= cos(MachiCelestialRadius) ? MoonRadiance.rgb : 0;
     return (sun + moon) * MachiDiskRadianceScale;
 }
+
+float3 VisibleCelestialDisk(float3 direction)
+{
+    float2 angle = float2(dot(direction, SunDirectionFrame.xyz), dot(direction, MoonDirection.xyz));
+    return MachiVisibleCelestialDisks(SunRadianceFar.rgb, MoonRadiance.rgb, step(cos(MachiCelestialRadius), angle));
+}
+
 float3 EnvironmentRadiance(float3 direction)
 {
     // This radiance lights the scene only along unoccluded secondary paths.
@@ -460,6 +467,7 @@ float PanelDots(float2 uv, uint material, Vertex a, Vertex b, Vertex c, SceneIns
 
 static const uint NeonBandMask = 3;
 static const uint NeonCoreFlag = 4;
+static const float CruiseBuoyLampFixture = -1.25;
 static const uint CruiseWindowMaterial = 19;
 static const uint SpectrumDisplayMaterial = 20;
 static const uint KowloonWindowMaterial = 21;
@@ -485,13 +493,16 @@ float3 TintCruiseNeon(float3 color, float amount)
     return color + lerp(float3(0, -blueToGreen * blue, blue), float3(red, -redToGreen * red, 0), cool);
 }
 
-float3 CruiseSpectrumEmission(float3 color, uint cell)
+float3 CruiseWindowEmission(float3 color, uint cell)
 {
+    // Artificial lighting only exceeds 1 after dusk and reaches 1.45 on a clear night.
+    float3 nightReduction = color * (.10 * smoothstep(1, 1.45, Lighting.z));
     float activity = Spectrum[4].w;
-    if (activity <= 0) return color;
+    if (activity <= 0 || cell == 0) return color - nightReduction;
 
     const uint decks = 5;
     const uint sideCells = decks * SpectrumColumns;
+    cell--;
     bool end = cell >= sideCells;
     uint columns = end ? 4 : SpectrumColumns;
     uint index = end ? cell - sideCells : cell;
@@ -507,7 +518,9 @@ float3 CruiseSpectrumEmission(float3 color, uint cell)
     // for the colored boost through the glass and use a gentler boost in SDR.
     float peak = max(color.r, max(color.g, color.b));
     float boost = NeonPeakEnabled != 0 ? 4.2 : max(.28, .94 - .62 * peak);
-    return color + activity * fill * boost * palette / max(palette.r, max(palette.g, palette.b));
+    float level = activity * fill;
+    return color + level * boost * palette / max(palette.r, max(palette.g, palette.b))
+        - nightReduction * (1 - level);
 }
 
 float3 SpectrumDisplayEmission(float2 uv, float2 size, uint palette, float3 position, float3 normal)
@@ -542,9 +555,11 @@ float3 SpectrumDisplayEmission(float2 uv, float2 size, uint palette, float3 posi
     float3 low = float3(1, .44, .18), high = float3(.24, 1, .74);
     if (palette == 1) { low = float3(1, .71, .20); high = float3(.24, .68, 1); }
     if (palette == 2) { low = float3(1, .28, .58); high = float3(.23, .87, 1); }
-    // Use more output in daylight and give the wet-night bloom room around the bars.
+    // The unlit modules keep the SDR baseline. Only filled LED segments emit extra HDR light.
     float radiance = lerp(1.55, .74, saturate((Lighting.z - .55) / .90));
-    return activity * columnMask * modules * radiance * lerp(low, high, hue) * lerp(.025, 1, fill);
+    float emission = radiance * lerp(.025, 1, fill);
+    if (NeonPeakEnabled != 0) emission += 2.25 * fill;
+    return activity * columnMask * modules * emission * lerp(low, high, hue);
 }
 
 float3 KowloonWindowEmission(float3 restingEmission, float level)
@@ -556,6 +571,7 @@ float3 KowloonWindowEmission(float3 restingEmission, float level)
     float3 hue = lerp(violet, cyan, smoothstep(.5, 1, level));
     float luminance = dot(restingEmission, float3(.2126, .7152, .0722));
     float brightness = lerp(luminance, max(.46, 1.45 * luminance), level);
+    if (NeonPeakEnabled != 0) brightness *= 1 + .85 * smoothstep(.20, .90, level);
     return lerp(restingEmission, hue * brightness, smoothstep(0, .5, level));
 }
 
@@ -646,9 +662,13 @@ Surface Evaluate(Hit hit, float3 rayOrigin, uint group = AllGroups)
     {
         if (frontFace)
         {
-            float3 pixels = Lyrics.SampleLevel(LinearClamp, uv, 0).rgb;
+            float4 pixels = Lyrics.SampleLevel(LinearClamp, uv, 0);
             float diffuser = PanelDots(uv, s.material, a, b, c, instance, s.p);
-            s.emission = BoardWhiteRadiance * pixels * diffuser;
+            s.emission = BoardWhiteRadiance * pixels.rgb * diffuser;
+            // A hit carries either fixture intensity or negative lyric coverage.
+            // Secondary paths and the bloom input see the bounded RGB.
+            if (LineLyricHighlight > 0)
+                s.neonPeak = -pixels.a;
         }
         s.base *= .14;
         s.roughness = .45;
@@ -687,9 +707,12 @@ Surface Evaluate(Hit hit, float3 rayOrigin, uint group = AllGroups)
         if (s.material == CruiseWindowMaterial)
         {
             uint fixture = (uint)a.v.z;
-            uint cell = fixture >> CruiseWindowIdBits;
-            if (cell != 0)
-                s.emission = CruiseSpectrumEmission(s.emission, cell - 1);
+            s.emission = CruiseWindowEmission(s.emission, fixture >> CruiseWindowIdBits);
+        }
+        else if (NeonPeakEnabled != 0 && a.v.z == CruiseBuoyLampFixture)
+        {
+            // Give the lamp a small share of the configured HDR headroom after dusk.
+            s.neonPeak = .22 * smoothstep(.55, 1.45, Lighting.z);
         }
         else if (a.v.z >= 0)
         {
@@ -1608,7 +1631,7 @@ void ShadeScene(uint2 pixel, uint group)
     float3 d = 0, r = 0, dFactor = 1, sFactor = 1;
     float3 skyColor = (OceanParams.z > 0
         ? MachiSkyGradient(primary, SkyBottom.rgb, SkyWetness.rgb)
-        : lerp(SkyWetness.rgb, SkyBottom.rgb, skyY * skyY)) + CelestialDisk(primary);
+        : lerp(SkyWetness.rgb, SkyBottom.rgb, skyY * skyY)) + VisibleCelestialDisk(primary);
     float3 deterministic = skyColor;
     float3 dDirection = -primary, sDirection = -primary;
     float dDistance = 0, sDistance = 0;
@@ -1992,7 +2015,8 @@ void ShadeScene(uint2 pixel, uint group)
     Noisy[pixel] = float4(min(NRD_FP16_MAX, deterministic + reflection.deterministic + transmission.deterministic
         + d + r + reflection.color + transmission.color), 1);
     Depth[pixel] = depth;
-    if (NeonPeakEnabled != 0) NeonPeak[pixel] = neonPeak;
+    if (NeonPeakEnabled != 0)
+        NeonPeak[pixel] = float2(max(neonPeak, 0), max(-neonPeak, 0));
     if (writeRayReconstruction || TraceGuideMode == NrdSuperResolutionGuides)
     {
         // SR reprojects the composed glass color. Select one optical path by its

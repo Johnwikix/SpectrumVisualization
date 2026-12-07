@@ -104,8 +104,9 @@ internal sealed partial class FoliaFume
                     Vector3 color = waiting ? primary : Vector3.Lerp(glyph.ActiveColor ?? accent, primary, .18f + trail * .82f);
                     Vector2 xy = origin + (row.Position + new Vector2(row.Offsets[gi - row.First], 0)) * camera.Z;
                     float baseline = xy.Y + block.LineHeight * camera.Z * .52f;
-                    float glow = waiting ? 0 : (time <= trailStart ? .84f * enter : .1f + .16f * (1 - trail));
-                    p.GlyphCentered(glyph.Glyph, xy.X + glyph.Glyph.Advance * font * .5f, baseline, font, color, opacity, glow: glow * settings.FoliaFumeGlow);
+                    float glow = (waiting ? 0 : time <= trailStart ? .84f * enter : .1f + .16f * (1 - trail)) * settings.FoliaFumeGlow;
+                    p.GlyphCentered(glyph.Glyph, xy.X + glyph.Glyph.Advance * font * .5f, baseline, font, color, opacity,
+                        glow: glow, emission: (block.Hero ? .58f : .42f) * glow);
                     float lead = Math.Clamp((float)Math.Min(durationGlyph * .86, (line.Source.End - line.Source.Start) * .16), .055f, block.Hero ? .2f : .16f);
                     double activation = trailStart - lead, finish = trailStart + lead * .42;
                     if (time > activation && time < finish)

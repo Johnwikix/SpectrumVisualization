@@ -39,7 +39,6 @@ internal interface IMachiRenderEffect
     void ConfigureMachi(in GpuRenderSize size, ReconstructionMode mode, string preset, MachiDenoisingMode denoising,
         bool waitForVendorInitialization = false);
     void ResetMachiHistory();
-    bool MachiHdrOutput { set; }
     bool HasMachiNeonPeak { get; }
     MachiRenderStatus MachiStatus { get; }
     bool WaitingForMachiVendorInitialization => false;
@@ -53,6 +52,10 @@ internal interface IGpuVisualizerEffect : IDisposable
 {
     /// <summary>Reports whether the recorded frame contains displayable content. Pending uploads still reach the GPU.</summary>
     bool CanPresentFrame => true;
+    /// <summary>Uses relative scene brightness where 1 is diffuse white and 4 is the top of the HDR highlight range.</summary>
+    bool UsesSceneHighlights => false;
+    /// <summary>Receives the active output mode on the render thread before preparing the frame.</summary>
+    void SetHdrOutput(bool active) { }
     /// <summary>Allocates effect resources on the render thread.</summary>
     void Initialize(in GpuEffectServices services);
     /// <summary>Rebuilds size-dependent resources after the host drains all in-flight frames.</summary>

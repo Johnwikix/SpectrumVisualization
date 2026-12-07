@@ -239,6 +239,7 @@ float4 PS(float4 coordinate:SV_Position,float2 uv:TEXCOORD0):SV_Target {
         light += color * m.x;
     }
     light *= tyndall * causticLift;
+    float focusedLight = max(0, PeakChannel(light) - .72);
 
     // 池底的焦散光斑（不靠烟，直接亮）。
     if (uCaustic.w > 0.5 && uCausticB.x > 0.0) {
@@ -256,9 +257,11 @@ float4 PS(float4 coordinate:SV_Position,float2 uv:TEXCOORD0):SV_Target {
         float2 g = p - uGlare.xy;
         float r = max(uGlare.z, 1e-3);
         float dist = length(g);
-        float glare = exp(-dist / r) * 0.55 + exp(-(dist * dist) / (r * r * 0.03));
+        float glareCore = exp(-(dist * dist) / (r * r * 0.03));
+        float glare = exp(-dist / r) * 0.55 + glareCore;
         float streak = exp(-abs(g.y) / (r * 0.035)) * exp(-abs(g.x) / (r * 7.0)) * uGlareB.x;
         light += uGlareColor.rgb * (glare + streak) * uGlare.w;
+        focusedLight += glareCore * uGlare.w;
     }
 
     // 保持色相的压缩：按最大通道压到 0..1，只在极亮处微微发白（逐通道压缩会把金色压成白色）。
@@ -272,6 +275,12 @@ float4 PS(float4 coordinate:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     float a = max(max(c.r, c.g), c.b);
 
     // 叠在暗场底上（预乘的 over）。
+    if (FoliaHdr()) {
+        // Keep fog and the wide glare at the exposure above, but retain the
+        // light strength of the beam and lamp cores through the bloom chain.
+        float emission = 1 - exp(-focusedLight * .85);
+        if (emission > .001) c = FoliaHighlight(c, emission);
+    }
     float3 rgb = c + uDark.rgb * (1.0 - a);
     float alpha = a + uDark.a * (1.0 - a);
     return float4(max(rgb,0),alpha);

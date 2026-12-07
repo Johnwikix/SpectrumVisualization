@@ -306,9 +306,9 @@
   <data name="HdrToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>为支持的效果启用 HDR</value></data>
   <data name="HdrOutputStatus.Header" xml:space="preserve"><value>当前输出</value></data>
   <data name="HdrWhite.Header" xml:space="preserve"><value>白点亮度</value></data>
-  <data name="HdrWhite.Description" xml:space="preserve"><value>普通白色的参考亮度。封面与文字由 Windows 按 SDR 亮度合成。</value></data>
+  <data name="HdrWhite.Description" xml:space="preserve"><value>可视化效果中普通白色的参考亮度。媒体卡片等界面元素由 Windows 按 SDR 亮度合成。</value></data>
   <data name="HdrPeak.Header" xml:space="preserve"><value>最大亮度</value></data>
-  <data name="HdrPeak.Description" xml:space="preserve"><value>高光输出上限，不能低于白点；建议按显示器实际峰值调整。</value></data>
+  <data name="HdrPeak.Description" xml:space="preserve"><value>HDR 高光的亮度上限。请按显示器的实际峰值设置，设定值至少等于白点。</value></data>
   <data name="HdrWhiteSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>白点亮度，尼特</value></data>
   <data name="HdrPeakSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>最大亮度，尼特</value></data>
   <data name="HdrStatusUnsupported" xml:space="preserve"><value>当前效果使用 SDR。</value></data>

@@ -48,10 +48,10 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     private Vector4* _lightData;
     private FoliaInstance* _mapped;
     private FoliaInstance[] _prepared = null!;
-    private readonly Vector4[] _data = new Vector4[40];
+    private readonly Vector4[] _data = new Vector4[41]; // Shared Frame cbuffer. Stage sprites stay at diffuse brightness.
 
     private ID3D12PipelineState _copy = null!, _sprites = null!;
-    private ID3D12PipelineState? _machiPanel, _machiAtmosphere, _machiLens, _machiWeather, _machiSteam;
+    private ID3D12PipelineState? _machiPanel, _machiAtmosphere, _machiLens, _machiWeather, _machiSteam, _machiSdrOutput;
     private FoliaBloom? _bloom;
 
     private readonly ID3D12Resource?[] _textures = new ID3D12Resource?[7];
@@ -65,7 +65,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
 
     private int _srvStride, _rtvStride, _count, _nativeForegroundCount;
     private GpuRenderSize _size;
-    private bool _disposed;
+    private bool _disposed, _hdrOutput;
 
     private FoliaSceneUpload? _upload, _activeScene;
     private FoliaSceneRequest _requested, _activeRequest;
@@ -117,7 +117,8 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         _preparation = new(_glyphStore);
     }
 
-    public bool MachiHdrOutput { private get; set; }
+    public bool UsesSceneHighlights => true;
+    public void SetHdrOutput(bool hdr) => _hdrOutput = hdr;
     private bool CanPresentMachi => _machiActive && _installedMachiScene == _machiRequestedScene &&
         _failedMachiSelection == null && !WaitingForMachiVendorInitialization;
     public bool CanPresentFrame => CanPresentMachi ||
@@ -349,7 +350,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             // A new snapshot can clear translations while its glyphs are still being prepared.
             bool showTranslation = ReferenceEquals(_activeRequest.Song.Lines, request.Song.Lines);
             _nativeForegroundCount = _machiPlan.WritePanel(instances, board, position, _animation, _activeRequest.Scale,
-                _lyricsVisible, showTranslation);
+                _lyricsVisible, showTranslation, _machiEnvironment.Daylight, _machiFrame.Artificial);
             if (showBottomSubtitle && anchor >= 0)
             {
                 var subtitles = new FoliaPainter(instances[_nativeForegroundCount..], layoutWidth, layoutHeight, bottomInsetDip);
@@ -395,25 +396,18 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         {
             RecordMachi(commands, timing);
             SetStageState(commands);
+            RecordFullStage(commands, target, _hdrOutput ? _copy : _machiSdrOutput!, 3);
             if (_count > _nativeForegroundCount)
-            {
-                commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
-                DrawRange(commands, Rtv(0), _nativeForegroundCount, _count - _nativeForegroundCount);
-                commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
-            }
+                DrawRange(commands, target, _nativeForegroundCount, _count - _nativeForegroundCount);
+            return;
         }
-        else
-        {
-            commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
-            commands.ClearRenderTargetView(Rtv(0), new Color4(0.055f, 0.067f, 0.094f, 1f));
-            if (_count > 0)
-                DrawRange(commands, Rtv(0), 0, _count);
-            commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
-        }
-        Bind(commands, 3);
-        commands.OMSetRenderTargets(target);
-        commands.SetPipelineState(_copy);
-        commands.DrawInstanced(3, 1, 0, 0);
+
+        commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
+        commands.ClearRenderTargetView(Rtv(0), new Color4(0.055f, 0.067f, 0.094f, 1f));
+        if (_count > 0)
+            DrawRange(commands, Rtv(0), 0, _count);
+        commands.ResourceBarrierTransition(_textures[3]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
+        RecordFullStage(commands, target, _copy, 3);
     }
 
     private FoliaSceneRequest DesiredScene(FoliaSong song, in GpuRenderSize size)
@@ -698,6 +692,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             _machiPanel ??= Pipeline("Stage", "MachiPanelVS", "MachiPanelPS", sprites: true);
             _machiAtmosphere ??= Pipeline("Machi", "Fullscreen", "AtmospherePS");
             _machiLens ??= Pipeline("Machi", "Fullscreen", "LensPS");
+            _machiSdrOutput ??= Pipeline("Machi", "Fullscreen", "MachiSdrOutputPS");
             _machiSteam ??= StagePipeline("Machi", "SteamVS", "SteamPS",
                 new BlendDescription(Blend.One, Blend.InverseSourceAlpha, Blend.One, Blend.InverseSourceAlpha),
                 Format.R16G16B16A16_Float);
@@ -874,7 +869,10 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             : Vector4.Zero;
         var cruiseEndSpectrum = _machiSpectrumMotion.Update(features, _data[1].W, spectrumStrength,
             audioPublication, isCruise, asset.SceneId == "kowloon", out var spectrum, out float kowloonWindowLoudness);
-        bool neonPeakEnabled = MachiHdrOutput;
+        bool neonPeakEnabled = _hdrOutput;
+        bool outputChanged = neonPeakEnabled != _machiFrame.NeonPeakEnabled;
+        bool lineLyricHighlight = neonPeakEnabled && _lyricsVisible && _machiPlan.IsLineSynced(board);
+        _data[38].Y = lineLyricHighlight ? .09f : 0;
         if (isCruise)
         {
             *(Matrix4x4*)(_lightData + MachiSteamLighting + 3) = swell;
@@ -885,10 +883,11 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
                 _lightData[slot + 3] = new(Vector3.Transform(asset.Steam[i].LightPosition, swell), 0);
             }
         }
-        _lightData[10] = new(1 / camera.Projection.M22, weatherTime, flash, neonPeakEnabled ? 2 : 0);
+        _lightData[10] = new(1 / camera.Projection.M22, weatherTime, flash, neonPeakEnabled ? 1 : 0);
 
         _machiFrame = new(camera, environment.SkyTop, environment.SunDirection, environment.SunRadiance,
-            environment.Wetness, (float)_data[1].W, timeChanged || observerChanged || projectionChanged, MachiRayReconstructionRequested)
+            environment.Wetness, (float)_data[1].W, timeChanged || observerChanged || projectionChanged || outputChanged,
+            MachiRayReconstructionRequested)
         {
             MoonDirection = environment.MoonDirection, MoonRadiance = environment.MoonRadiance,
             SamplesPerPixel = _settings.FoliaMachiSamplesPerPixel, MaxBounces = _settings.FoliaMachiMaxBounces,
@@ -900,6 +899,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             SkyBottom = environment.SkyBottom, Artificial = environment.Artificial,
             SnowCover = environment.SnowCover, Mist = environment.Mist, Haze = environment.Haze,
             SpectrumEnabled = spectrumStrength > 0, NeonPeakEnabled = neonPeakEnabled, CruiseNeonColorShift = cruiseNeonColorShift,
+            LineLyricHighlight = lineLyricHighlight,
             Headlights = environment.Headlights,
             OceanParams = isCruise ? new Vector4(environment.Haze, sea.Strength, FoliaMachi.CruiseSea.ShipSpeed, (float)_backgroundTime) : Vector4.Zero,
             Sea = sea, CruiseEndSpectrum = cruiseEndSpectrum, Spectrum = spectrum,
@@ -1023,7 +1023,13 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     private ID3D12PipelineState Pipeline(string file, string vs, string ps, bool sprites = false)
     {
         string shader = FoliaShaderLibrary.Background(file);
-        int pipelineVersion = ps == "AtmospherePS" ? 18 : file == "Machi" ? 17 : ps is "MachiPanelPS" or "CopyPS" ? 12 : 10;
+        int pipelineVersion = ps switch
+        {
+            "AtmospherePS" => 20,
+            "MachiPanelPS" => 13,
+            "CopyPS" or "SpritePS" => 12,
+            _ => file == "Machi" ? 17 : 10
+        };
         return GpuPipelineCache.Create(_device, new GraphicsPipelineStateDescription
         {
             RootSignature = _root,
@@ -1200,6 +1206,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         GpuGraphics.DisposeResource(_machiSteam);
         GpuGraphics.DisposeResource(_machiAtmosphere);
         GpuGraphics.DisposeResource(_machiLens);
+        GpuGraphics.DisposeResource(_machiSdrOutput);
         _machi = null;
         _machiPlan = null;
 

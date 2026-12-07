@@ -94,7 +94,8 @@ internal sealed partial class FoliaSonnet
             {
                 float size = (hero ? 14 : 9) * scale;
                 painter.Shape(15, previous.X - size, previous.Y - size, size * 2, size * 2, color, fade * .5f);
-                painter.Shape(16, previous.X - size * .3f, previous.Y - size * .3f, size * .6f, size * .6f, Vector3.One, fade);
+                painter.Shape(16, previous.X - size * .3f, previous.Y - size * .3f, size * .6f, size * .6f, Vector3.One, fade,
+                    emission: .65f);
             }
             float burst = Math.Clamp((progress - .3f) / .7f, 0, 1), travel = 1 - MathF.Pow(1 - burst, 3);
             int count = hero ? 6 : 3;

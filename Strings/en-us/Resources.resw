@@ -306,9 +306,9 @@
   <data name="HdrToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Enable HDR for supported effects</value></data>
   <data name="HdrOutputStatus.Header" xml:space="preserve"><value>Current output</value></data>
   <data name="HdrWhite.Header" xml:space="preserve"><value>White point brightness</value></data>
-  <data name="HdrWhite.Description" xml:space="preserve"><value>Reference brightness for diffuse white. Windows composites artwork and text at SDR brightness.</value></data>
+  <data name="HdrWhite.Description" xml:space="preserve"><value>Reference brightness for diffuse white in the effect. Windows composites the media card and other interface elements at SDR brightness.</value></data>
   <data name="HdrPeak.Header" xml:space="preserve"><value>Maximum brightness</value></data>
-  <data name="HdrPeak.Description" xml:space="preserve"><value>Highlight output limit, at least the white point. Match this to your display's actual peak brightness.</value></data>
+  <data name="HdrPeak.Description" xml:space="preserve"><value>Upper brightness for HDR highlights. Set it at or above the white point to match your display's actual peak brightness.</value></data>
   <data name="HdrWhiteSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>White point brightness in nits</value></data>
   <data name="HdrPeakSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Maximum brightness in nits</value></data>
   <data name="HdrStatusUnsupported" xml:space="preserve"><value>The current effect uses SDR.</value></data>

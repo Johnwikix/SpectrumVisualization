@@ -193,9 +193,10 @@ internal sealed class FoliaPartita
                     float localX = ((glyph.Offset - offset + glyph.Glyph.BearingX + glyph.Glyph.Width * .5f) * font - span * .5f) * pose.Scale;
                     float localY = ((glyph.Glyph.BearingY + glyph.Glyph.Height * .5f + (1.22f - glyph.Glyph.LineHeight) * .5f) * font - lineHeight * .5f) * pose.Scale;
                     float cx = centerX + localX * cos - localY * sin, cy = centerY + localX * sin + localY * cos;
+                    float glow = FoliaGlowWords.CharGlow(glyph, time, word.Finish);
                     p.Glyph(glyph.Glyph, cx - (glyph.Glyph.BearingX + glyph.Glyph.Width * .5f) * size,
                         cy - (glyph.Glyph.BearingY + glyph.Glyph.Height * .5f) * size, size, Vector3.Lerp(primary, glyph.ActiveColor ?? accent, pose.ColorMix), pose.Alpha,
-                        pose.Rotation, pose.Blur, FoliaGlowWords.CharGlow(glyph, time, word.Finish));
+                        pose.Rotation, pose.Blur, glow, emission: glow * .5f);
                 }
                 xCursor += span + 12.8f;
             }

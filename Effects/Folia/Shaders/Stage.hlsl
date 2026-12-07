@@ -64,7 +64,7 @@ float4 PS(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target {
 
     }
     if(Parameters.x>3.5) color=0; // Sora uses 150 small instanced quads, as in the GL_POINTS original.
-    return float4(max(color,0),1);
+    return FoliaBackdrop(color);
 }
 
 float4 LatentCompositePS(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target {
@@ -74,7 +74,8 @@ float4 LatentCompositePS(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     float4 dither=BackdropTexture.SampleLevel(LinearClamp,(uv-.5)/LatentStyle.y+.5,0);
     float3 color=BackgroundTuning.z>.5 ? mesh : Palette[0].rgb;
     if(BackgroundTuning.w>.5) color=BackgroundTuning.z>.5 ? lerp(mesh,SoftLight(mesh,dither.rgb),LatentFrame.w*dither.a) : lerp(Palette[0].rgb,dither.rgb,LatentFrame.w*dither.a);
-    return float4(max(lerp(color,Palette[0].rgb,.35),0),1);
+    color=lerp(color,Palette[0].rgb,.35);
+    return FoliaBackdrop(color);
 }
 
 float4 VignettePS(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target {
@@ -208,7 +209,10 @@ float4 SpritePS(SpriteOutput input):SV_Target {
         float glowStrength=kind==25?v.effect.w:v.transform.w;
         float halo=glowStrength>0 ? GlyphShadowTexture.SampleLevel(LinearClamp,float3(glyphUV,v.glyphData.x),0) : 0;
         float2 backdropUV=input.pixel+Jitter.xy/Screen.xy;
-        if(kind==0&&v.effect.w>0) { float3 base=BackdropTexture.SampleLevel(LinearClamp,backdropUV,0).rgb;color=abs(base-v.color.rgb); }
+        if(kind==0&&v.effect.w>0) {
+            float3 base=BackdropTexture.SampleLevel(LinearClamp,backdropUV,0).rgb;
+            color=abs((FoliaHdr() ? FoliaDiffuse(base) : base)-v.color.rgb);
+        }
         if(kind==0&&v.effect.w>1.5){
             float2 d=1.5/Screen.xy;float lum=InversionLuminance(backdropUV)*.4;
             lum+=(InversionLuminance(backdropUV+d)+InversionLuminance(backdropUV-d)+InversionLuminance(backdropUV+float2(d.x,-d.y))+InversionLuminance(backdropUV+float2(-d.x,d.y)))*.15;
@@ -229,7 +233,21 @@ float4 SpritePS(SpriteOutput input):SV_Target {
             float3 haloColor=float3((packed>>16)&255,(packed>>8)&255,packed&255)/255.0;
             rgb=color*coverage+haloColor*glow;
         }
-        return float4(rgb*opacity,v.glyphData.y>.5?0:saturate(coverage+glow)*opacity);
+        float3 faceRadiance=0;
+        if(FoliaHdr()) {
+            rgb=FoliaDiffuse(rgb);
+            // Edge light and lit glyph faces keep their own masks.
+            float edgeLight=kind==0 ? v.glyphData.w*(1-smoothstep(.2,1.25,abs(signedDistance-.75)))*saturate(1-blur*.4) : 0;
+            if(edgeLight>0) rgb+=coverage*(FoliaHighlight(color,edgeLight)-FoliaDiffuse(color));
+            float faceLight=kind==0 ? -v.glyphData.y : 0;
+            [branch] if(faceLight>0 && coverage>0 && opacity>0) {
+                // Add light in linear space after the diffuse face has faded.
+                // Coverage masks the light to the glyph fill, independent of the halo.
+                float3 face=FoliaDiffuse(color)*opacity;
+                faceRadiance=coverage*(FoliaHighlight(face,faceLight*opacity)-face);
+            }
+        }
+        return float4(rgb*opacity+faceRadiance,v.glyphData.y>.5?0:saturate(coverage+glow)*opacity);
     } else if(kind==2||kind==20||kind==21) {
         float angle=atan2(local.y,local.x),r=min(v.rect.z,v.rect.w)*.5;
         float radius=r;
@@ -359,6 +377,11 @@ float4 SpritePS(SpriteOutput input):SV_Target {
         float2 a=v.uv.xy,b=v.uv.zw,c=v.effect.xy;
         float direction=Cross2(b-a,c-a)>=0?1:-1;
         alpha*=step(0,Cross2(b-a,uv-a)*direction)*step(0,Cross2(c-b,uv-b)*direction)*step(0,Cross2(a-c,uv-c)*direction);
+    }
+    if(FoliaHdr()) {
+        // Soft particle falloff gates the emissive core independently of its fade.
+        float core=v.glyphData.w*smoothstep(.35,.9,alpha/max(v.color.a,.001));
+        color=core>0 ? FoliaHighlight(color,core) : FoliaDiffuse(color);
     }
     return float4(color*alpha,alpha);
 }
@@ -630,7 +653,11 @@ float4 MachiPanelPS(SpriteOutput input) : SV_Target {
     }
     float4 ink=SpritePS(input);
     // The main LED face feeds DXR in linear light. Preserve MSDF coverage when decoding palette colors.
-    if (band==0 && ink.a>0) ink.rgb=ToLinear(saturate(ink.rgb/ink.a))*ink.a;
+    if (band==0 && ink.a>0) {
+        ink.rgb=ToLinear(saturate(ink.rgb/ink.a))*ink.a;
+        // The line-lyric highlight reads glyph coverage. Keep the background in RGB only.
+        if (NativeLyric.y>0 && glyph.shape.x==3) ink.a=0;
+    }
     return ink;
 }
 
@@ -648,6 +675,11 @@ ClockOutput ClockworkVS(uint id:SV_VertexID) {
     // Jewel faces and dial strokes share the existing mesh; light them from live transients.
     float jewel=saturate(max(v.color.r,max(v.color.g,v.color.b))*2);
     o.color.rgb*=1+(RealtimeMotion.x*.8+RealtimeMotion.y*1.4)*jewel;
+    if(FoliaHdr()) {
+        float glint=step(.2,frac(v.part))*saturate(RealtimeMotion.x*1.5+RealtimeMotion.y);
+        o.color.rgb = glint>0 ? FoliaHighlight(o.color.rgb,glint*.55) : FoliaDiffuse(o.color.rgb);
+        o.color.a = lerp(o.color.a,.76,glint);
+    }
     return o;
 }
 float4 ClockworkPS(ClockOutput input):SV_Target { return float4(input.color.rgb*input.color.a,input.color.a); }

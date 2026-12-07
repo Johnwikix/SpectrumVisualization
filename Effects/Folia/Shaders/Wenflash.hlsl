@@ -68,5 +68,8 @@ float4 WenflashPrint(float2 uv, float2 fragment) {
 
 float4 WenflashPrintPS(float4 p : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
     uv -= Jitter.xy / Screen.xy;
-    return WenflashPrint(uv, p.xy);
+    float4 print = WenflashPrint(uv, p.xy);
+    if (FoliaHdr())
+        print.rgb *= min(1, print.a / max(.0001, PeakChannel(print.rgb)));
+    return print;
 }

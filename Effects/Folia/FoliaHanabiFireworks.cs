@@ -75,7 +75,7 @@ internal sealed class FoliaHanabiFireworks
             float p = Math.Clamp(age / launch.Duration, 0, 1);
             Vector2 head = Head(launch, p);
             if (p < 1)
-                Sprite(ref painter, 18, head, unit * .029f, launch.Color, layerAlpha, 0);
+                Sprite(ref painter, 18, head, unit * .029f, launch.Color, layerAlpha, 0, emission: .9f);
             for (int j = 1; j <= 5; j++)
             {
                 float t = Math.Max(0, p - j * .084f);
@@ -98,7 +98,7 @@ internal sealed class FoliaHanabiFireworks
                 float p = age / flash.Life;
                 float opacity = Math.Clamp(age / .02f, 0, 1) * (1 - p) * (1 - p) * layerAlpha;
                 Sprite(ref painter, 18, flash.Position, flash.Size * (.55f + .6f * MathF.Sqrt(p)), flash.Color, opacity * .55f, 0);
-                Sprite(ref painter, 18, flash.Position, flash.Size * .35f * (1 - p * .6f), Vector3.One, opacity, 0);
+                Sprite(ref painter, 18, flash.Position, flash.Size * .35f * (1 - p * .6f), Vector3.One, opacity, 0, emission: 1);
             }
 
             foreach (ref readonly var star in burst.Stars.AsSpan())
@@ -136,7 +136,8 @@ internal sealed class FoliaHanabiFireworks
                 var color = Vector3.Lerp(star.Color, star.EndColor, Math.Clamp((u - star.Shift) / .1f, 0, 1));
                 if (glitter)
                     color = Vector3.Lerp(color, Vector3.One, .75f);
-                Sprite(ref painter, star.Texture == 1 ? 9 : 18, head, size * 3.4f, color, opacity, star.Phase);
+                Sprite(ref painter, star.Texture == 1 ? 9 : 18, head, size * 3.4f, color, opacity, star.Phase,
+                    emission: glitter ? .95f : .65f);
             }
         }
     }
@@ -148,6 +149,7 @@ internal sealed class FoliaHanabiFireworks
         return Vector2.Lerp(launch.Origin, launch.Target, t) + new Vector2(swing, 0);
     }
 
-    private static void Sprite(ref FoliaPainter painter, int shape, Vector2 at, float size, Vector3 color, float opacity, float angle) =>
-        painter.Shape(shape, at.X - size * .5f, at.Y - size * .5f, size, size, color * 1.37f, opacity, angle);
+    private static void Sprite(ref FoliaPainter painter, int shape, Vector2 at, float size, Vector3 color, float opacity,
+        float angle, float emission = 0) =>
+        painter.Shape(shape, at.X - size * .5f, at.Y - size * .5f, size, size, color * 1.37f, opacity, angle, emission: emission);
 }

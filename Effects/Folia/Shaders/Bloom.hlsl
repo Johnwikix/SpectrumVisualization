@@ -22,10 +22,20 @@ float4 Up(Vertex v):SV_Target {
 float4 Combine(Vertex v):SV_Target {
  float4 base=Source.SampleLevel(LinearClamp,v.uv,0),glow=Add.SampleLevel(LinearClamp,v.uv,0)*Options.z;
  if(Options.x>.5) glow.rgb*=float3(1,.95,.98);
+ float3 highlights=0;
+ if(Options.y>.5) {
+  // Alpha still describes coverage. Only the authored light above that coverage
+  // bypasses the diffuse film shoulder. Its blur adds a small scattering term.
+  float3 core=base.rgb*min(1,base.a/max(.0001,max(base.r,max(base.g,base.b))));
+  float3 halo=glow.rgb*min(1,glow.a/max(.0001,max(glow.r,max(glow.g,glow.b))));
+  highlights=base.rgb-core+(glow.rgb-halo)*.12;
+  base.rgb=core;
+  glow.rgb=halo;
+ }
  float3 rgb=base.rgb+glow.rgb*(1-base.a*.5);
  float peak=max(rgb.r,max(rgb.g,rgb.b));if(peak>1)rgb=lerp(rgb/peak,1,.2*(1-1/peak));
  float a=base.a+max(glow.r,max(glow.g,glow.b))*(1-base.a);a=min(max(a,max(rgb.r,max(rgb.g,rgb.b))),1);
- return float4(rgb+Backdrop.SampleLevel(LinearClamp,v.uv,0).rgb*Options.w*(1-a),1);
+ return float4(rgb+Backdrop.SampleLevel(LinearClamp,v.uv,0).rgb*Options.w*(1-a)+highlights,1);
 }
 
 // Machi keeps HDR radiance, including overbright signage and the horizontals of the anamorphic streak.

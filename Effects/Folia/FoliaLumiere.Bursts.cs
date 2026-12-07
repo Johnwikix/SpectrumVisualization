@@ -50,14 +50,14 @@ internal sealed partial class FoliaLumiere
                 color, .35f * (1 - ring) * Math.Clamp(age / .03f, 0, 1));
             Sprite(ref painter, 26, x, y - length * .2f, vertical, length * .1f * spread, color, .6f * envelope, MathF.PI / 2);
             Sprite(ref painter, 26, x, y - length * .42f, horizontal, length * .09f * spread, color, .55f * envelope * horizontalAlpha);
-            Sprite(ref painter, 26, x, y - length * .2f, vertical, length * .02f * spread, core, envelope, MathF.PI / 2);
-            Sprite(ref painter, 26, x, y - length * .42f, horizontal, length * .018f * spread, core, .95f * envelope * horizontalAlpha);
+            Sprite(ref painter, 26, x, y - length * .2f, vertical, length * .02f * spread, core, envelope, MathF.PI / 2, .7f);
+            Sprite(ref painter, 26, x, y - length * .42f, horizontal, length * .018f * spread, core, .95f * envelope * horizontalAlpha, emission: .7f);
             float flash = length * (.35f + .8f * age);
-            Sprite(ref painter, 17, x, y - length * .42f, flash, flash, core, MathF.Exp(-age / .07f));
+            Sprite(ref painter, 17, x, y - length * .42f, flash, flash, core, MathF.Exp(-age / .07f), emission: 1);
         }
     }
     private static float OutExpo(float t) => t >= 1 ? 1 : 1 - MathF.Pow(2, -10 * Math.Clamp(t, 0, 1));
     private static void Sprite(ref FoliaPainter painter, int kind, float x, float y, float width, float height,
-        Vector3 color, float alpha, float rotation = 0)
-        => painter.Shape(kind, x - width * .5f, y - height * .5f, width, height, color, alpha, rotation);
+        Vector3 color, float alpha, float rotation = 0, float emission = 0)
+        => painter.Shape(kind, x - width * .5f, y - height * .5f, width, height, color, alpha, rotation, emission: emission);
 }

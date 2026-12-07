@@ -696,6 +696,7 @@ float4 NebbiaPS(float4 pixel:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     }
     float3 color=fog;
     bool useLens=water>.001;
+    float reflection=0;
     float2 throughUv=useLens?stable+float2(-normalXY.x,normalXY.y)*.12:stable;
     float3 through=0;
     [branch] if((clear>.001 && behind!=2) || useLens)
@@ -712,6 +713,7 @@ float4 NebbiaPS(float4 pixel:SV_Position,float2 uv:TEXCOORD0):SV_Target {
         float3 lightDir=normalize(float3(-1,1,2));
         float lambert=saturate(dot(lightDir,normal));
         float glint=pow(saturate(dot(normal,normalize(lightDir+float3(0,0,1)))),48);
+        reflection=glint*water*(1-clear);
         lens+=(lambert-.8)*float3(.30,.30,.32)+glint*float3(.30,.30,.33);
         if(behind==2) {
             lens=max(lens,0)*(1-.53*dark);
@@ -722,13 +724,31 @@ float4 NebbiaPS(float4 pixel:SV_Position,float2 uv:TEXCOORD0):SV_Target {
         }
         color=lerp(color,lens,water);
     }
-    if(behind==2) color=max(color,0)+NebbiaOutside(stable,behind,0)*(1-saturate(alpha));
+    float3 transmittedLight=0;
+    if(behind==2) {
+        float3 background=NebbiaOutside(stable,behind,0);
+        float transmission=1-saturate(alpha);
+        if(FoliaHdr() && PeakChannel(background)>1) {
+            float3 diffuse=FoliaDiffuse(background);
+            transmittedLight=(ToLinear(background)-ToLinear(diffuse))*transmission*(1-snow);
+            background=diffuse;
+        }
+        color=max(color,0)+background*transmission;
+    }
     color=lerp(color,float3(.82,.89,.96),snow);
     if(behind==1) {
         float peak=max(color.r,max(color.g,color.b));
         if(peak>.75) color*=(.75+.25*(1-exp((.75-peak)/.25)))/peak;
     }
-    return float4(saturate(color),1);
+    color=saturate(color);
+    if(FoliaHdr()) {
+        // Dew and sliding water have a compact specular lobe. Paper wash, snow
+        // and the aquarium's broad, diffuse shoulder still use the base exposure.
+        float emission=.68*smoothstep(.18,.9,reflection)*(1-snow);
+        if(emission>0) color=FoliaHighlight(color,emission);
+        if(PeakChannel(transmittedLight)>0) color=ToSrgb(ToLinear(color)+transmittedLight);
+    }
+    return float4(color,1);
 }
 
 #undef uTime
