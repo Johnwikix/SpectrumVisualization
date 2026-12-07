@@ -2,6 +2,10 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-07 将文闪的 HDR 主歌词对齐纸白
+
+- `WenflashLyricStage` 与 `Stage.hlsl` 让彩色主歌词笔画核心的线性亮度接近纸白，保留字缘的色调、覆盖率、黑白反相和印刷效果。
+
 ## 2026-12-07 将 HDR 白点亮度上限提高至 4000 nit
 
 - `AppSettings` 与 `WindowSettingsPage.xaml` 让白点和峰值亮度共用 4000 nit 上限，保留峰值至少等于白点的联动规则。

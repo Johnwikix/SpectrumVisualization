@@ -298,7 +298,7 @@ internal sealed partial class WenflashLyricStage
             }
             float glow = !hollow && letter.Glow ? .91f * (letter.Keyword ? 1 : .51f) * (1 - Clamp(exitAge / FlashWindow)) : 0;
             painter.WenflashGlyph(letter.Texture, camera.Project(point), sizeAtCamera, finalAngle, letter.Color,
-                alpha, blur, glow, hollow, Math.Max(1, letter.Font * .035f) * camera.Zoom, letter.AnchorY);
+                alpha, blur, glow, hollow, Math.Max(1, letter.Font * .035f) * camera.Zoom, letter.AnchorY, hdrPaperWhite: true);
             if (!hollow)
                 DrawGlyphAccent(ref painter, camera, shot, letter, index, point, rotation, scale, age, alpha);
         }

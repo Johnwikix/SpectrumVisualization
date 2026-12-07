@@ -261,7 +261,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         {
             "CopyPS" or "TemporalPS" => 16,
             "SpritePS" => 12,
-            "WenflashSpritePS" => 11,
+            "WenflashSpritePS" => 13,
             _ => file == "Print" ? 15 : ps == "NebbiaPS" ? 12 : 11
         };
         var description = new GraphicsPipelineStateDescription

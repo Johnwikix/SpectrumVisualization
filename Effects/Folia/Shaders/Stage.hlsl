@@ -486,6 +486,19 @@ float4 WenflashSpritePS(SpriteOutput input) : SV_Target {
         ? 1 - smoothstep(ink.effect.x - ink.effect.y, ink.effect.x + ink.effect.y, input.uv.x)
         : step(input.uv.x, ink.effect.x);
     alpha *= ink.color.a * reveal;
+    if (FoliaHdr() && PostProcess.y < .5 && ink.effect.w > .5) {
+        float3 linearInk = ToLinear(color);
+        float peak = PeakChannel(linearInk);
+        if (peak > .0001) {
+            float3 tint = linearInk / peak;
+            // Bring the opaque core to paper-white luminance inside the RGB ceiling.
+            // Partially covered edges keep the pigment and the original alpha.
+            float luminanceDeficit = dot(1 - tint, float3(.2126, .7152, .0722));
+            const float paperWhiteTolerance = .002;
+            float whiteMix = 1 - saturate(paperWhiteTolerance / max(paperWhiteTolerance, luminanceDeficit));
+            color = ToSrgb(lerp(tint, 1, whiteMix * smoothstep(.60, .95, alpha)));
+        }
+    }
     return float4(color * alpha, alpha);
 }
 

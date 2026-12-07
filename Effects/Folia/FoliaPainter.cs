@@ -165,7 +165,8 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
     }
 
     internal void WenflashGlyph(in FoliaGlyph glyph, Vector2 anchor, Vector2 font,
-        float rotation, Vector3 color, float alpha, float blur, float glow, bool outline, float stroke, float anchorY)
+        float rotation, Vector3 color, float alpha, float blur, float glow, bool outline, float stroke, float anchorY,
+        bool hdrPaperWhite = false)
     {
         if (alpha <= .001f || font.X < .1f || font.Y < .1f || Count >= _instances.Length)
             return;
@@ -186,7 +187,7 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
             Transform = new(rotation, 0, blur, glow),
             Shape = default,
             GlyphData = new(glyph.Page, 0, 0, 0),
-            Effect = new(1, 0, outline ? stroke : 0, 0)
+            Effect = new(1, 0, outline ? stroke : 0, hdrPaperWhite ? 1 : 0)
         };
     }
 
