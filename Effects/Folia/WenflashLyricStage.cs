@@ -114,9 +114,9 @@ internal sealed partial class WenflashLyricStage
                     quiet, chorus, previousKind);
                 previousKind = profile.Kind;
                 int glyphCount = 0;
-                foreach (ref readonly var segment in line.Segments.AsSpan())
-                    if (!string.IsNullOrWhiteSpace(segment.Text))
-                        glyphCount += segment.End - segment.First;
+                foreach (ref readonly var timing in line.Timeline.AsSpan())
+                    if (!string.IsNullOrWhiteSpace(timing.Text))
+                        glyphCount++;
                 float font = Math.Clamp(_viewport.X * 1.5f / Math.Max(5, glyphCount * 1.05f), 34, 150)
                     * request.Scale * StageSize * profile.FontScale;
                 float tilt = SignedRoll(seed, 31, 173, 78 * Degrees);
@@ -180,6 +180,7 @@ internal sealed partial class WenflashLyricStage
         var glow = new bool[widths.Length];
         float totalWidth = 0;
         int visibleIndex = 0;
+        int firstVisible = widths.Length, lastVisible = -1;
         for (int s = 0, ordinal = 0; s < line.Segments.Length; s++)
         {
             ref readonly var segment = ref line.Segments[s];
@@ -187,35 +188,44 @@ internal sealed partial class WenflashLyricStage
             int segmentIndex = ordinal++;
             int from = line.Timeline[segment.First].Offset;
             var accentColor = keywords.Color(sourceText, from, from + segment.Text.Length);
-            float raw = 0;
+            var withoutLeadingSpace = segment.Text.AsSpan().TrimStart();
+            var shapedText = withoutLeadingSpace.TrimEnd();
+            int shapedStart = from + segment.Text.Length - withoutLeadingSpace.Length;
+            int shapedEnd = shapedStart + shapedText.Length;
+            float raw = 0, shapedSpace = 0;
             for (int i = segment.First; i < segment.End; i++)
             {
-                string text = line.Timeline[i].Text;
-                if (!atlas.CharacterGlyphs.TryGetValue(text, out var glyph)) continue;
+                ref readonly var timing = ref line.Timeline[i];
+                if (!atlas.CharacterGlyphs.TryGetValue(timing.Text, out var glyph)) continue;
+                if (string.IsNullOrWhiteSpace(timing.Text))
+                {
+                    // ICU can keep a narrow no-break space inside a word or number.
+                    if (timing.Offset >= shapedStart && timing.Offset < shapedEnd) shapedSpace += glyph.Advance;
+                    continue;
+                }
                 widths[i] = glyph.Advance;
                 raw += glyph.Advance;
             }
             if (raw == 0) continue;
-            string shaped = segment.Text.TrimEnd();
+            string shaped = shapedText.Length == segment.Text.Length ? segment.Text : shapedText.ToString();
             if (!shapedWidths.TryGetValue(shaped, out float advance))
             {
                 using var layout = new CanvasTextLayout(device, shaped, format, 8192, 512);
                 advance = (float)layout.LayoutBounds.Width / format.FontSize;
                 shapedWidths.Add(shaped, advance);
             }
+            float shapeScale = Math.Max(0, advance - shapedSpace) / raw;
             for (int i = segment.First; i < segment.End; i++)
             {
                 ref readonly var timing = ref line.Timeline[i];
-                if (widths[i] <= 0 || string.IsNullOrWhiteSpace(timing.Text))
-                {
-                    widths[i] = 0;
-                    continue;
-                }
+                if (widths[i] <= 0) continue;
                 float scale = emphasized == i ? 1.32f
                     : emphasized >= 0 ? .88f + .12f * F(seed, visibleIndex, 521) : 1;
                 scales[i] = scale;
-                widths[i] *= advance / raw * font * scale;
+                widths[i] *= shapeScale * font * scale;
                 totalWidth += widths[i];
+                if (visibleIndex == 0) firstVisible = i;
+                lastVisible = i;
                 visibleIndex++;
                 keyword[i] = accentColor;
                 isKeyword[i] = accentColor.HasValue;
@@ -229,6 +239,16 @@ internal sealed partial class WenflashLyricStage
                 }
             }
         }
+
+        // Advance across source whitespace between visible glyphs without adding animated letters.
+        for (int i = firstVisible + 1; i < lastVisible; i++)
+        {
+            string text = line.Timeline[i].Text;
+            if (!string.IsNullOrWhiteSpace(text) || !atlas.CharacterGlyphs.TryGetValue(text, out var glyph)) continue;
+            widths[i] = glyph.Advance * font;
+            totalWidth += widths[i];
+        }
+
         ranked.Sort(static (first, second) =>
         {
             int order = first.Roll.CompareTo(second.Roll);
@@ -240,9 +260,14 @@ internal sealed partial class WenflashLyricStage
         float x = anchor?.X ?? (_viewport.X - totalWidth) * .5f;
         float y = anchor is { } previous ? previous.Y + Math.Max(2, font * .18f) + font * .5f : _viewport.Y * .5f;
         var letters = new List<Letter>(visibleIndex);
-        for (int i = 0; i < widths.Length; i++)
+        for (int i = firstVisible; i <= lastVisible; i++)
         {
             if (widths[i] <= 0) continue;
+            if (scales[i] == 0)
+            {
+                x += widths[i];
+                continue;
+            }
             ref readonly var timing = ref line.Timeline[i];
             var glyph = atlas.CharacterGlyphs[timing.Text];
             int salt = letters.Count * 37 + 7;
