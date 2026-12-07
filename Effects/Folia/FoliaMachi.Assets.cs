@@ -152,6 +152,7 @@ internal sealed partial class FoliaMachi
             CruiseBuoys.WriteMesh(Mesh.AsSpan(vertexCount), Indices.AsSpan(indexCount), Actors.AsSpan(actorCount),
                 (uint)vertexCount, (uint)indexCount);
         cancellationToken.ThrowIfCancellationRequested();
+        _boardFaces = BuildBoardFaces();
         SignPixels = new byte[checked(SignWidth * SignHeight * 4)];
         reader.BaseStream.ReadExactly(SignPixels);
         cancellationToken.ThrowIfCancellationRequested();

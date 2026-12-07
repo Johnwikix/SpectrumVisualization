@@ -63,6 +63,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     private FoliaBloom? _bloom;
     private FoliaBloom.Pipelines? _bloomPipelines;
     private ID3D12PipelineState? _lightField;
+    private ID3D12PipelineState? _lumiereLinearSprites;
     private ID3D12PipelineState _vignette = null!;
     private ID3D12PipelineState? _sora;
     private ID3D12PipelineState? _print;
@@ -142,6 +143,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     public ID3D12Resource Reactive => _reactive!;
     public bool CanPresentFrame => _hasScene || _scenePreparationFailed;
     public bool UsesSceneHighlights => true;
+    public bool UsesContinuousHdrHighlights => _lastMode == "lumiere";
     public void SetHdrOutput(bool hdr)
     {
         _hdrOutputChanged |= _hdrOutput != hdr;
@@ -228,6 +230,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
                 break;
             case "lumiere":
                 _lightField ??= Pipeline("Lumiere", "Fullscreen", "PS", preparation: token);
+                _lumiereLinearSprites ??= Pipeline("Stage", "SpriteVS", "LumiereLinearSpritePS", sprites: true, preparation: token);
                 break;
         }
     }
@@ -260,9 +263,11 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         int pipelineVersion = ps switch
         {
             "CopyPS" or "TemporalPS" => 16,
-            "SpritePS" => 13,
+            "SpritePS" => 15,
             "WenflashSpritePS" => 11,
-            _ => file == "Print" ? 15 : ps == "NebbiaPS" ? 12 : 11
+            "PS" when file == "Lumiere" => 13,
+            "NebbiaPS" => 12,
+            _ => file == "Print" ? 15 : 11
         };
         var description = new GraphicsPipelineStateDescription
         {
@@ -810,10 +815,10 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     }
     private static void SetInstanceOffset(ID3D12GraphicsCommandList commands, uint offset)
         => commands.SetGraphicsRoot32BitConstants(3, 1, &offset, 0);
-    private void DrawSprites(ID3D12GraphicsCommandList commands, int first, int count)
+    private void DrawSprites(ID3D12GraphicsCommandList commands, int first, int count, ID3D12PipelineState? pipeline = null)
     {
         if (count <= 0) return;
-        commands.SetPipelineState(_sprites);
+        commands.SetPipelineState(pipeline ?? _sprites);
         SetInstanceOffset(commands, (uint)first);
         commands.DrawInstanced(6, (uint)count, 0, 0);
     }
@@ -869,6 +874,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         GpuGraphics.DisposeResource(_instances);
         GpuGraphics.DisposeResource(_constants);
         GpuGraphics.DisposeResource(_lightField);
+        GpuGraphics.DisposeResource(_lumiereLinearSprites);
         _bloom?.Dispose();
         GpuGraphics.DisposeResource(_bloomPipelines);
         GpuGraphics.DisposeResource(_vignette);

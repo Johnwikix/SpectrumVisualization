@@ -72,7 +72,7 @@ RWTexture2D<float> Depth : register(u22);
 RWTexture2D<float> SpecularDistance : register(u23);
 RWTexture2D<float> ReconstructionDepth : register(u24);
 RWTexture2D<float2> ReconstructionMotion : register(u25);
-RWTexture2D<float2> NeonPeak : register(u26);
+RWTexture2D<float2> NeonPeak : register(u26); // fixture weight, steady board diffuser
 
 static const float WaterEta = 1.0 / 1.333;
 static const float WaterF0 = ((1.333 - 1.0) / (1.333 + 1.0)) * ((1.333 - 1.0) / (1.333 + 1.0));
@@ -665,10 +665,14 @@ Surface Evaluate(Hit hit, float3 rayOrigin, uint group = AllGroups)
             float4 pixels = Lyrics.SampleLevel(LinearClamp, uv, 0);
             float diffuser = PanelDots(uv, s.material, a, b, c, instance, s.p);
             s.emission = BoardWhiteRadiance * pixels.rgb * diffuser;
-            // A hit carries either fixture intensity or negative lyric coverage.
-            // Secondary paths and the bloom input see the bounded RGB.
-            if (LineLyricHighlight > 0)
-                s.neonPeak = -pixels.a;
+            if (SteadyBoardDiffuseLimit > 0)
+            {
+                float high = max(s.emission.r, max(s.emission.g, s.emission.b));
+                s.emission *= min(1, SteadyBoardDiffuseLimit * diffuser / max(high, 1e-6));
+                // The lens resolves the excess from the glyph atlas at output resolution.
+                // Paths that feed scene lighting and bloom receive the bounded emission.
+                s.neonPeak = -diffuser;
+            }
         }
         s.base *= .14;
         s.roughness = .45;
@@ -2015,7 +2019,7 @@ void ShadeScene(uint2 pixel, uint group)
     Noisy[pixel] = float4(min(NRD_FP16_MAX, deterministic + reflection.deterministic + transmission.deterministic
         + d + r + reflection.color + transmission.color), 1);
     Depth[pixel] = depth;
-    if (NeonPeakEnabled != 0)
+    if (NeonPeakEnabled != 0 || SteadyBoardDiffuseLimit > 0)
         NeonPeak[pixel] = float2(max(neonPeak, 0), max(-neonPeak, 0));
     if (writeRayReconstruction || TraceGuideMode == NrdSuperResolutionGuides)
     {

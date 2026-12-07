@@ -19,7 +19,7 @@ internal static class ShaderCatalog
         Pair(SonicTerrainSource.Code, "TerrainVS", "TerrainPS", "TerrainTemporalPS");
         Pair(SonicTerrainSource.Code, "ParticleVS", "ParticlePS");
         Pair(FoliaShaderLibrary.Background("Stage"), "Fullscreen", "PS", "CopyPS", "TemporalPS", "VignettePS", "LatentCompositePS", "BackgroundSnapshotPS", "BackgroundBlendPS");
-        Pair(FoliaShaderLibrary.Background("Stage"), "SpriteVS", "SpritePS", "InkFieldPS", "WindowMaskPS");
+        Pair(FoliaShaderLibrary.Background("Stage"), "SpriteVS", "SpritePS", "LumiereLinearSpritePS", "InkFieldPS", "WindowMaskPS");
         Pair(FoliaShaderLibrary.Background("Stage"), "WenflashSpriteVS", "WenflashSpritePS");
         Pair(FoliaShaderLibrary.Background("Stage"), "WenflashGlowVS", "WenflashGlowPS");
         compile(FoliaShaderLibrary.Background("Stage"), "MachiPanelVS", "vs_5_0");
@@ -41,7 +41,7 @@ internal static class ShaderCatalog
         foreach (string name in new[] { "mesh-gradient", "dithering", "image-dithering", "fluted-glass", "paper-texture", "halftone-dots", "lens-distortion", "Lumiere", "Print", "Sonnet" })
             Pair(FoliaShaderLibrary.Background(name), "Fullscreen", "PS");
         Pair(FoliaShaderLibrary.Background("Sora"), "VS", "PS");
-        Pair(FoliaShaderLibrary.Load("Bloom"), "VS", "Down", "Up", "Combine", "CombineLinear");
+        Pair(FoliaShaderLibrary.Load("Bloom"), "VS", "Down", "Up", "Combine", "CombineLinear", "CombineLumiereHdr");
         foreach (string entry in new[] { "GenerateMtsdf", "CorrectMtsdf", "ShadowHorizontal", "ShadowVertical" })
             compile(FoliaShaderLibrary.Load("GlyphGenerator"), entry, "cs_5_0");
     }

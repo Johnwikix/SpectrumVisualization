@@ -10,6 +10,7 @@ namespace WinExSpectrumTest.Service
 {
     public static class DataJsonService
     {
+        private const int LegacyFoliaDefaultFontWeight = 300;
         private static readonly Lazy<SettingManager> Store = new(CreateStore);
 
         public static async Task<IReadOnlyList<AppSettings>> LoadWindowSettingsAsync()
@@ -156,6 +157,12 @@ namespace WinExSpectrumTest.Service
             runtime.FoliaFontScale = settings.FoliaFontScale;
             runtime.FoliaFontFamily = settings.FoliaFontFamily;
             runtime.FoliaFontWeight = settings.FoliaFontWeight;
+            runtime.RayscapeBoardFontFamily = settings.RayscapeBoardFontFamily
+                ?? (string.Equals(runtime.FoliaFontFamily, AppSettings.FoliaDefaultFontFamily, StringComparison.OrdinalIgnoreCase)
+                    ? AppSettings.RayscapeBoardDefaultFontFamily : runtime.FoliaFontFamily);
+            runtime.RayscapeBoardFontWeight = settings.RayscapeBoardFontWeight
+                ?? (runtime.FoliaFontWeight == LegacyFoliaDefaultFontWeight
+                    ? AppSettings.RayscapeBoardDefaultFontWeight : runtime.FoliaFontWeight);
             runtime.HdrPeakNits = settings.HdrPeakNits;
             runtime.HdrWhiteNits = settings.HdrWhiteNits;
             runtime.HdrEnabled = settings.HdrEnabled;
@@ -331,6 +338,8 @@ namespace WinExSpectrumTest.Service
                 FoliaFontScale = runtime.FoliaFontScale,
                 FoliaFontFamily = runtime.FoliaFontFamily,
                 FoliaFontWeight = runtime.FoliaFontWeight,
+                RayscapeBoardFontFamily = runtime.RayscapeBoardFontFamily,
+                RayscapeBoardFontWeight = runtime.RayscapeBoardFontWeight,
                 HdrEnabled = runtime.HdrEnabled,
                 HdrWhiteNits = runtime.HdrWhiteNits,
                 HdrPeakNits = runtime.HdrPeakNits,

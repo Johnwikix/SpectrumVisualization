@@ -24,7 +24,7 @@ cbuffer Camera : register(b0)
     float4 Spectrum[5]; // Nineteen column heights followed by the display activity.
     float4 MoonDirection;
     float3 MoonRadiance;
-    float LineLyricHighlight;
+    float SteadyBoardDiffuseLimit;
 }
 
 // MachiDxrBackend.TraceGuides also controls which UAVs are allocated and transitioned.

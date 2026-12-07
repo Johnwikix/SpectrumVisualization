@@ -62,6 +62,7 @@ internal sealed partial class FoliaLumiereGeometry
         var lines = new Line[source.Length];
         var typography = new int[source.Length];
         decor = new DecorInput[source.Length];
+        var lightAnchors = PlanLightAnchors(atlas, token);
         int randomOffset = 0;
         for (int li = 0; li < lines.Length; li++)
         {
@@ -88,8 +89,14 @@ internal sealed partial class FoliaLumiereGeometry
             var flow = PlanFlow(measures, words, atlas.CharacterGlyphs, hero, horizontal, columnCap, token);
             var random = FoliaLumiereShotPlanner.Random(seed + ":window", randomOffset);
             var glyphs = new Glyph[text.Length];
+            var prepared = atlas.Lines[li].Glyphs;
             for (int gi = 0; gi < glyphs.Length; gi++)
-                glyphs[gi] = PlanGlyph(hero, measures[gi].Scale, measures[gi].Upright, ref random);
+            {
+                var motion = PlanGlyph(hero, measures[gi].Scale, measures[gi].Upright, ref random);
+                if (gi < prepared.Length && lightAnchors.TryGetValue(prepared[gi].Glyph, out var anchors))
+                    motion = motion with { LightAnchor = motion.Star.Y < -.2f ? anchors.Upper : anchors.Lower };
+                glyphs[gi] = motion;
+            }
             randomOffset = unchecked(randomOffset + byText[lyric.Text].Timeline.Length * 19 + 4);
             double jitter = (random.Next() - .5) * .16;
             double angle = random.Next() * Math.PI * 2, velocity = .013 + random.Next() * (.022 - .013);

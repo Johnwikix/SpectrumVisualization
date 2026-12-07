@@ -5,6 +5,9 @@ struct SteamEmitter {
     float4 Flow; // horizontal drift, turbulence, sunlight visibility
     float4 LightPosition, LightRadiance;
 };
+struct BoardFace {
+    float4 Plane, U, V;
+};
 cbuffer MachiPost : register(b1) {
     row_major float4x4 Camera, RayBasis;
     float4 HorizonMist, Weather;
@@ -20,6 +23,8 @@ cbuffer MachiPost : register(b1) {
     float4 SteamSunDirection, SteamSunRadiance;
     row_major float4x4 HullToWorld;
     float4 SteamMoonDirection, SteamMoonRadiance;
+    float4 BoardLighting; // white radiance, diffuse limit, face count
+    BoardFace BoardFaces[3];
 };
 float Noise2(float2 p) {
     float2 cell=floor(p), t=frac(p);
@@ -192,28 +197,18 @@ float4 AtmospherePS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     float distanceFog=Weather.z*farRange;
     float3 rgb=lerp(lerp(background,mist,groundFog),mist,distanceFog);
     rgb*=1+.18*Scene.z;
-    float neonPeak=0;
-    [branch] if (Scene.w>.5) {
+    float layerAlpha=1;
+    [branch] if (Scene.w>.5 || NativeLyric.y>0) {
         float transmittance=(1-groundFog)*(1-distanceFog);
-        // Preserve the exposed HDR cores through light and moderate fog.
-        // Dense fog can still obscure them; geometric edge coverage remains independent.
-        float visibleCore=smoothstep(.15,.70,transmittance);
-        // Keep fixture peaks and lyric coverage independent while filtering neighboring pixels.
-        float2 peakMask=PreviousStageTexture.SampleLevel(LinearClamp,uv+DepthUvOffset,0).xy;
-        float peak=peakMask.x;
-        if (peakMask.y>0) {
-            // Sub-resolution rays can straddle thin strokes and their interior holes.
-            // Require more coverage after upsampling before exposing the lyric core.
-            uint width,height;
-            PreviousStageTexture.GetDimensions(width,height);
-            bool upsampled=any(float2(width,height)<Screen.xy);
-            float lyricPeak=NativeLyric.y*(upsampled ? smoothstep(.64,.96,peakMask.y) : smoothstep(.18,.87,peakMask.y));
-            peak=max(peak,lyricPeak);
-        }
-        neonPeak=peak*visibleCore;
+        float2 lighting=PreviousStageTexture.SampleLevel(LinearClamp,uv+DepthUvOffset,0).xy;
+        // Steam blends both values towards one. Below one is fixture peak coverage.
+        // Above one carries the fog transmittance for the board's deferred light.
+        if (lighting.x>0)
+            layerAlpha-=lighting.x*smoothstep(.15,.70,transmittance);
+        else if (NativeLyric.y>0 && lighting.y>0)
+            layerAlpha+=transmittance*(1+.18*Scene.z);
     }
-    // Source-over steam, weather and subtitles attenuate peak coverage in this alpha encoding.
-    return float4(rgb,1-neonPeak);
+    return float4(rgb,layerAlpha);
 }
 // Keep the foreground and backdrop apertures continuous as tilt crosses the focus plane.
 float2 BlurRadii(float2 uv) {
@@ -228,11 +223,39 @@ float2 BlurRadii(float2 uv) {
     float tilt=.3*smoothstep(.2,.55,abs(uv.y-.5));
     return float2(max(depth,tilt*(1-saturate(-depth))),max(-depth,0))*(.006*Screen.y);
 }
+float3 BoardRadiance(float2 uv) {
+    float diffuser=PreviousStageTexture.SampleLevel(LinearClamp,uv+DepthUvOffset,0).y;
+    if (diffuser<=0) return 0;
+    float3 eye=RayBasis[3].xyz;
+    float3 ray=CameraRay(uv);
+    float sceneDistance=ViewDistance(SampleDeviceDepth(uv));
+    float tolerance=max(.035,.004*sceneDistance);
+    float4 ink=0;
+    [loop] for (uint i=0;i<(uint)BoardLighting.z;i++) {
+        BoardFace face=BoardFaces[i];
+        float denominator=dot(ray,face.Plane.xyz);
+        if (denominator>=-1e-5) continue;
+        float distance=-dot(float4(eye,1),face.Plane)/denominator;
+        // Use trace depth to reject an occluding object and the exact face UV to keep
+        // thin strokes and their counters independent of the reconstruction scale.
+        if (distance<=0 || abs(sceneDistance-distance)>tolerance) continue;
+        float4 worldPosition=float4(eye+ray*distance,1);
+        float2 boardUV=float2(dot(worldPosition,face.U),dot(worldPosition,face.V));
+        if (any(boardUV<0) || boardUV.x>1 || boardUV.y>320.0/560) continue;
+        ink=ModeAtlasTexture.SampleLevel(LinearClamp,boardUV,0);
+        break;
+    }
+    float3 lit=ink.rgb*BoardLighting.x;
+    float high=max(lit.r,max(lit.g,lit.b));
+    float fraction=1-min(1,BoardLighting.y/max(high,1e-6));
+    return lit*(fraction*diffuser*smoothstep(.16,.80,ink.a));
+}
 float4 LensPS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     float2 centered=uv-.5;
     float4 atmosphere=LayerTexture.SampleLevel(LinearClamp,uv,0);
     float3 color=atmosphere.rgb;
-    float neonPeak=1-atmosphere.a;
+    float neonPeak=saturate(1-atmosphere.a);
+    float boardVisibility=max(0,atmosphere.a-1);
     [branch] if (ChromaticAberrationEnabled>.5) {
         float2 shift=centered*dot(centered,centered)*.003;
         color.r=LayerTexture.SampleLevel(LinearClamp,uv+shift,0).r;
@@ -241,7 +264,9 @@ float4 LensPS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     [branch] if (DepthOfFieldEnabled>.5) {
         float radius=.006*Screen.y;
         float2 mid=BlurRadii(uv);
-        neonPeak*=1-.65*saturate(max(mid.x,mid.y));
+        float coreFocus=1-.65*saturate(max(mid.x,mid.y));
+        neonPeak*=coreFocus;
+        boardVisibility*=coreFocus;
         float2 dir=float2(1,0);
         // The center anchors a barely defocused edge. Opposite taps enter the aperture
         // together so changing focus cannot translate a straight pole sideways.
@@ -268,6 +293,8 @@ float4 LensPS(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_Target {
         color=lerp(color,farSum.rgb/farSum.a,saturate(mid.x));
         color=lerp(color,nearSum.rgb/max(nearSum.a,.0001),saturate(nearSum.a*3.14159/16));
     }
+    [branch] if (boardVisibility>0)
+        color+=BoardRadiance(uv)*boardVisibility;
     float2 v=centered*float2(Screen.x/Screen.y,1);
     float sky=SampleDeviceDepth(uv)>=1;
     float stars=(1-Weather.w)*(1-max(Weather.x,max(Weather.y,saturate(Weather.z/.42))))*(1-smoothstep(.05,.35,Weather.w));

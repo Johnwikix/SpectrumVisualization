@@ -2,6 +2,40 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-07 修复绘光 HDR 中笔画和特效的色阶分离
+
+- `FoliaLumiere` 与 `Stage.hlsl` 将贴字高光限制在歌词笔画内，并让星芒、粒子和爆闪的强度沿同一个覆盖遮罩衰减。
+- `FoliaGpuEffect.Lumiere`、`FoliaBloom` 和 `Lumiere.hlsl` 在线性光下混合绘光的 HDR 亮部与泛光，保留光束、干涉纹和柔光的渐变。
+- `ColorOutputShaderSource` 为绘光 HDR 平滑衔接漫反射白点和峰值高光，保留设定的峰值范围。
+
+## 2026-12-07 对齐光迹万象 DXR 标题卡与逐字歌词的亮度
+
+- `FoliaMachi.Plan` 与 `MachiTrace.hlsl` 让主屏的曲名和非逐字歌词使用逐字扫亮后的发光基准。`Machi.hlsl` 按牌面位置在输出分辨率合成笔画高光，限制字孔和周围场景的泛光。
+
+## 2026-12-07 让绘光跟唱特效沿歌词笔画发光
+
+- `FoliaLumiere`、`FoliaLumiereGeometry` 与 `Stage.hlsl` 让追光亮边与歌词共享字形轮廓，将星芒、飞字尾迹和爆闪接到笔画上，并小幅降低已唱歌词的字面亮度。
+
+## 2026-12-07 提亮绘光跟唱特效
+
+- `FoliaLumiere`、`FoliaPainter` 和 `Stage.hlsl` 为跟唱星芒、贴字光晕、追光、飞字尾迹、线稿及爆闪外缘补充局部 HDR 发光，HDR 和 SDR 的「光强」均可调节贴字特效。
+- `Lumiere.hlsl` 让包含干涉波纹的幕景亮纹随「光强」调节，并为波峰补充局部 HDR 高光。
+
+## 2026-12-07 修复光迹万象夜间标题卡过曝
+
+- `FoliaMachi.Plan` 和 `RayscapeGpuEffect` 让实体主屏的曲名与艺人文字采用与整行歌词一致的昼夜控光。
+- `Stage.hlsl`、`MachiTrace.hlsl` 和 `Machi.hlsl` 按字形覆盖合成标题卡的 HDR 高光，并在泛光处理后提亮 SDR 笔画，让曲名与艺人名在雨夜底板上清晰可辨。
+
+## 2026-12-07 统一辞曲新境和光迹万象的默认字重
+
+- `AppSettings` 与 `SaveSetting` 为辞曲新境舞台和光迹万象广告牌采用常规字重 400，适用于新窗口、重置及缺省配置。
+- `DataJsonService` 保留已有的独立字重值。仅缺少广告牌字重时，从旧配置继承非默认的辞曲新境字重，旧默认值 300 对应广告牌的默认值 400。
+
+## 2026-12-07 光迹万象广告牌独立设置字体和字重
+
+- `WindowSettingsPage` 在光迹万象的「场景与环境」新增默认折叠的「广告牌歌词」设置。`RayscapeGpuEffect` 使用当前窗口的独立字体和字重绘制各场景的广告牌文字。
+- `DataJsonService` 从旧配置分别迁移已自定义的歌词字体和字重，缺省使用微软雅黑常规字重 400。保存后，两项可独立于辞曲新境设置。
+
 ## 2026-12-07 修复光迹万象夜间整行歌词广告牌过曝
 
 - `FoliaMachi.Plan` 与 `RayscapeGpuEffect` 根据昼夜控制整行歌词笔画的基础发光强度，恢复夜间字形反差并抑制字外泛光。

@@ -54,6 +54,8 @@ internal interface IGpuVisualizerEffect : IDisposable
     bool CanPresentFrame => true;
     /// <summary>Uses relative scene brightness where 1 is diffuse white and 4 is the top of the HDR highlight range.</summary>
     bool UsesSceneHighlights => false;
+    /// <summary>Preserves the diffuse slope as HDR gradients enter the highlight range.</summary>
+    bool UsesContinuousHdrHighlights => false;
     /// <summary>Receives the active output mode on the render thread before preparing the frame.</summary>
     void SetHdrOutput(bool active) { }
     /// <summary>Allocates effect resources on the render thread.</summary>

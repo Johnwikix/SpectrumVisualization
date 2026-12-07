@@ -2278,6 +2278,47 @@
                                 <ComboBoxItem x:Uid="FoliaMachiWeather_fog" Tag="fog" />
                             </ComboBox>
                         </controls:SettingsCard>
+                        <controls:SettingsExpander x:Uid="RayscapeBoardLyrics" IsExpanded="False">
+                            <controls:SettingsExpander.Items>
+                                <controls:SettingsCard x:Uid="RayscapeBoardFontFamily">
+                                    <ComboBox
+                                        x:Uid="RayscapeBoardFontPicker"
+                                        Width="220"
+                                        AutomationProperties.AutomationId="RayscapeBoardFontPicker"
+                                        ItemsSource="{x:Bind ViewModel.FoliaFonts}"
+                                        SelectedItem="{x:Bind ViewModel.SelectedRayscapeBoardFont, Mode=TwoWay}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="model:FontChoice">
+                                                <TextBlock
+                                                    FontFamily="{x:Bind Family, TargetNullValue='Segoe UI'}"
+                                                    Text="{x:Bind DisplayName}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </controls:SettingsCard>
+                                <controls:SettingsCard x:Name="RayscapeBoardFontWeightCard" x:Uid="RayscapeBoardFontWeight">
+                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            TextAlignment="Right"
+                                            Style="{StaticResource BodyTextBlockStyle}"
+                                            Text="{x:Bind converters:SliderValueTextConverter.Format(RayscapeBoardFontWeightSlider.Value), Mode=OneWay}" />
+                                        <Slider
+                                            x:Name="RayscapeBoardFontWeightSlider"
+                                            Grid.Column="1"
+                                            Style="{StaticResource FoliaSliderStyle}"
+                                            Minimum="100"
+                                            Maximum="900"
+                                            SmallChange="100"
+                                            LargeChange="100"
+                                            StepFrequency="100"
+                                            AutomationProperties.LabeledBy="{x:Bind RayscapeBoardFontWeightCard}"
+                                            Value="{x:Bind ViewModel.RayscapeBoardFontWeight, Mode=TwoWay}" />
+                                    </Grid>
+                                </controls:SettingsCard>
+                            </controls:SettingsExpander.Items>
+                        </controls:SettingsExpander>
                         <TextBlock
                             x:Uid="RayscapeCameraSection"
                             Margin="0,20,0,10"

@@ -12,6 +12,9 @@ namespace WinExSpectrumTest.Model
             FoliaCameraMotion = FoliaCameraMotion.Custom;
             FoliaSonnetPostProcess = false;
             FoliaDioramaSoulActive = false;
+            // A missing board font field can inherit the corresponding customized Folia value.
+            RayscapeBoardFontFamily = null;
+            RayscapeBoardFontWeight = null;
         }
 
         public string WindowName { get; set; } = "";
@@ -57,6 +60,8 @@ namespace WinExSpectrumTest.Model
         public string FoliaMachiAntiAliasing { get; set; } = AppSettings.MachiDefaultAntiAliasing;
         public string? FoliaMachiDlssPreset { get; set; }
         public int FoliaMachiRenderScalePercent { get; set; } = AppSettings.MachiDefaultRenderScalePercent;
+        public string? RayscapeBoardFontFamily { get; set; } = AppSettings.RayscapeBoardDefaultFontFamily;
+        public int? RayscapeBoardFontWeight { get; set; } = AppSettings.RayscapeBoardDefaultFontWeight;
         public bool FoliaMetaphorNegative { get; set; } = false;
         /// <summary>Gets or sets whether realtime motion is enabled.</summary>
         public bool FoliaRealtimeMotion { get; set; } = false;
@@ -74,8 +79,8 @@ namespace WinExSpectrumTest.Model
         public string FoliaBackground { get; set; } = "common";
         public string FoliaImageEffect { get; set; } = "dithering";
         public float FoliaFontScale { get; set; } = 1;
-        public string FoliaFontFamily { get; set; } = "Microsoft YaHei";
-        public int FoliaFontWeight { get; set; } = 300;
+        public string FoliaFontFamily { get; set; } = AppSettings.FoliaDefaultFontFamily;
+        public int FoliaFontWeight { get; set; } = AppSettings.FoliaDefaultFontWeight;
         public bool FoliaWenflashMonochrome { get; set; }
         public bool FoliaWenflashLetterbox { get; set; } = true;
         public bool CoverPulseEnabled { get; set; } = true;

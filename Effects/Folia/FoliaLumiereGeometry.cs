@@ -7,11 +7,12 @@ namespace WinExSpectrumTest.Effects.Folia;
 /// Source planning supplies immutable flow and seeded parameters; every frame reuses these buffers.</summary>
 internal sealed partial class FoliaLumiereGeometry
 {
+    internal const float LetterSpacing = .04f;
     internal readonly record struct Pose(Vector2 Position, float Font, float Rotation, float Alpha, float Flying);
     private readonly record struct Slot(float X, float Y, float Scale, float Alpha, float Orient, float Rotation, float Wrap);
-    private sealed record Flow(Vector2[] Points, Vector2[] Spots, float Along, float Across, float InkWidth, float InkHeight, int Lines);
+    private sealed record Flow(Vector2[] Points, float Along, float Across, float InkWidth, float InkHeight, int Lines);
     private readonly record struct Glyph(Vector2 C1, Vector2 C2, float Delay, float Duration, float Spin,
-        float Scale, float VRotation, Vector4 Drift, Vector2 Scatter, float Phase, Vector4 Star, float Wobble);
+        float Scale, float VRotation, Vector4 Drift, Vector2 Scatter, float Phase, Vector4 Star, float Wobble, Vector2 LightAnchor = default);
     private sealed record Line(Flow[] Flows, Slot[] Placements, float Jitter, Vector2 Velocity, float Phase, Glyph[] Glyphs);
     private readonly record struct Move(float Orient, float Wrap, float Phase, bool Fly);
     private readonly record struct Transform(int Current, Vector2 Position, float Scale, float Rotation, float Alpha, float Focus,

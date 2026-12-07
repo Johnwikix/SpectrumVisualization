@@ -50,6 +50,18 @@ public partial class SettingViewModel
         set { if (value is not null) _settings.FoliaFontFamily = value.Name; }
     }
 
+    public FontChoice SelectedRayscapeBoardFont
+    {
+        get => ResolveFontChoice(_settings.RayscapeBoardFontFamily);
+        set { if (_isInitialized && value is not null) _settings.RayscapeBoardFontFamily = value.Name; }
+    }
+
+    public double RayscapeBoardFontWeight
+    {
+        get => _settings.RayscapeBoardFontWeight;
+        set { if (_isInitialized && double.IsFinite(value)) _settings.RayscapeBoardFontWeight = (int)Math.Clamp(value, 100, 900); }
+    }
+
     public bool BottomSubtitleEnabled
     {
         get => _settings.BottomSubtitleEnabled;

@@ -757,6 +757,16 @@ namespace WinExSpectrumTest.ViewModel
                 OnPropertyChanged(nameof(SubtitleFontSizeLabel));
                 return;
             }
+            if (name == nameof(AppSettings.RayscapeBoardFontFamily))
+            {
+                OnPropertyChanged(nameof(SelectedRayscapeBoardFont));
+                return;
+            }
+            if (name == nameof(AppSettings.RayscapeBoardFontWeight))
+            {
+                OnPropertyChanged(nameof(RayscapeBoardFontWeight));
+                return;
+            }
             if (name.StartsWith("Folia", StringComparison.Ordinal))
             {
                 if (name == nameof(AppSettings.FoliaTheme)) NotifyFoliaThemeSettings();
@@ -887,6 +897,8 @@ namespace WinExSpectrumTest.ViewModel
             PowCoe = _settings.PowCoe;
             VisualEffect = _settings.VisualEffect;
             NotifyFoliaSettings();
+            OnPropertyChanged(nameof(SelectedRayscapeBoardFont));
+            OnPropertyChanged(nameof(RayscapeBoardFontWeight));
             NotifyLyricsSettings();
             OnPropertyChanged(nameof(BottomSubtitleEnabled));
             OnPropertyChanged(nameof(SelectedSubtitleFont));

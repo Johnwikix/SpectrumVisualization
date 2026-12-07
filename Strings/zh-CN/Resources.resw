@@ -440,6 +440,13 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="RayscapeIntroduction.Text" xml:space="preserve"><value>基于硬件光线追踪（DXR）与路径追踪的实时立体场景，支持昼夜天气变化、场景歌词灯牌与频谱响应。HDR 与字幕字体沿用通用设置。</value></data>
   <data name="RayscapeStatusCard.Header" xml:space="preserve"><value>光线追踪状态</value></data>
   <data name="RayscapeSceneSection.Text" xml:space="preserve"><value>场景与环境</value></data>
+  <data name="RayscapeBoardLyrics.Header" xml:space="preserve"><value>广告牌歌词</value></data>
+  <data name="RayscapeBoardLyrics.Description" xml:space="preserve"><value>设置当前窗口各场景的广告牌文字样式。</value></data>
+  <data name="RayscapeBoardFontFamily.Header" xml:space="preserve"><value>字体</value></data>
+  <data name="RayscapeBoardFontFamily.Description" xml:space="preserve"><value>使用本机安装的字体，缺字由系统字体回退处理。</value></data>
+  <data name="RayscapeBoardFontPicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>广告牌字体</value></data>
+  <data name="RayscapeBoardFontWeight.Header" xml:space="preserve"><value>字重</value></data>
+  <data name="RayscapeBoardFontWeight.Description" xml:space="preserve"><value>100 为细，400 为常规，900 为黑。</value></data>
   <data name="RayscapeCameraSection.Text" xml:space="preserve"><value>镜头与氛围</value></data>
   <data name="RayscapeQualitySection.Text" xml:space="preserve"><value>光线追踪与画质</value></data>
   <data name="FoliaMachiTimeOfDay.Header" xml:space="preserve"><value>时段</value></data>

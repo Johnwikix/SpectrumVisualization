@@ -440,6 +440,13 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="RayscapeIntroduction.Text" xml:space="preserve"><value>Real-time 3D scenes powered by hardware ray tracing (DXR) and path tracing, featuring dynamic weather, lyric signage, and audio-reactive lighting. HDR and subtitle typography follow General settings.</value></data>
   <data name="RayscapeStatusCard.Header" xml:space="preserve"><value>Ray tracing status</value></data>
   <data name="RayscapeSceneSection.Text" xml:space="preserve"><value>Scene and environment</value></data>
+  <data name="RayscapeBoardLyrics.Header" xml:space="preserve"><value>Billboard lyrics</value></data>
+  <data name="RayscapeBoardLyrics.Description" xml:space="preserve"><value>Styles billboard text in every scene of this window.</value></data>
+  <data name="RayscapeBoardFontFamily.Header" xml:space="preserve"><value>Font</value></data>
+  <data name="RayscapeBoardFontFamily.Description" xml:space="preserve"><value>Choose an installed font. Missing glyphs use system font fallback.</value></data>
+  <data name="RayscapeBoardFontPicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Billboard font</value></data>
+  <data name="RayscapeBoardFontWeight.Header" xml:space="preserve"><value>Font weight</value></data>
+  <data name="RayscapeBoardFontWeight.Description" xml:space="preserve"><value>100 is thin, 400 is regular, and 900 is black.</value></data>
   <data name="RayscapeCameraSection.Text" xml:space="preserve"><value>Camera and atmosphere</value></data>
   <data name="RayscapeQualitySection.Text" xml:space="preserve"><value>Ray tracing and quality</value></data>
   <data name="FoliaMachiTimeOfDay.Header" xml:space="preserve"><value>Time of day</value></data>

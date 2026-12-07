@@ -80,9 +80,11 @@ namespace WinExSpectrumTest.Model
         public string FoliaImageEffect { get => _foliaImageEffect; set => Set(ref _foliaImageEffect, FoliaSettings.NormalizeImageEffect(value)); }
         private float _foliaFontScale = 1;
         public float FoliaFontScale { get => _foliaFontScale; set => Set(ref _foliaFontScale, float.IsFinite(value) ? Math.Clamp(value, .5f, 2) : 1); }
-        private string _foliaFontFamily = "Microsoft YaHei";
-        public string FoliaFontFamily { get => _foliaFontFamily; set => Set(ref _foliaFontFamily, string.IsNullOrWhiteSpace(value) ? "Microsoft YaHei" : value.Trim()); }
-        private int _foliaFontWeight = 300;
+        internal const string FoliaDefaultFontFamily = "Microsoft YaHei";
+        internal const int FoliaDefaultFontWeight = 400;
+        private string _foliaFontFamily = FoliaDefaultFontFamily;
+        public string FoliaFontFamily { get => _foliaFontFamily; set => Set(ref _foliaFontFamily, string.IsNullOrWhiteSpace(value) ? FoliaDefaultFontFamily : value.Trim()); }
+        private int _foliaFontWeight = FoliaDefaultFontWeight;
         public int FoliaFontWeight { get => _foliaFontWeight; set => Set(ref _foliaFontWeight, Math.Clamp(value, 100, 900)); }
 
         private bool _foliaWenflashMonochrome;
@@ -111,6 +113,22 @@ namespace WinExSpectrumTest.Model
         private bool _FoliaSonnetPostProcess = true;
         /// <summary>Gets or sets whether sonnet: film and lens post processing is enabled.</summary>
         public bool FoliaSonnetPostProcess { get => _FoliaSonnetPostProcess; set => Set(ref _FoliaSonnetPostProcess, value); }
+
+        internal const string RayscapeBoardDefaultFontFamily = "Microsoft YaHei";
+        internal const int RayscapeBoardDefaultFontWeight = 400;
+        private string _rayscapeBoardFontFamily = RayscapeBoardDefaultFontFamily;
+        public string RayscapeBoardFontFamily
+        {
+            get => _rayscapeBoardFontFamily;
+            set => Set(ref _rayscapeBoardFontFamily, string.IsNullOrWhiteSpace(value) ? RayscapeBoardDefaultFontFamily : value.Trim());
+        }
+        private int _rayscapeBoardFontWeight = RayscapeBoardDefaultFontWeight;
+        public int RayscapeBoardFontWeight
+        {
+            get => _rayscapeBoardFontWeight;
+            set => Set(ref _rayscapeBoardFontWeight, Math.Clamp(value, 100, 900));
+        }
+
         private string _foliaMachiScene = "auto";
         private bool _foliaMachiMotion;
         public const int MachiMinimumFocalLengthMm = 28, MachiDefaultFocalLengthMm = 55, MachiMaximumFocalLengthMm = 105;

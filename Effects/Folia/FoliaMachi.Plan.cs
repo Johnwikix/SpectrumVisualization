@@ -21,8 +21,8 @@ internal sealed partial class FoliaMachi
         private readonly Vector2[][] _wordSweep;
         private readonly Row[][] _translationRows;
         private readonly FoliaTextBounds _titleSignBounds;
-        private readonly Vector3 _lit, _boardInk, _boardBackground, _waitingInk, _translationInk;
-        private readonly Vector3 _lineInk, _lineAccent;
+        private readonly Vector3 _lit, _boardBackground, _translationInk;
+        private readonly Vector3 _steadyInk, _steadyAccent, _cardArtistInk;
         private readonly Vector3 _sungInk, _sungAccent, _pendingInk, _pendingCueInk, _sweepInk;
         private readonly float _boardHeight;
         private readonly float _translationWidth;
@@ -80,20 +80,20 @@ internal sealed partial class FoliaMachi
                 ? FoliaTextBounds.Measure(atlas.Title)
                 : new(0, 0, atlas.TitleWidth, 0);
             var swatches = song.CoverColors ?? FoliaCoverPalette.Extract(song.CoverRgba, song.CoverWidth, song.CoverHeight, token);
-            Vector3 ink, accent, waiting, background;
+            Vector3 ink, accent, artist, background;
             if (swatches.Length > 0)
             {
                 Vector3[] cover = FoliaCoverPalette.CreateTheme(swatches);
                 ink = cover[3] / Math.Max(cover[3].X, Math.Max(cover[3].Y, cover[3].Z));
                 accent = Vector3.Lerp(ink, cover[1], .55f);
-                waiting = Vector3.Lerp(cover[2], ink, .35f) * .25f;
+                artist = Vector3.Lerp(cover[2], ink, .35f);
                 background = Vector3.Lerp(ink, swatches[0], .45f) * .13f;
             }
             else
             {
                 ink = new(1, .58f, .27f);
                 accent = new(1, .81f, .53f);
-                waiting = new(.14f, .17f, .23f);
+                artist = new(.56f, .68f, .92f);
                 background = new(.072f, .055f, .047f);
             }
             _lit = song.IsLightTheme ? Vector3.Lerp(new(.16f, .06f, .03f), song.Palette[3], .30f)
@@ -104,12 +104,11 @@ internal sealed partial class FoliaMachi
             Vector3 accentHue = LinearInk(accent);
             _sungInk = new Vector3(.007f) + hue * .090f;
             _sungAccent = new Vector3(.007f) + accentHue * .090f;
-            // Untimed lettering still supplies more light, with headroom for pale covers.
-            float steadyGain = 1 - .75f * FoliaPainter.Ease((Vector3.Dot(hue, lumaWeights) - .45f) / .50f);
-            _boardInk = EncodeInk(hue * steadyGain);
-            _waitingInk = waiting;
-            _lineInk = LineInk(hue, lumaWeights);
-            _lineAccent = LineInk(accentHue, lumaWeights);
+            _steadyInk = EncodeInk(_sungInk);
+            _steadyAccent = EncodeInk(_sungAccent);
+            Vector3 artistInk = new Vector3(.007f) + LinearInk(artist) * .090f;
+            artistInk *= Vector3.Dot(_sungInk, lumaWeights) / Vector3.Dot(artistInk, lumaWeights);
+            _cardArtistInk = EncodeInk(Vector3.Lerp(_sungInk, artistInk, .28f) * .66f);
 
             // Limit the diffuse LED field before DXR and bloom while preserving its cover hue.
             Vector3 boardSurface = LinearInk(background);
@@ -153,10 +152,10 @@ internal sealed partial class FoliaMachi
         internal int LyricTarget(int activeLine) =>
             activeLine >= 0 && IsLyric(_atlas.Lines[activeLine].Source) ? activeLine : -1;
 
-        internal bool IsLineSynced(int target) => target >= 0 && !_atlas.Lines[target].Source.WordSynced;
+        internal bool HasSteadyBoardText(int target) => target < 0 || !_atlas.Lines[target].Source.WordSynced;
 
         internal int WritePanel(Span<FoliaInstance> output, int target, double position, double ambientTime, float scale,
-            bool showContent = true, bool showTranslation = true, float daylight = 1, float artificial = 1)
+            bool showContent = true, bool showTranslation = true)
         {
             var painter = new FoliaPainter(output, PanelWidth, PanelHeight);
             painter.Shape(3, 0, 0, PanelWidth, BoardHeight, _boardBackground, 1);
@@ -166,7 +165,7 @@ internal sealed partial class FoliaMachi
             if (target < 0)
                 WriteCard(ref painter, scale);
             else
-                WriteLine(ref painter, output, target, position, scale, daylight, artificial);
+                WriteLine(ref painter, output, target, position, scale);
 
             int endBoard = painter.Count;
             float boardScale = BoardHeight / _boardHeight;
@@ -226,28 +225,18 @@ internal sealed partial class FoliaMachi
             float titleHeight = titleFont * 1.15f;
             float artistHeight = artistFont * 1.4f;
             float top = (_boardHeight - titleHeight - artistHeight) * .5f;
-            PaintCentered(ref painter, title, titleWidth, top + titleHeight * .5f, titleFont, _boardInk);
-            PaintCentered(ref painter, artist, artistWidth, top + titleHeight + artistHeight * .5f, artistFont, _waitingInk);
+            PaintCentered(ref painter, title, titleWidth, top + titleHeight * .5f, titleFont, _steadyInk);
+            if (subtitle)
+                PaintCentered(ref painter, artist, artistWidth, top + titleHeight + artistHeight * .5f, artistFont, _cardArtistInk);
         }
 
-        private void WriteLine(ref FoliaPainter painter, Span<FoliaInstance> output, int target, double position, float scale,
-            float daylight, float artificial)
+        private void WriteLine(ref FoliaPainter painter, Span<FoliaInstance> output, int target, double position, float scale)
         {
             var line = _atlas.Lines[target];
             var timing = line.Source.Timing;
             var rows = _rows[target].AsSpan();
             var sweeps = _wordSweep[target];
             bool wordSynced = line.Source.WordSynced;
-            Vector3 lineInk = default, lineAccent = default;
-            if (!wordSynced)
-            {
-                // Whole-line lettering is lit simultaneously. Set its scene radiance before the MSDF
-                // blends the strokes into the board. At night even the brightest LED dots stay below
-                // the start of bloom's soft knee before reflected light is added.
-                float white = float.Lerp(.40f, .82f, daylight) / (BoardWhiteRadiance * artificial);
-                lineInk = EncodeInk(_lineInk * white);
-                lineAccent = EncodeInk(_lineAccent * white);
-            }
             float widest = 0;
             foreach (ref readonly Row row in rows)
                 widest = Math.Max(widest, row.Width);
@@ -266,7 +255,7 @@ internal sealed partial class FoliaMachi
                     bool accent = glyph.ActiveColor.HasValue;
                     if (!wordSynced)
                     {
-                        painter.Glyph(glyph.Glyph, at, top, font, accent ? lineAccent : lineInk, 1);
+                        painter.Glyph(glyph.Glyph, at, top, font, accent ? _steadyAccent : _steadyInk, 1);
                         continue;
                     }
                     // All glyphs use the authored interval and the sweep coordinates prepared for this word.
@@ -338,14 +327,6 @@ internal sealed partial class FoliaMachi
         private static Vector3 LinearInk(Vector3 color) => new(LinearInk(color.X), LinearInk(color.Y), LinearInk(color.Z));
 
         private static float LinearInk(float value) => value <= .04045f ? value / 12.92f : MathF.Pow((value + .055f) / 1.055f, 2.4f);
-
-        private static Vector3 LineInk(Vector3 hue, Vector3 lumaWeights)
-        {
-            float luminance = Vector3.Dot(hue, lumaWeights);
-            const float MinimumLuminance = .66f;
-            return luminance >= MinimumLuminance ? hue
-                : Vector3.Lerp(hue, Vector3.One, (MinimumLuminance - luminance) / (1 - luminance));
-        }
 
         private static Vector3 EncodeInk(Vector3 color) => new(EncodeInk(color.X), EncodeInk(color.Y), EncodeInk(color.Z));
 

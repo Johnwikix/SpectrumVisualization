@@ -26,6 +26,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
     private const int MachiDepthPostIndex = 213, MachiSteamStart = MachiDepthPostIndex + 1;
     private const int MachiSteamCapacity = 2, MachiSteamStride = 5;
     private const int MachiSteamLighting = MachiSteamStart + MachiSteamCapacity * MachiSteamStride;
+    private const int MachiBoardLighting = MachiSteamLighting + 9;
     private const double TrackPauseGraceSeconds = .25;
     private static readonly byte[] EmptyCover = [14, 17, 24, 255];
 
@@ -350,7 +351,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             // A new snapshot can clear translations while its glyphs are still being prepared.
             bool showTranslation = ReferenceEquals(_activeRequest.Song.Lines, request.Song.Lines);
             _nativeForegroundCount = _machiPlan.WritePanel(instances, board, position, _animation, _activeRequest.Scale,
-                _lyricsVisible, showTranslation, _machiEnvironment.Daylight, _machiFrame.Artificial);
+                _lyricsVisible, showTranslation);
             if (showBottomSubtitle && anchor >= 0)
             {
                 var subtitles = new FoliaPainter(instances[_nativeForegroundCount..], layoutWidth, layoutHeight, bottomInsetDip);
@@ -421,10 +422,14 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         string? idleScene = null;
         if (mode == "machi" && machiScene == "auto" && song.Title.Length == 0 && _machiPlan != null)
             idleScene = _activeRequest.Song.Title.Length != 0 ? _machiPlan.SceneId : _activeRequest.MachiIdleScene;
-        return new(song, _settings.FoliaFontFamily, _settings.FoliaFontWeight,
+        // Without a DXR scene only the bottom subtitle is drawn.
+        string subtitleFamily = _settings.SubtitleFontFamily;
+        string family = mode == "machi" ? _settings.RayscapeBoardFontFamily : subtitleFamily;
+        int weight = mode == "machi" ? _settings.RayscapeBoardFontWeight : LyricSubtitleLayout.DefaultFontWeight;
+        return new(song, family, weight,
             mode, "common", size.OutputWidth / dpi,
             size.OutputHeight / dpi, _settings.FoliaFontScale, true, null, machiScene, idleScene,
-            _settings.SubtitleFontFamily);
+            subtitleFamily);
     }
 
     private bool ShowsSong(FoliaSong current) => _hasScene && current.Title.Length != 0
@@ -871,8 +876,12 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             audioPublication, isCruise, asset.SceneId == "kowloon", out var spectrum, out float kowloonWindowLoudness);
         bool neonPeakEnabled = _hdrOutput;
         bool outputChanged = neonPeakEnabled != _machiFrame.NeonPeakEnabled;
-        bool lineLyricHighlight = neonPeakEnabled && _lyricsVisible && _machiPlan.IsLineSynced(board);
-        _data[38].Y = lineLyricHighlight ? .09f : 0;
+        bool steadyBoardText = _lyricsVisible && _machiPlan.HasSteadyBoardText(board);
+        int boardFaces = steadyBoardText ? asset.WriteBoardFaces(new Span<Vector4>(_lightData + MachiBoardLighting + 1,
+            FoliaMachi.BoardFaceConstantCount), _actorTransforms) : 0;
+        float boardDiffuseLimit = steadyBoardText ? float.Lerp(.40f, .82f, environment.Daylight) : 0;
+        _lightData[MachiBoardLighting] = new(FoliaMachi.BoardWhiteRadiance * environment.Artificial, boardDiffuseLimit, boardFaces, 0);
+        _data[38].Y = boardFaces > 0 ? 1 : 0;
         if (isCruise)
         {
             *(Matrix4x4*)(_lightData + MachiSteamLighting + 3) = swell;
@@ -899,7 +908,7 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             SkyBottom = environment.SkyBottom, Artificial = environment.Artificial,
             SnowCover = environment.SnowCover, Mist = environment.Mist, Haze = environment.Haze,
             SpectrumEnabled = spectrumStrength > 0, NeonPeakEnabled = neonPeakEnabled, CruiseNeonColorShift = cruiseNeonColorShift,
-            LineLyricHighlight = lineLyricHighlight,
+            SteadyBoardDiffuseLimit = boardDiffuseLimit,
             Headlights = environment.Headlights,
             OceanParams = isCruise ? new Vector4(environment.Haze, sea.Strength, FoliaMachi.CruiseSea.ShipSpeed, (float)_backgroundTime) : Vector4.Zero,
             Sea = sea, CruiseEndSpectrum = cruiseEndSpectrum, Spectrum = spectrum,
@@ -1025,8 +1034,9 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
         string shader = FoliaShaderLibrary.Background(file);
         int pipelineVersion = ps switch
         {
-            "AtmospherePS" => 20,
-            "MachiPanelPS" => 13,
+            "AtmospherePS" => 23,
+            "LensPS" => 20,
+            "MachiPanelPS" => 14,
             "CopyPS" or "SpritePS" => 12,
             _ => file == "Machi" ? 17 : 10
         };
@@ -1170,9 +1180,10 @@ internal sealed unsafe class RayscapeGpuEffect : IGpuVisualizerEffect, IMachiRen
             var shadow = _atlas!.IsShared ? _glyphAtlas.Shadow! : _textures[5]!;
             _device.CreateShaderResourceView(shadow, FoliaGpuGlyphAtlas.Srv(shadow),
                 _srv.GetCPUDescriptorHandleForHeapStart() + (table * 9 + 5) * _srvStride);
-            _device.CreateShaderResourceView(_textures[5] ?? _textures[1]!, null,
+            var modeAtlas = _machiActive && table == 1 ? _panelTexture : _textures[5];
+            _device.CreateShaderResourceView(modeAtlas ?? _textures[1]!, null,
                 _srv.GetCPUDescriptorHandleForHeapStart() + (table * 9 + 6) * _srvStride);
-            var previous = (_machiActive && table == 2 ? _machiBackend?.NeonPeak : null) ?? _textures[1]!;
+            var previous = (_machiActive && table is 1 or 2 ? _machiBackend?.NeonPeak : null) ?? _textures[1]!;
             _device.CreateShaderResourceView(previous, null,
                 _srv.GetCPUDescriptorHandleForHeapStart() + (table * 9 + 7) * _srvStride);
             var extra = _machiActive && table is 1 or 2 ? _machiBackend?.SurfaceDepth : null;
