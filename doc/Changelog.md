@@ -2,6 +2,15 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-07 将 HDR 白点亮度上限提高至 4000 nit
+
+- `AppSettings` 与 `WindowSettingsPage.xaml` 让白点和峰值亮度共用 4000 nit 上限，保留峰值至少等于白点的联动规则。
+
+## 2026-12-07 回退绘光歌词提亮
+
+- `FoliaLumiere`、`FoliaPainter` 与 `Stage.hlsl` 恢复提亮前的绘光歌词字面。
+- `ColorOutputShaderSource.cs` 恢复绘光原有的 HDR 白点映射。
+
 ## 2026-12-07 恢复绘光原有舞台与歌词观感
 
 - `FoliaLumiere`、`Stage.hlsl`、`Lumiere.hlsl` 与 `FoliaBloom` 恢复提亮主歌词前的字面、跟唱轨迹、星芒、干涉纹和泛光。

@@ -592,9 +592,7 @@ internal sealed unsafe partial class GpuGraphics : IDisposable
         var sceneSrv = _srvs.GetGPUDescriptorHandleForHeapStart() + (_temporal != null ? 2 * _srvStride : 0);
         _commands.SetGraphicsRootDescriptorTable(0, sceneSrv);
         bool machiPeak = _hdr && _effect is IMachiRenderEffect { HasMachiNeonPeak: true };
-        float highlightMode = _effect.UsesSceneHighlights ? 1 : 0;
-        if (machiPeak) highlightMode = 2;
-        else if (_hdr && _effect.UsesContinuousHdrHighlights) highlightMode = 3;
+        float highlightMode = machiPeak ? 2 : _effect.UsesSceneHighlights ? 1 : 0;
         float* constants = stackalloc float[6] { _hdr ? 1 : 0, white, peak, highlightMode,
             1f / Width, 1f / Height };
         _commands.SetGraphicsRoot32BitConstants(1, 6, constants, 0);

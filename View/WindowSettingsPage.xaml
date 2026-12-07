@@ -130,7 +130,7 @@
                                             x:Uid="HdrWhiteSlider"
                                             Width="220"
                                             AutomationProperties.AutomationId="HdrWhiteNits"
-                                            Maximum="1000"
+                                            Maximum="{x:Bind model:AppSettings.HdrMaximumNits}"
                                             Minimum="80"
                                             StepFrequency="10"
                                             Value="{x:Bind ViewModel.HdrWhiteNits, Mode=TwoWay}" />
@@ -149,7 +149,7 @@
                                             x:Uid="HdrPeakSlider"
                                             Width="220"
                                             AutomationProperties.AutomationId="HdrPeakNits"
-                                            Maximum="4000"
+                                            Maximum="{x:Bind model:AppSettings.HdrMaximumNits}"
                                             Minimum="80"
                                             StepFrequency="10"
                                             Value="{x:Bind ViewModel.HdrPeakNits, Mode=TwoWay}" />

@@ -264,6 +264,8 @@ namespace WinExSpectrumTest.Model
         private string _VisualEffect = "aurora-ring";
         public string VisualEffect { get => _VisualEffect; set => Set(ref _VisualEffect, value); }
 
+        public const int HdrMaximumNits = 4000;
+
         private bool _hdrEnabled;
         public bool HdrEnabled { get => _hdrEnabled; set => Set(ref _hdrEnabled, value); }
         private float _hdrWhiteNits = 200f;
@@ -272,7 +274,7 @@ namespace WinExSpectrumTest.Model
             get => _hdrWhiteNits;
             set
             {
-                float white = float.IsFinite(value) ? Math.Clamp(value, 80f, 1000f) : 200f;
+                float white = float.IsFinite(value) ? Math.Clamp(value, 80f, HdrMaximumNits) : 200f;
                 // Publish a valid pair even to synchronous Changed subscribers.
                 bool peakChanged = _hdrPeakNits < white;
                 if (peakChanged) _hdrPeakNits = white;
@@ -286,7 +288,7 @@ namespace WinExSpectrumTest.Model
             get => _hdrPeakNits;
             set
             {
-                float peak = float.IsFinite(value) ? Math.Clamp(value, 80f, 4000f) : 1000f;
+                float peak = float.IsFinite(value) ? Math.Clamp(value, 80f, HdrMaximumNits) : 1000f;
                 bool whiteChanged = _hdrWhiteNits > peak;
                 if (whiteChanged) _hdrWhiteNits = peak;
                 Set(ref _hdrPeakNits, peak);

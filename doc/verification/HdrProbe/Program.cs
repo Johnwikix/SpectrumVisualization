@@ -112,13 +112,17 @@ try
     ProbeSignal.Settings.HdrWhiteNits = 500;
     Require(ProbeSignal.Settings.HdrPeakNits == 500, "White raised above peak");
     ProbeSignal.Settings.HdrWhiteNits = 1200;
-    Require(ProbeSignal.Settings.HdrWhiteNits == 1000 && ProbeSignal.Settings.HdrPeakNits == 1000, "White clamped at 1000");
+    Require(ProbeSignal.Settings.HdrWhiteNits == 1200 && ProbeSignal.Settings.HdrPeakNits == 1200, "White above the previous limit");
+    ProbeSignal.Settings.HdrWhiteNits = 5000;
+    Require(ProbeSignal.Settings.HdrWhiteNits == 4000 && ProbeSignal.Settings.HdrPeakNits == 4000, "White clamped at 4000");
+    ProbeSignal.Settings.HdrPeakNits = 5000;
+    Require(ProbeSignal.Settings.HdrPeakNits == 4000, "Peak clamped at 4000");
     ProbeSignal.Settings.HdrWhiteNits = float.NaN;
     ProbeSignal.Settings.HdrPeakNits = float.PositiveInfinity;
     Require(ProbeSignal.Settings.HdrWhiteNits == 200 && ProbeSignal.Settings.HdrPeakNits == 1000, "Nonfinite settings");
-    string json = JsonSerializer.Serialize(new SaveSetting { HdrEnabled = true, HdrWhiteNits = 250, HdrPeakNits = 1200 }, SettingsJsonContext.Default.SaveSetting);
+    string json = JsonSerializer.Serialize(new SaveSetting { HdrEnabled = true, HdrWhiteNits = 4000, HdrPeakNits = 4000 }, SettingsJsonContext.Default.SaveSetting);
     var roundtrip = JsonSerializer.Deserialize(json, SettingsJsonContext.Default.SaveSetting)!;
-    Require(roundtrip.HdrEnabled && roundtrip.HdrWhiteNits == 250 && roundtrip.HdrPeakNits == 1200, "AOT JSON roundtrip");
+    Require(roundtrip.HdrEnabled && roundtrip.HdrWhiteNits == 4000 && roundtrip.HdrPeakNits == 4000, "AOT JSON roundtrip at 4000 nits");
     Console.WriteLine("PASS settings defaults, bounds, event consistency and source-generated JSON");
 
     var profiles = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "profile-check-" + Guid.NewGuid().ToString("N")));

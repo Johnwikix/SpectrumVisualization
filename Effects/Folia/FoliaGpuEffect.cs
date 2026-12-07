@@ -142,7 +142,6 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
     public ID3D12Resource Reactive => _reactive!;
     public bool CanPresentFrame => _hasScene || _scenePreparationFailed;
     public bool UsesSceneHighlights => true;
-    public bool UsesContinuousHdrHighlights => _lastMode == "lumiere";
     public void SetHdrOutput(bool hdr)
     {
         _hdrOutputChanged |= _hdrOutput != hdr;
