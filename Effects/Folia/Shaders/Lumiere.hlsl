@@ -211,7 +211,9 @@ float wavePattern(float2 p, float t) {
     return v * mask * shield * uWave.w;
 }
 
-float4 PS(float4 coordinate:SV_Position,float2 uv:TEXCOORD0):SV_Target {
+float4 LumiereField(float4 coordinate, float2 uv, out float paperCoverage) {
+    coordinate.xy -= Jitter.xy;
+    uv -= Jitter.xy / Screen.xy;
  float2 vPos=uv*Screen.xy;float4 gl_FragCoord=float4(coordinate.x,Screen.y-coordinate.y,coordinate.zw);
     float H = uFrame.y;
     float t = uFrame.z;
@@ -240,14 +242,21 @@ float4 PS(float4 coordinate:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     }
     light *= tyndall * causticLift;
     float focusedLight = max(0, PeakChannel(light) - .72);
+    float paperCore = PeakChannel(light);
 
     // 池底的焦散光斑（不靠烟，直接亮）。
     if (uCaustic.w > 0.5 && uCausticB.x > 0.0) {
         float2 e = (p - uCausticFloor.xy) / max(uCausticFloor.zw, vec2(1e-3));
-        light += uFogColor.rgb * caustic * uCausticB.x * smoothstep(1.0, 0.6, length(e));
+        float3 reflection = uFogColor.rgb * caustic * uCausticB.x * smoothstep(1.0, 0.6, length(e));
+        light += reflection;
+        paperCore = max(paperCore, PeakChannel(reflection));
     }
     // 干涉条纹。
-    if (uWave.x > 0.5) light += uFogColor.rgb * wavePattern(p, t);
+    if (uWave.x > 0.5) {
+        float3 wave = uFogColor.rgb * wavePattern(p, t);
+        light += wave;
+        paperCore = max(paperCore, PeakChannel(wave));
+    }
 
     // 光束之外的烟：很淡，只给暗场一点空间感。
     light += uFogColor.rgb * density * uFogB.z;
@@ -262,6 +271,7 @@ float4 PS(float4 coordinate:SV_Position,float2 uv:TEXCOORD0):SV_Target {
         float streak = exp(-abs(g.y) / (r * 0.035)) * exp(-abs(g.x) / (r * 7.0)) * uGlareB.x;
         light += uGlareColor.rgb * (glare + streak) * uGlare.w;
         focusedLight += glareCore * uGlare.w;
+        paperCore = max(paperCore, max(glareCore, streak) * uGlare.w * PeakChannel(uGlareColor.rgb));
     }
 
     // 保持色相的压缩：按最大通道压到 0..1，只在极亮处微微发白（逐通道压缩会把金色压成白色）。
@@ -283,5 +293,22 @@ float4 PS(float4 coordinate:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     }
     float3 rgb = c + uDark.rgb * (1.0 - a);
     float alpha = a + uDark.a * (1.0 - a);
+    paperCoverage = LumierePaperWhiteCoverage(smoothstep(.16, .65, paperCore));
     return float4(max(rgb,0),alpha);
+}
+
+float4 PS(float4 coordinate : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
+    float unusedCoverage;
+    return LumiereField(coordinate, uv, unusedCoverage);
+}
+
+struct LumiereFieldOutput {
+    float4 color : SV_Target0;
+    float coverage : SV_Target1;
+};
+
+LumiereFieldOutput LumiereFieldCoveragePS(float4 coordinate : SV_Position, float2 uv : TEXCOORD0) {
+    LumiereFieldOutput result;
+    result.color = LumiereField(coordinate, uv, result.coverage);
+    return result;
 }

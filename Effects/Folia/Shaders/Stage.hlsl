@@ -91,11 +91,13 @@ float4 CopyPS(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     if(NativeLyric.x == 4) return float4(color,stage.a);
     // Invert the composited sRGB paper, ink and subtitles together before linear output.
     if(NativeLyric.x == 5 && PostProcess.y > .5) {
-        color = saturate(color);
-        color = lerp(color, 1 - color, PostProcess.z);
+        float3 diffuse = saturate(color);
+        // Bright-side Wenflash can carry a flash above the diffuse paper range.
+        float3 flash = HdrLighting.z > .5 ? color - diffuse : 0;
+        color = lerp(diffuse, 1 - diffuse, PostProcess.z) + flash;
     }
     float3 linearColor = ToLinear(color);
-    [branch] if (HdrLighting.w > 0 && HdrLighting.w < 3) {
+    [branch] if (HdrLighting.w > 0 && HdrLighting.w != 3) {
         float2 maskUv = uv;
         float visibility = 1;
         float2 centered;
@@ -112,7 +114,7 @@ float4 CopyPS(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target {
             float coverage = BackgroundHistoryTexture.SampleLevel(LinearClamp, maskUv, 0).r * visibility;
             // Lumiere's lit letters stay translucent by design, even at full glyph coverage.
             float weight = Parameters.y == 12 ? smoothstep(.48, .78, coverage) : LyricPaperWhiteWeight(coverage);
-            linearColor = LiftLyricInk(linearColor, weight);
+            linearColor = HdrLighting.w == 4 ? LiftFoliaLight(linearColor, weight, 1) : LiftLyricInk(linearColor, weight);
         }
     }
     return float4(linearColor,1);
@@ -434,6 +436,22 @@ float4 SpritePS(SpriteOutput input):SV_Target {
     return float4(color*alpha,alpha);
 }
 
+SpriteOutput LumiereSpriteCoverageVS(uint vertex : SV_VertexID, uint id : SV_InstanceID) {
+    Instance v = ReadInstance(id + InstanceOffset);
+    if (v.shape.x > 0 && v.glyphData.y < 0)
+        return SpriteVS(vertex, id);
+    SpriteOutput clipped = (SpriteOutput)0;
+    clipped.position = float4(2, 2, 0, 1);
+    return clipped;
+}
+
+float LumiereSpriteCoveragePS(SpriteOutput input) : SV_Target {
+    Instance v = ReadInstance(input.instance);
+    float alpha = SpritePS(input).a;
+    float core = smoothstep(.55, .95, alpha / max(.001, v.color.a));
+    return LumierePaperWhiteCoverage(core * smoothstep(.025, .25, v.color.a));
+}
+
 SpriteOutput ExpandWenflashGlyph(SpriteOutput output, Instance instance, float blur) {
     // Filters can spread beyond the glyph quad. Expand it in the glyph's own
     // coordinate system so that the blur follows its camera rotation and scale.
@@ -557,8 +575,9 @@ WenflashMaskedSprite WenflashMaskedSpritePS(SpriteOutput input) {
     WenflashMaskedSprite result;
     result.ink = WenflashSprite(ink, input.uv);
     // Preserve blend alpha for unmarked sprites so they can occlude the text mask.
-    float coverage = ink.shape.x == 0 && ink.effect.w > .5 ? result.ink.a : 0;
-    result.mask = float4(coverage, 0, 0, result.ink.a);
+    bool primary = ink.shape.x == 0 ? ink.effect.w > .5 : ink.glyphData.y < 0;
+    float coverage = primary ? result.ink.a : 0;
+    result.mask = float4(coverage, coverage * ink.glyphData.z, 0, result.ink.a);
     return result;
 }
 

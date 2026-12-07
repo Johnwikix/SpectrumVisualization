@@ -54,14 +54,14 @@ internal sealed partial class FoliaLumiere
                     float starAlpha = _window.StarStrength(pose) * flash * .55f;
                     float size = font * star.W * (.8f + .5f * flash);
                     p.Shape(18, x + font * star.X - size * .5f, y + font * star.Y - size * .5f, size, size,
-                        glyph.ActiveColor is { } starKeyword ? Vector3.Lerp(KeywordLight(_lit, starKeyword, .55f), Vector3.One, .35f) : Vector3.Lerp(_lit, Vector3.One, .5f), starAlpha, rotation: star.Z * (1 + (1 - flash) * .6f));
+                        glyph.ActiveColor is { } starKeyword ? Vector3.Lerp(KeywordLight(_lit, starKeyword, .55f), Vector3.One, .35f) : Vector3.Lerp(_lit, Vector3.One, .5f), starAlpha, rotation: star.Z * (1 + (1 - flash) * .6f), lightCore: true);
                 }
                 float halo = alpha * lit * (.03f + .14f * illumination + .08f * flash);
                 if (layer == 0 && halo > .003f)
                 {
                     float size = font * (2.2f + .8f * illumination);
                     p.Shape(17, x - size * .5f, y - size * .45f, size, size * .9f,
-                        glyph.ActiveColor is { } haloKeyword ? KeywordLight(_lit, haloKeyword, .75f) : _lit, halo * (glyph.ActiveColor.HasValue ? 1.25f : 1));
+                        glyph.ActiveColor is { } haloKeyword ? KeywordLight(_lit, haloKeyword, .75f) : _lit, halo * (glyph.ActiveColor.HasValue ? 1.25f : 1), lightCore: true);
                 }
             }
         }

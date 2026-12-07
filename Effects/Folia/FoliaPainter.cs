@@ -167,7 +167,7 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
 
     internal void WenflashGlyph(in FoliaGlyph glyph, Vector2 anchor, Vector2 font,
         float rotation, Vector3 color, float alpha, float blur, float glow, bool outline, float stroke, float anchorY,
-        bool hdrPaperWhite = false)
+        bool hdrPaperWhite = false, float flash = 0)
     {
         if (alpha <= .001f || font.X < .1f || font.Y < .1f || Count >= _instances.Length)
             return;
@@ -187,7 +187,7 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
             Color = new(color, Math.Clamp(alpha, 0, 1)),
             Transform = new(rotation, 0, blur, glow),
             Shape = default,
-            GlyphData = new(glyph.Page, 0, 0, 0),
+            GlyphData = new(glyph.Page, 0, flash, 0),
             Effect = new(1, 0, outline ? stroke : 0, hdrPaperWhite ? 1 : 0)
         };
     }
@@ -211,7 +211,8 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
     }
 
     internal void Shape(int kind, float x, float y, float w, float h, Vector3 color, float alpha,
-        float rotation = 0, float stroke = 1, float radius = 0, float phase = 0, Vector4 uv = default, float emission = 0)
+        float rotation = 0, float stroke = 1, float radius = 0, float phase = 0, Vector4 uv = default, float emission = 0,
+        bool lightCore = false, float flash = 0)
     {
         if (alpha <= .001f || Count >= _instances.Length || w <= 0 || h <= 0)
             return;
@@ -223,7 +224,7 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
             Transform = new(rotation, 0, 0, 0),
             Shape = new(kind, stroke, radius, phase),
             Effect = new(1, 0, 0, 0),
-            GlyphData = new(0, 0, 0, emission)
+            GlyphData = new(0, lightCore ? -1 : 0, flash, emission)
         };
     }
 

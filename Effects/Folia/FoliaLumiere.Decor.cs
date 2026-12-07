@@ -80,7 +80,7 @@ internal sealed partial class FoliaLumiere
             float length = Math.Min(.25f, speed * .09f) * p.Height, width = Math.Max(1.5f, px * .7f);
             p.Shape(22, x - width * .5f, y - length, width, length, _light, alpha * .6f);
         }
-        p.Shape(bright ? 18 : 17, x - px * .5f, y - px * .5f, px, px, _light, alpha);
+        p.Shape(bright ? 18 : 17, x - px * .5f, y - px * .5f, px, px, _light, alpha, lightCore: bright);
     }
     private void WriteEchoes(ref FoliaPainter p, FoliaTextAtlas atlas, double time)
     {

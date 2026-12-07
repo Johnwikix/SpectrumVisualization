@@ -232,7 +232,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
                 _print ??= Pipeline("Print", "Fullscreen", "PS", preparation: token);
                 break;
             case "lumiere":
-                _lightField ??= Pipeline("Lumiere", "Fullscreen", "PS", preparation: token);
+                PrepareLumiereLightPipelines(token);
                 break;
         }
     }
@@ -264,7 +264,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         string shader = FoliaShaderLibrary.Background(file);
         int pipelineVersion = ps switch
         {
-            "CopyPS" or "TemporalPS" => 17,
+            "CopyPS" or "TemporalPS" => 18,
             "SpritePS" => 13,
             "WenflashSpritePS" => 14,
             _ => file == "Print" ? 16 : ps is "NebbiaPS" or "InkDevelopPS" ? 13 : 11
@@ -407,7 +407,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         bool songChanged = UpdatePreparedScene(request);
         var song = _song!;
         _nativeStage = ActiveNativeStage();
-        PrepareStageTargets(_nativeStage, !song.IsLightTheme || _activeRequest.Mode == "tempera");
+        PrepareStageTargets(_nativeStage, !song.IsLightTheme || _activeRequest.Mode is "tempera" or "lumiere");
         bool native = _nativeStage != FoliaNativeStage.None;
         bool nebbia = _nativeStage == FoliaNativeStage.Nebbia;
         if (nebbia)
@@ -630,12 +630,12 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         bool stageReset = wenflash ? songChanged || modeChanged || wenflashSeek : motionReset;
         _count = native ? WriteNativeStage(instances[_backgroundCount..], _stagePosition, layoutWidth, layoutHeight, fontScale, lineIndex, motion, stageReset, subtitleFontSize, bottomInsetDip)
             : FoliaLyricLayout.Write(_settings, instances[_backgroundCount..], _atlas, song, _stagePosition, (float)_lineAmbient, modeIndex, layoutWidth, layoutHeight, fontScale, _lumiere, _cadenza, _tempera, _sonnet, _diorama, _fume, _tilt, _pendolo, _glowWords, _partita, _monet, subtitleFontSize, _lyricsVisible, lineIndex, bottomInsetDip);
-        if (_hdrOutput && _count != 0)
+        if (_hdrOutput && (_count != 0 || mode == "lumiere" && _lumiere.HasScene))
         {
             if (_nativeStage is FoliaNativeStage.Metaphor or FoliaNativeStage.Nebbia)
                 _data[40].W = 3;
             else if (_lyricPaperMask != null)
-                _data[40].W = mode == "tempera" && _settings.FoliaTemperaPostProcess ? 2 : 1;
+                _data[40].W = mode == "lumiere" ? 4 : mode == "tempera" && _settings.FoliaTemperaPostProcess ? 2 : 1;
         }
         if (mode == "sonnet")
         {
@@ -771,7 +771,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
 
     private void RecordLyricCoverage(ID3D12GraphicsCommandList commands)
     {
-        if (_data[40].W <= 0 || _data[40].W >= 3) return;
+        if (_data[40].W <= 0 || _data[40].W == 3) return;
         var mask = _lyricPaperMask!;
         var target = Rtv(6);
         commands.ResourceBarrierTransition(mask, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
@@ -782,6 +782,11 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         commands.SetPipelineState(_lyricCoverage);
         SetInstanceOffset(commands, (uint)_backgroundCount);
         commands.DrawInstanced(6, (uint)_count, 0, 0);
+        if (_data[40].W == 4)
+        {
+            commands.SetPipelineState(_lumiereSpriteCoverage!);
+            commands.DrawInstanced(6, (uint)_count, 0, 0);
+        }
         commands.ResourceBarrierTransition(mask, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
     }
 
@@ -900,6 +905,8 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         GpuGraphics.DisposeResource(_instances);
         GpuGraphics.DisposeResource(_constants);
         GpuGraphics.DisposeResource(_lightField);
+        GpuGraphics.DisposeResource(_lightFieldWithCoverage);
+        GpuGraphics.DisposeResource(_lumiereSpriteCoverage);
         _bloom?.Dispose();
         GpuGraphics.DisposeResource(_bloomPipelines);
         GpuGraphics.DisposeResource(_vignette);

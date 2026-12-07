@@ -36,7 +36,8 @@ internal sealed partial class FoliaLumiereGeometry
         var point = _transform.Position + new Vector2(local.X * cos - local.Y * sin, local.X * sin + local.Y * cos) * _transform.Scale;
         float size = _hero * _transform.Scale * 5;
         float width = size * (orient == 2 ? 1 : 1.6f), height = size * (orient == 2 ? 1.6f : 1);
-        p.Shape(17, point.X - width * .5f, point.Y - height * .5f, width, height, color, alpha * .07f, rotation: _transform.Rotation);
+        p.Shape(17, point.X - width * .5f, point.Y - height * .5f, width, height, color,
+            alpha * .07f, rotation: _transform.Rotation, lightCore: true);
     }
 
     internal void WriteTrails(ref FoliaPainter p, Vector3 color)

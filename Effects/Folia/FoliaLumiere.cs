@@ -190,7 +190,7 @@ internal sealed partial class FoliaLumiere
                 float twinkle = .55f + .45f * MathF.Sin((float)time * 2.3f + node[4]);
                 float alpha = appear * fade * (.25f + .75f * lit) * twinkle;
                 float size = node[2] * h * (1 + (1 - appear) * 1.5f) * (.8f + .2f * twinkle);
-                painter.Shape(18, node[0] * h - size * .5f, node[1] * h - size * .5f, size, size, _light, alpha);
+                painter.Shape(18, node[0] * h - size * .5f, node[1] * h - size * .5f, size, size, _light, alpha, lightCore: true);
             }
         }
         WriteMotes(settings, ref painter, _motes, time, false);

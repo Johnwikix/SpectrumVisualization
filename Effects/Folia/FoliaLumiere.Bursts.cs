@@ -59,5 +59,6 @@ internal sealed partial class FoliaLumiere
     private static float OutExpo(float t) => t >= 1 ? 1 : 1 - MathF.Pow(2, -10 * Math.Clamp(t, 0, 1));
     private static void Sprite(ref FoliaPainter painter, int kind, float x, float y, float width, float height,
         Vector3 color, float alpha, float rotation = 0, float emission = 0)
-        => painter.Shape(kind, x - width * .5f, y - height * .5f, width, height, color, alpha, rotation, emission: emission);
+        => painter.Shape(kind, x - width * .5f, y - height * .5f, width, height, color, alpha, rotation,
+            emission: emission, lightCore: emission > 0);
 }

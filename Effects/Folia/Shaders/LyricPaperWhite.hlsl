@@ -1,7 +1,7 @@
-// Keep the scene color's RGB proportions and lift its luminance toward paper white.
-float3 LiftLyricInk(float3 ink, float fraction) {
+// Lift display luminance by a scalar without changing the RGB proportions.
+float3 LiftFoliaLight(float3 ink, float fraction, float whiteMultiple) {
     float inkPeak = PeakChannel(ink);
-    if (inkPeak <= .0001 || inkPeak > 1 || fraction <= 0) return ink;
+    if (inkPeak <= .0001 || fraction <= 0) return ink;
 
     float3 tint = ink / inkPeak;
     float3 displayTint = ToRec2020(tint);
@@ -9,8 +9,14 @@ float3 LiftLyricInk(float3 ink, float fraction) {
     float luminance = dot(displayTint, float3(.2627, .6780, .0593));
     float headroom = max(0, HdrLighting.y - 1);
     float available = min(HdrLighting.y / displayPeak, 1 + headroom / displayPeak);
-    float desired = min(1 / luminance, available);
-    float scale = lerp(inkPeak, max(inkPeak, desired), fraction);
+    float desired = min(whiteMultiple / luminance, available);
+    float scale = inkPeak;
+    if (inkPeak > 1) {
+        float t = saturate((inkPeak - 1) / HdrHighlightSceneRange);
+        scale = min(available, 1 + headroom * t * (2 - t) / displayPeak);
+    }
+    if (scale >= desired) return ink;
+    scale = lerp(scale, desired, fraction);
     if (scale > 1) {
         // Invert the shared HDR shoulder so the display scales all channels together.
         float highlight = saturate((scale - 1) * displayPeak / max(headroom, .0001));
@@ -19,7 +25,13 @@ float3 LiftLyricInk(float3 ink, float fraction) {
     return tint * scale;
 }
 
+float3 LiftLyricInk(float3 ink, float fraction) {
+    return PeakChannel(ink) > 1 ? ink : LiftFoliaLight(ink, fraction, 1);
+}
+
 float LyricPaperWhiteWeight(float coverage) { return smoothstep(.55, .95, coverage); }
+
+float LumierePaperWhiteCoverage(float strength) { return strength > 0 ? lerp(.48, .78, saturate(strength)) : 0; }
 
 float2 TemperaLensUv(float2 uv, out float2 centered) {
     float aspect = Screen.x / Screen.y;

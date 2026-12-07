@@ -83,7 +83,7 @@ internal sealed unsafe partial class FoliaGpuEffect
 
     private void PrepareStageTargets(FoliaNativeStage stage, bool allowSharedLyricMask)
     {
-        bool wenflashMask = stage == FoliaNativeStage.Wenflash && _hdrOutput && !_wenflashOptions.Monochrome;
+        bool wenflashMask = stage == FoliaNativeStage.Wenflash && _hdrOutput;
         bool lyricMask = _hdrOutput && (stage == FoliaNativeStage.Hanabi || stage == FoliaNativeStage.None && allowSharedLyricMask);
         if (stage == _targetStage && wenflashMask == (_wenflashTextMask != null) && lyricMask == (_lyricPaperMask != null))
             return;
@@ -105,8 +105,8 @@ internal sealed unsafe partial class FoliaGpuEffect
                 break;
             case FoliaNativeStage.Wenflash when wenflashMask:
                 _stageRtv = _device.CreateDescriptorHeap(new(DescriptorHeapType.RenderTargetView, 1));
-                _wenflashTextMask = StageTarget(Format.R8_UNorm, _size.Width, _size.Height, 0,
-                    new ClearValue(Format.R8_UNorm, default(Color4)));
+                _wenflashTextMask = StageTarget(Format.R8G8_UNorm, _size.Width, _size.Height, 0,
+                    new ClearValue(Format.R8G8_UNorm, default(Color4)));
                 break;
         }
         if (lyricMask)

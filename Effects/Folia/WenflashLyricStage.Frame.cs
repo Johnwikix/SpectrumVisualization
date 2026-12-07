@@ -251,6 +251,7 @@ internal sealed partial class WenflashLyricStage
             float alpha = Bezier(.62f, 0, .32f, 1, hold);
             double pulseAge = exitAge >= 0 ? exitAge : age;
             int paint = PaintAt(shot.Seed, index, pulseAge, flashes, out float flashAlpha);
+            float hdrFlash = FlashEnvelope(pulseAge, flashes);
             alpha *= flashAlpha;
             float spread = Clamp(1 - age / .13);
             spread = MathF.Floor(spread * 3 + .5f) / 3;
@@ -273,7 +274,8 @@ internal sealed partial class WenflashLyricStage
                 var (local, inkSize) = InkBounds(letter);
                 var size = inkSize * scale * camera.Zoom;
                 Vector2 origin = camera.Project(point + Rotate(local * scale, rotation)) - size * .5f;
-                painter.Shape(1, origin.X, origin.Y, size.X, size.Y, letter.Color, alpha, rotation + camera.Angle);
+                painter.Shape(1, origin.X, origin.Y, size.X, size.Y, letter.Color, alpha, rotation + camera.Angle,
+                    lightCore: true, flash: hdrFlash);
                 continue;
             }
             float blurSpan = .6f * (.65f + .7f * F(shot.Seed, index, 4111));
@@ -298,7 +300,8 @@ internal sealed partial class WenflashLyricStage
             }
             float glow = !hollow && letter.Glow ? .91f * (letter.Keyword ? 1 : .51f) * (1 - Clamp(exitAge / FlashWindow)) : 0;
             painter.WenflashGlyph(letter.Texture, camera.Project(point), sizeAtCamera, finalAngle, letter.Color,
-                alpha, blur, glow, hollow, Math.Max(1, letter.Font * .035f) * camera.Zoom, letter.AnchorY, hdrPaperWhite: true);
+                alpha, blur, glow, hollow, Math.Max(1, letter.Font * .035f) * camera.Zoom, letter.AnchorY,
+                hdrPaperWhite: true, flash: hdrFlash);
             if (!hollow)
                 DrawGlyphAccent(ref painter, camera, shot, letter, index, point, rotation, scale, age, alpha);
         }
@@ -357,6 +360,14 @@ internal sealed partial class WenflashLyricStage
         }
         double paint = Roll(seed, index, (uint)(947 + cycle));
         return paint < .34 ? 1 : paint < .84 ? 2 : 0;
+    }
+
+    private static float FlashEnvelope(double age, bool flashes)
+    {
+        // The six ink beats keep their original timing. Light rises once and decays through the entire flash.
+        if (!flashes || age <= 0 || age >= FlashWindow) return 0;
+        const float peak = .08f;
+        return age < peak ? Smooth(Clamp(age / peak)) : 1 - Smooth(Clamp((age - peak) / (FlashWindow - peak)));
     }
 
     private static bool HollowLingers(Shot shot, int index, double age, bool flashes)

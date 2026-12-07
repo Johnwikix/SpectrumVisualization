@@ -26,7 +26,7 @@ internal static class FoliaShaderLibrary
     internal static string Background(string name)
     {
         string shared = Load("Shared"), source = Load(name);
-        if (name is "Stage" or "Print" or "Sonnet" or "LyricMaterials" or "Wenflash")
+        if (name is "Stage" or "Print" or "Sonnet" or "LyricMaterials" or "Wenflash" or "Lumiere")
             return ColorOutputShaderSource.HdrColorMath + "\n" + shared + "\n" + Read("LyricPaperWhite") + "\n" + source;
         // Latent's two source canvases stay unjittered; their final scaled composite samples once.
         if (name is "Sora" or "mesh-gradient" or "dithering" or "Machi") return shared + "\n" + source;

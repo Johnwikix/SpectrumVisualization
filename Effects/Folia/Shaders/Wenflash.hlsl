@@ -82,10 +82,15 @@ float4 WenflashPrintPS(float4 p : SV_Position, float2 uv : TEXCOORD0) : SV_Targe
         print.rgb *= min(1, print.a / max(.0001, PeakChannel(print.rgb)));
         [branch] if (HdrLighting.z > .5 && visibleInk > 0 && print.a > 0) {
             // Table 1 binds the glyph coverage in the auxiliary texture slot.
-            float coverage = BackgroundHistoryTexture.SampleLevel(LinearClamp, inkUv, 0).r * visibleInk;
-            float fraction = LyricPaperWhiteWeight(coverage);
+            float2 mask = BackgroundHistoryTexture.SampleLevel(LinearClamp, inkUv, 0).rg;
+            float flash = saturate(mask.g / max(.0001, mask.r));
+            float fraction = LyricPaperWhiteWeight(mask.r * visibleInk);
+            if (PostProcess.y > .5) {
+                flash *= saturate(1 - 2 * PostProcess.z);
+                fraction *= smoothstep(0, .12, flash);
+            }
             [branch] if (fraction > 0)
-                print.rgb = ToSrgb(LiftLyricInk(ToLinear(max(print.rgb / print.a, 0)), fraction)) * print.a;
+                print.rgb = ToSrgb(LiftFoliaLight(ToLinear(max(print.rgb / print.a, 0)), fraction, 1 + .5 * flash)) * print.a;
         }
     }
     return print;

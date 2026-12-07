@@ -194,11 +194,11 @@ internal sealed unsafe partial class FoliaGpuEffect
     {
         _wenflashSprites ??= Pipeline("Stage", "WenflashSpriteVS", "WenflashSpritePS", sprites: true, preparation: token);
         _wenflashMaskedSprites ??= StagePipeline("Stage", "WenflashSpriteVS", "WenflashMaskedSpritePS", token,
-            BlendDescription.AlphaBlend, Format.R16G16B16A16_Float, Format.R8_UNorm, depth: false, version: 14);
+            BlendDescription.AlphaBlend, Format.R16G16B16A16_Float, Format.R8G8_UNorm, depth: false, version: 15);
         _wenflashGlow ??= StagePipeline("Stage", "WenflashGlowVS", "WenflashGlowPS", token,
             new BlendDescription(Blend.One, Blend.One, Blend.One, Blend.One), Format.R16G16B16A16_Float, version: 11);
         _wenflashPrint ??= StagePipeline("Wenflash", "Fullscreen", "WenflashPrintPS", token,
-            BlendDescription.AlphaBlend, Format.R16G16B16A16_Float, version: 14);
+            BlendDescription.AlphaBlend, Format.R16G16B16A16_Float, version: 15);
     }
 
     private void DisposeWenflashPipelines()

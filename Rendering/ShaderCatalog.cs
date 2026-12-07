@@ -23,6 +23,8 @@ internal static class ShaderCatalog
         Pair(FoliaShaderLibrary.Background("Stage"), "WenflashSpriteVS", "WenflashSpritePS");
         Pair(FoliaShaderLibrary.Background("Stage"), "WenflashSpriteVS", "WenflashMaskedSpritePS");
         Pair(FoliaShaderLibrary.Background("Stage"), "LyricCoverageVS", "LyricCoveragePS");
+        Pair(FoliaShaderLibrary.Background("Stage"), "LumiereSpriteCoverageVS", "LumiereSpriteCoveragePS");
+        Pair(FoliaShaderLibrary.Background("Lumiere"), "Fullscreen", "LumiereFieldCoveragePS");
         Pair(FoliaShaderLibrary.Background("Stage"), "WenflashGlowVS", "WenflashGlowPS");
         compile(FoliaShaderLibrary.Background("Stage"), "MachiPanelVS", "vs_5_0");
         compile(FoliaShaderLibrary.Background("Stage"), "MachiPanelPS", "ps_5_0");
