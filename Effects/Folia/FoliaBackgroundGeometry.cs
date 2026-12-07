@@ -40,6 +40,8 @@ internal sealed class FoliaBackgroundGeometry
             LegacyLevel(features[FeatureIndex.Mid]), LegacyLevel((features[FeatureIndex.Brilliance] + features[FeatureIndex.Air]) * .5f));
     }
 
+    internal void ClearLegacyAudio() => _legacyBands = default;
+
     internal void UpdateRealtimeAudio(SpectrumAnalyzer.AudioFrame audio, float elapsedSeconds, bool enabled, bool playing, bool reset)
     {
         if (!enabled || reset)
@@ -78,7 +80,7 @@ internal sealed class FoliaBackgroundGeometry
         return float.IsFinite(level) && level > 0 ? level / (level + HalfResponse) : 0;
     }
 
-    internal int Write(Span<FoliaInstance> instances, FoliaSong song, bool realtimeMotion, float time, float width, float height)
+    internal int Write(Span<FoliaInstance> instances, FoliaSong song, bool realtimeMotion, float time, float width, float height, float responseGain = 1)
     {
         var painter = new FoliaPainter(instances, width, height);
         Vector4 bands = realtimeMotion ? _realtimeBands : _legacyBands;
@@ -91,7 +93,7 @@ internal sealed class FoliaBackgroundGeometry
             float x = shape.X * width + swing * 15 * _shapeTiming[i].Y;
             float y = shape.Y * height - swing * 30 * _shapeTiming[i].Y;
             int band = (int)shape.W;
-            float size = shape.Z * (.95f + bands[band] * .5f);
+            float size = shape.Z * (.95f + bands[band] * (.5f * responseGain));
             int kind = band switch
             {
                 0 => motion.W > 0 ? 16 : 2,

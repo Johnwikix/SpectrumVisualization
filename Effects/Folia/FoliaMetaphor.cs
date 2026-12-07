@@ -212,7 +212,7 @@ internal sealed class FoliaMetaphor
             centers[i] = at;
             if (since < shape.Born)
                 continue;
-            float swell = Math.Max(.01f, 1 + shape.Pulse * (.06f * MathF.Sin((float)time * .4f + shape.Phase.Y) + .14f * motion.Low));
+            float swell = Math.Max(.01f, 1 + shape.Pulse * (.06f * MathF.Sin((float)time * .4f + shape.Phase.Y) + .14f * motion.LowAmount));
             var world = Vector2.Abs(shape.Size) * swell;
             if (world.X <= 0 || world.Y <= 0)
                 continue;

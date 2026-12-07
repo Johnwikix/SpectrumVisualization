@@ -11,7 +11,7 @@ internal sealed partial class FoliaLumiere
         float peak = Math.Max(value.X, Math.Max(value.Y, value.Z));
         return peak < .04f ? fallback : value / peak;
     }
-    private int Resolve(Profile profile, double time, float local, float aspect, float bass, float weight, Span<ResolvedLight> output)
+    private int Resolve(Profile profile, double time, float local, float aspect, float lightBoost, float weight, Span<ResolvedLight> output)
     {
         int count = Math.Min(profile.Beams.Length, 6);
         for (int i = 0; i < count; i++)
@@ -22,7 +22,7 @@ internal sealed partial class FoliaLumiere
             float reveal = b[3].W > 0 ? .06f + .94f * FoliaPainter.Ease(local / b[3].W) : 1;
             output[i] = new(new(b[0].X * aspect, b[0].Y, MathF.Cos(angle), MathF.Sin(angle)),
                 new(b[0].W * .5f, MathF.Tan(b[1].X), b[1].Z, b[1].Y * reveal),
-                new(b[1].W * pulse * (1 + .15f * MathF.Pow(Math.Max(0, bass), 1.5f)) * weight * _sceneIntensity, b[2].X, b[2].Y, (float)time * b[2].Z),
+                new(b[1].W * pulse * (1 + .15f * lightBoost) * weight * _sceneIntensity, b[2].X, b[2].Y, (float)time * b[2].Z),
                 new(new Vector3(b[3].X, b[3].Y, b[3].Z) * _light, b[2].W),
                 new(b[4].X, b[4].Y, b[4].Z, b[4].W * (float)time), new(b[5].W, b[6].W, 0, 0));
         }

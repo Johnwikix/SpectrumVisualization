@@ -145,6 +145,8 @@ namespace WinExSpectrumTest.Service
             runtime.FoliaSonnetMotionStrength = settings.FoliaSonnetMotionStrength;
             runtime.FoliaDioramaMotionStrength = settings.FoliaDioramaMotionStrength;
             runtime.FoliaPendoloMotionStrength = settings.FoliaPendoloMotionStrength;
+            runtime.FoliaAudioResponse = settings.FoliaAudioResponse;
+            runtime.FoliaCameraMotion = settings.FoliaCameraMotion;
             runtime.FoliaLyricMode = settings.FoliaLyricMode;
             runtime.FoliaCoverBackground = settings.FoliaCoverBackground;
             runtime.FoliaBackground = settings.FoliaBackground;
@@ -318,6 +320,8 @@ namespace WinExSpectrumTest.Service
                 FoliaSonnetMotionStrength = runtime.FoliaSonnetMotionStrength,
                 FoliaDioramaMotionStrength = runtime.FoliaDioramaMotionStrength,
                 FoliaPendoloMotionStrength = runtime.FoliaPendoloMotionStrength,
+                FoliaAudioResponse = runtime.FoliaAudioResponse,
+                FoliaCameraMotion = runtime.FoliaCameraMotion,
                 FoliaLyricMode = runtime.FoliaLyricMode,
                 FoliaCoverBackground = runtime.FoliaCoverBackground,
                 FoliaBackground = runtime.FoliaBackground,

@@ -55,6 +55,22 @@ namespace WinExSpectrumTest.Model
         }
 
         private string _foliaLyricMode = "classic";
+        private FoliaAudioResponse _foliaAudioResponse = FoliaAudioResponse.Standard;
+        public FoliaAudioResponse FoliaAudioResponse
+        {
+            get => _foliaAudioResponse;
+            set => Set(ref _foliaAudioResponse, value is FoliaAudioResponse.Off or FoliaAudioResponse.Soft
+                or FoliaAudioResponse.Standard or FoliaAudioResponse.Strong
+                ? value : FoliaAudioResponse.Custom);
+        }
+        private FoliaCameraMotion _foliaCameraMotion = FoliaCameraMotion.Full;
+        public FoliaCameraMotion FoliaCameraMotion
+        {
+            get => _foliaCameraMotion;
+            set => Set(ref _foliaCameraMotion, value is FoliaCameraMotion.Full or FoliaCameraMotion.Reduced
+                ? value : FoliaCameraMotion.Custom);
+        }
+
         private bool _foliaCoverBackground;
         public bool FoliaCoverBackground { get => _foliaCoverBackground; set => Set(ref _foliaCoverBackground, value); }
         public string FoliaLyricMode { get => _foliaLyricMode; set => Set(ref _foliaLyricMode, FoliaSettings.NormalizeLyricMode(value)); }
@@ -92,7 +108,7 @@ namespace WinExSpectrumTest.Model
         private bool _FoliaSonnetTransitions = true;
         /// <summary>Gets or sets whether sonnet: shot and paragraph transitions is enabled.</summary>
         public bool FoliaSonnetTransitions { get => _FoliaSonnetTransitions; set => Set(ref _FoliaSonnetTransitions, value); }
-        private bool _FoliaSonnetPostProcess = false;
+        private bool _FoliaSonnetPostProcess = true;
         /// <summary>Gets or sets whether sonnet: film and lens post processing is enabled.</summary>
         public bool FoliaSonnetPostProcess { get => _FoliaSonnetPostProcess; set => Set(ref _FoliaSonnetPostProcess, value); }
         private string _foliaMachiScene = "auto";

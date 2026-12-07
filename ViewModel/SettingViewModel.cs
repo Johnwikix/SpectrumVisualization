@@ -766,6 +766,13 @@ namespace WinExSpectrumTest.ViewModel
                     NotifyFoliaMachiDlssPreset();
                 else if (name == nameof(AppSettings.FoliaMachiDenoiser))
                     OnPropertyChanged(nameof(FoliaMachiDenoiserIndex));
+                else if (name == nameof(AppSettings.FoliaAudioResponse))
+                    NotifyFoliaAudioSettings();
+                else if (name == nameof(AppSettings.FoliaCameraMotion))
+                {
+                    OnPropertyChanged(nameof(FoliaCameraMotionIndex));
+                    NotifyFoliaCameraOptions();
+                }
                 else
                     OnPropertyChanged(name);
                 if (name is nameof(AppSettings.FoliaMachiGpuQualityOverride) or nameof(AppSettings.FoliaMachiGpuQuality)
@@ -778,6 +785,12 @@ namespace WinExSpectrumTest.ViewModel
                     OnPropertyChanged(nameof(IsFoliaImageBackground));
                 if (name == nameof(AppSettings.FoliaFontFamily))
                     OnPropertyChanged(nameof(SelectedFoliaFont));
+                if (name == nameof(AppSettings.FoliaLyricMode))
+                    NotifyFoliaModeSettings();
+                else if (name == nameof(AppSettings.FoliaRealtimeMotion))
+                    OnPropertyChanged(nameof(CanAdjustFoliaStageAudio));
+                else if (name == nameof(AppSettings.FoliaLumiereTextOnly))
+                    OnPropertyChanged(nameof(CanAdjustFoliaLumiereScenery));
                 if (name is nameof(AppSettings.FoliaLyricMode) or nameof(AppSettings.FoliaMachiScene))
                     NotifySceneSelection();
                 return;

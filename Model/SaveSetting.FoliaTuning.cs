@@ -11,7 +11,7 @@ public partial class SaveSetting
     /// <summary>Gets or sets soul drift.</summary>
     public bool FoliaDioramaSoul { get; set; } = true;
     /// <summary>Gets or sets drift while singing.</summary>
-    public bool FoliaDioramaSoulActive { get; set; } = false;
+    public bool FoliaDioramaSoulActive { get; set; } = true;
     /// <summary>Gets or sets soul strength.</summary>
     public float FoliaDioramaSoulStrength { get; set; } = 1;
     /// <summary>Gets or sets singing glow.</summary>

@@ -356,12 +356,12 @@ internal sealed partial class FoliaHanabi
 
         if (motion.Onset > .08f && profile.Burst is { } burst)
             Sparks(ref painter, new(center.X + motion.Sign * unit * .3f, center.Y), unit * .55f,
-                (1 - motion.Onset) * .46f, shot.Seed + 501, warm, alpha * motion.Onset, burst);
+                (1 - motion.Onset) * .46f, shot.Seed + 501, warm, alpha * motion.OnsetAmount, burst);
 
         Vector4 pose = camera.Sample(position);
         Vector2 screenCenter = new(painter.Width * .5f, painter.Height * .5f);
         var offset = new Vector2(pose.X, pose.Y);
-        float zoom = pose.Z * (1 + motion.Low * .055f + motion.Onset * (float)profile.Camera.Punch * .035f);
+        float zoom = pose.Z * (1 + motion.LowAmount * .055f + motion.OnsetAmount * (float)profile.Camera.Punch * .035f);
         painter.TransformFrom(first, screenCenter, screenCenter + offset, zoom, pose.W);
         if (frame.Y != 0 || frame.Zoom != 1 || frame.Rotation != 0)
             painter.TransformFrom(first, screenCenter, screenCenter + new Vector2(0, frame.Y * painter.Height), frame.Zoom, frame.Rotation);

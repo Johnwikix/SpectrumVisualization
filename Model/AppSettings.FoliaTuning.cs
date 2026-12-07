@@ -15,7 +15,7 @@ public partial class AppSettings
     private bool _FoliaDioramaSoul = true;
     /// <summary>Gets or sets soul drift.</summary>
     public bool FoliaDioramaSoul { get => _FoliaDioramaSoul; set => Set(ref _FoliaDioramaSoul, value); }
-    private bool _FoliaDioramaSoulActive = false;
+    private bool _FoliaDioramaSoulActive = true;
     /// <summary>Gets or sets drift while singing.</summary>
     public bool FoliaDioramaSoulActive { get => _FoliaDioramaSoulActive; set => Set(ref _FoliaDioramaSoulActive, value); }
     private float _FoliaDioramaSoulStrength = 1;

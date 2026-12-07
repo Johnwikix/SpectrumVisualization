@@ -276,6 +276,18 @@
   <data name="SonicTerrainSection.Text" xml:space="preserve"><value>Theme and terrain</value></data>
   <data name="FoliaStageSection.Text" xml:space="preserve"><value>Stage</value></data>
   <data name="FoliaLyricModeSection.Text" xml:space="preserve"><value>Lyric mode settings</value></data>
+  <data name="FoliaAdvancedModeSettings.Header" xml:space="preserve"><value>Fine tuning</value></data>
+  <data name="FoliaAudioResponse.Header" xml:space="preserve"><value>Audio response</value></data>
+  <data name="FoliaAudioResponse.Description" xml:space="preserve"><value>Adjust how strongly the stage and backgrounds react to live audio. Choose Custom to tune supported modes and backgrounds individually.</value></data>
+  <data name="FoliaAudioResponseOff.Content" xml:space="preserve"><value>Off</value></data>
+  <data name="FoliaAudioResponseSoft.Content" xml:space="preserve"><value>Soft</value></data>
+  <data name="FoliaAudioResponseStandard.Content" xml:space="preserve"><value>Standard</value></data>
+  <data name="FoliaAudioResponseStrong.Content" xml:space="preserve"><value>Strong</value></data>
+  <data name="FoliaCameraMotion.Header" xml:space="preserve"><value>Camera motion</value></data>
+  <data name="FoliaCameraMotion.Description" xml:space="preserve"><value>Adjust camera movement and section transitions in Tempera and Sonnet.</value></data>
+  <data name="FoliaCameraMotionFull.Content" xml:space="preserve"><value>Full</value></data>
+  <data name="FoliaCameraMotionReduced.Content" xml:space="preserve"><value>Reduced</value></data>
+  <data name="FoliaPresetCustom.Content" xml:space="preserve"><value>Custom</value></data>
   <data name="FoliaBackgroundSection.Text" xml:space="preserve"><value>Background mode settings</value></data>
   <data name="FoliaFontSection.Text" xml:space="preserve"><value>Lyric font</value></data>
   <data name="FoliaSourceSection.Text" xml:space="preserve"><value>Lyrics source</value></data>
@@ -546,15 +558,16 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaSonnetDecorations.Header" xml:space="preserve"><value>Floating decorations</value></data>
   <data name="FoliaSonnetGuides.Header" xml:space="preserve"><value>Text guides</value></data>
   <data name="FoliaSonnetFrame.Header" xml:space="preserve"><value>Viewport frame</value></data>
-  <data name="FoliaSonnetTransitions.Header" xml:space="preserve"><value>Shot and paragraph transitions</value></data>
+  <data name="FoliaSonnetTransitions.Header" xml:space="preserve"><value>Sonnet camera and section transitions</value></data>
   <data name="FoliaSonnetPostProcess.Header" xml:space="preserve"><value>Film and lens post processing</value></data>
-  <data name="FoliaRealtimeMotion.Header" xml:space="preserve"><value>Realtime motion</value></data>
+  <data name="FoliaRealtimeMotion.Header" xml:space="preserve"><value>Enhanced audio motion</value></data>
   <data name="FoliaSonnetMotionStrength.Header" xml:space="preserve"><value>Lens punch and tear strength</value></data>
   <data name="FoliaDioramaSettings.Header" xml:space="preserve"><value>Diorama settings</value></data>
   <data name="FoliaDioramaMotionStrength.Header" xml:space="preserve"><value>Ripple and word hop strength</value></data>
   <data name="FoliaPendoloSettings.Header" xml:space="preserve"><value>Pendolo settings</value></data>
+  <data name="FoliaPendoloSettings.Description" xml:space="preserve"><value>Turn on Enhanced audio motion to animate Pendolo in response to audio.</value></data>
   <data name="FoliaPendoloMotionStrength.Header" xml:space="preserve"><value>Drumhead motion and light strength</value></data>
-  <data name="FoliaRealtimeMotion.Description" xml:space="preserve"><value>Makes Common background shapes respond more strongly to the live loopback spectrum. Sonnet, Diorama, Pendolo, Hanabi and Metaphor also respond to audio transients. For modes with a strength control, 0 disables motion and 1 is the standard strength.</value></data>
+  <data name="FoliaRealtimeMotion.Description" xml:space="preserve"><value>Boosts spectrum-driven scaling in the Common background and enables audio transient effects in modes such as Sonnet, Diorama and Pendolo.</value></data>
   <data name="FoliaFumeSettings.Header" xml:space="preserve"><value>Fume settings</value></data>
   <data name="FoliaFumeGeometry.Header" xml:space="preserve"><value>Geometric background</value></data>
   <data name="FoliaFumeGeometryOpacity.Header" xml:space="preserve"><value>Geometry opacity</value></data>
@@ -568,7 +581,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaDioramaParticleScale.Header" xml:space="preserve"><value>Particle size</value></data>
   <data name="FoliaDioramaParticleGlow.Header" xml:space="preserve"><value>Particle glow</value></data>
   <data name="FoliaTemperaSettings.Header" xml:space="preserve"><value>Tempera settings</value></data>
-  <data name="FoliaTemperaTransitions.Header" xml:space="preserve"><value>Scene transitions</value></data>
+  <data name="FoliaTemperaTransitions.Header" xml:space="preserve"><value>Tempera camera transitions</value></data>
   <data name="FoliaTemperaBlocks.Header" xml:space="preserve"><value>Composition blocks</value></data>
   <data name="FoliaTemperaDecor.Header" xml:space="preserve"><value>Decorations</value></data>
   <data name="FoliaTemperaInversion.Header" xml:space="preserve"><value>Text inversion</value></data>
@@ -580,7 +593,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaTemperaLens.Header" xml:space="preserve"><value>Lens curvature</value></data>
   <data name="FoliaLumiereSettings.Header" xml:space="preserve"><value>Lumiere settings</value></data>
   <data name="FoliaLumiereLight.Header" xml:space="preserve"><value>Light intensity</value></data>
-  <data name="FoliaLumiereAudio.Header" xml:space="preserve"><value>Audio response</value></data>
+  <data name="FoliaLumiereAudio.Header" xml:space="preserve"><value>Audio response strength</value></data>
   <data name="FoliaLumiereFog.Header" xml:space="preserve"><value>Fog density</value></data>
   <data name="FoliaLumiereDarkField.Header" xml:space="preserve"><value>Dark field</value></data>
   <data name="FoliaLumiereBloom.Header" xml:space="preserve"><value>Graphics bloom</value></data>
@@ -596,6 +609,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaLumiereTextOnly.Header" xml:space="preserve"><value>Text only</value></data>
   <data name="FoliaLumiereThemeMix.Header" xml:space="preserve"><value>Theme color mix</value></data>
   <data name="FoliaLatentSettings.Header" xml:space="preserve"><value>Latent background settings</value></data>
+  <data name="FoliaLatentSettings.Description" xml:space="preserve"><value>Set Audio response to Custom to adjust beat response and audio-driven speeds.</value></data>
   <data name="FoliaLatentMesh.Header" xml:space="preserve"><value>Mesh gradient layer</value></data>
   <data name="FoliaLatentDither.Header" xml:space="preserve"><value>Dithering layer</value></data>
   <data name="FoliaLatentBeat.Header" xml:space="preserve"><value>Enhanced beat response</value></data>

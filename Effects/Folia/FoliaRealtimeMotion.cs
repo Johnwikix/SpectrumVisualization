@@ -6,6 +6,11 @@ namespace WinExSpectrumTest.Effects.Folia;
 /// <summary>Contains live band-onset envelopes, without claiming metrical beats or separated drum hits.</summary>
 internal readonly record struct FoliaMotionFrame(bool Active, float Onset, float Low, float Treble, float Sign, bool Triggered)
 {
+    internal float ResponseGain { get; init; } = 1;
+    internal float OnsetAmount => Onset * ResponseGain;
+    internal float LowAmount => Low * ResponseGain;
+
+    // Custom retains the historical mode-specific settings, including their original range.
     internal FoliaMotionFrame Scale(float strength) => strength <= 0 ? default
         : this with { Onset = Onset * strength, Low = Low * strength };
 }

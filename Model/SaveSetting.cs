@@ -2,8 +2,18 @@ using System.Text.Json.Serialization;
 
 namespace WinExSpectrumTest.Model
 {
-    public partial class SaveSetting
+    public partial class SaveSetting : IJsonOnDeserializing
     {
+        // A profile predating these options must keep the old renderer and defaults.
+        // JSON members present in the file override these fallbacks during deserialization.
+        void IJsonOnDeserializing.OnDeserializing()
+        {
+            FoliaAudioResponse = FoliaAudioResponse.Custom;
+            FoliaCameraMotion = FoliaCameraMotion.Custom;
+            FoliaSonnetPostProcess = false;
+            FoliaDioramaSoulActive = false;
+        }
+
         public string WindowName { get; set; } = "";
         public string? TargetDisplayId { get; set; }
 
@@ -29,7 +39,7 @@ namespace WinExSpectrumTest.Model
         /// <summary>Gets or sets whether sonnet: shot and paragraph transitions is enabled.</summary>
         public bool FoliaSonnetTransitions { get; set; } = true;
         /// <summary>Gets or sets whether sonnet: film and lens post processing is enabled.</summary>
-        public bool FoliaSonnetPostProcess { get; set; } = false;
+        public bool FoliaSonnetPostProcess { get; set; } = true;
         /// <summary>Whether Metaphor uses light ink on dark paper.</summary>
         public string FoliaMachiScene { get; set; } = "auto";
         public bool FoliaMachiMotion { get; set; }
@@ -58,6 +68,8 @@ namespace WinExSpectrumTest.Model
         public float FoliaPendoloMotionStrength { get; set; } = 1;
 
         public string FoliaLyricMode { get; set; } = "classic";
+        public FoliaAudioResponse FoliaAudioResponse { get; set; } = FoliaAudioResponse.Standard;
+        public FoliaCameraMotion FoliaCameraMotion { get; set; } = FoliaCameraMotion.Full;
         public bool FoliaCoverBackground { get; set; }
         public string FoliaBackground { get; set; } = "common";
         public string FoliaImageEffect { get; set; } = "dithering";

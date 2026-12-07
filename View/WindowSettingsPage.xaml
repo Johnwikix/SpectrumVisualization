@@ -732,10 +732,11 @@
                             x:Uid="FoliaStageSection"
                             Margin="0,10,0,10"
                             FontSize="16" />
-                        <controls:SettingsCard x:Uid="FoliaLyricsMode">
+                        <controls:SettingsCard x:Name="FoliaLyricsModeCard" x:Uid="FoliaLyricsMode">
                             <ComboBox
                                 Width="220"
                                 AutomationProperties.AutomationId="FoliaLyricMode"
+                                AutomationProperties.LabeledBy="{x:Bind FoliaLyricsModeCard}"
                                 SelectedValue="{x:Bind ViewModel.FoliaLyricMode, Mode=TwoWay}"
                                 SelectedValuePath="Tag">
                                 <ComboBoxItem x:Uid="FoliaOption_classic" Tag="classic" />
@@ -757,6 +758,847 @@
                                 <ComboBoxItem x:Uid="FoliaOption_wenflash" Tag="wenflash" />
                             </ComboBox>
                         </controls:SettingsCard>
+                        <controls:SettingsCard x:Name="FoliaAudioResponseCard" x:Uid="FoliaAudioResponse">
+                            <ComboBox
+                                Width="220"
+                                AutomationProperties.AutomationId="FoliaAudioResponse"
+                                AutomationProperties.LabeledBy="{x:Bind FoliaAudioResponseCard}"
+                                SelectedIndex="{x:Bind ViewModel.FoliaAudioResponseIndex, Mode=TwoWay}">
+                                <ComboBoxItem x:Uid="FoliaAudioResponseOff" />
+                                <ComboBoxItem x:Uid="FoliaAudioResponseSoft" />
+                                <ComboBoxItem x:Uid="FoliaAudioResponseStandard" />
+                                <ComboBoxItem x:Uid="FoliaAudioResponseStrong" />
+                                <ComboBoxItem x:Uid="FoliaPresetCustom" />
+                            </ComboBox>
+                        </controls:SettingsCard>
+                        <controls:SettingsCard
+                            x:Name="FoliaRealtimeMotionCard"
+                            x:Uid="FoliaRealtimeMotion"
+                            Visibility="{x:Bind ViewModel.IsFoliaAudioResponseCustom, Mode=OneWay}">
+                            <ToggleSwitch
+                                AutomationProperties.LabeledBy="{x:Bind FoliaRealtimeMotionCard}"
+                                IsOn="{x:Bind ViewModel.FoliaRealtimeMotion, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+                        <controls:SettingsCard x:Name="FoliaCameraMotionCard" x:Uid="FoliaCameraMotion">
+                            <ComboBox
+                                Width="220"
+                                AutomationProperties.AutomationId="FoliaCameraMotion"
+                                AutomationProperties.LabeledBy="{x:Bind FoliaCameraMotionCard}"
+                                SelectedIndex="{x:Bind ViewModel.FoliaCameraMotionIndex, Mode=TwoWay}">
+                                <ComboBoxItem x:Uid="FoliaCameraMotionFull" />
+                                <ComboBoxItem x:Uid="FoliaCameraMotionReduced" />
+                                <ComboBoxItem x:Uid="FoliaPresetCustom" />
+                            </ComboBox>
+                        </controls:SettingsCard>
+                        <controls:SettingsCard
+                            x:Name="FoliaTemperaTransitionsCard"
+                            x:Uid="FoliaTemperaTransitions"
+                            Visibility="{x:Bind ViewModel.ShowFoliaTemperaCameraSettings, Mode=OneWay}">
+                            <ToggleSwitch
+                                AutomationProperties.LabeledBy="{x:Bind FoliaTemperaTransitionsCard}"
+                                IsOn="{x:Bind ViewModel.FoliaTemperaTransitions, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+                        <controls:SettingsCard
+                            x:Name="FoliaSonnetTransitionsCard"
+                            x:Uid="FoliaSonnetTransitions"
+                            Visibility="{x:Bind ViewModel.ShowFoliaSonnetCameraSettings, Mode=OneWay}">
+                            <ToggleSwitch
+                                AutomationProperties.LabeledBy="{x:Bind FoliaSonnetTransitionsCard}"
+                                IsOn="{x:Bind ViewModel.FoliaSonnetTransitions, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+                        <TextBlock
+                            x:Uid="FoliaLyricModeSection"
+                            Margin="0,20,0,10"
+                            AutomationProperties.HeadingLevel="Level2"
+                            FontSize="16"
+                            Visibility="{x:Bind ViewModel.HasFoliaModeSettings, Mode=OneWay}" />
+                        <controls:SettingsExpander
+                            x:Name="FoliaFumeModeSettings"
+                            x:Uid="FoliaFumeSettings"
+                            Visibility="{x:Bind ViewModel.IsFoliaFumeMode, Mode=OneWay}"
+                            IsExpanded="False">
+                            <controls:SettingsExpander.Items>
+                                <controls:SettingsCard x:Name="FoliaFumeGeometryCard" x:Uid="FoliaFumeGeometry">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaFumeGeometryCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaFumeGeometry, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard
+                                    x:Name="FoliaFumeGeometryOpacityCard"
+                                    x:Uid="FoliaFumeGeometryOpacity"
+                                    IsEnabled="{x:Bind ViewModel.FoliaFumeGeometry, Mode=OneWay}">
+                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            TextAlignment="Right"
+                                            Style="{StaticResource BodyTextBlockStyle}"
+                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaFumeGeometryOpacitySlider.Value), Mode=OneWay}" />
+                                        <Slider
+                                            x:Name="FoliaFumeGeometryOpacitySlider"
+                                            Grid.Column="1"
+                                            Style="{StaticResource FoliaSliderStyle}"
+                                            Maximum="1"
+                                            Minimum="0"
+                                            SmallChange="0.01"
+                                            LargeChange="0.1"
+                                            StepFrequency="0.01"
+                                            AutomationProperties.LabeledBy="{x:Bind FoliaFumeGeometryOpacityCard}"
+                                            Value="{x:Bind ViewModel.FoliaFumeGeometryOpacity, Mode=TwoWay}" />
+                                    </Grid>
+                                </controls:SettingsCard>
+                                <controls:SettingsCard x:Name="FoliaFumeGlowCard" x:Uid="FoliaFumeGlow">
+                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            TextAlignment="Right"
+                                            Style="{StaticResource BodyTextBlockStyle}"
+                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaFumeGlowSlider.Value), Mode=OneWay}" />
+                                        <Slider
+                                            x:Name="FoliaFumeGlowSlider"
+                                            Grid.Column="1"
+                                            Style="{StaticResource FoliaSliderStyle}"
+                                            Maximum="2"
+                                            Minimum="0"
+                                            SmallChange="0.05"
+                                            LargeChange="0.25"
+                                            StepFrequency="0.05"
+                                            AutomationProperties.LabeledBy="{x:Bind FoliaFumeGlowCard}"
+                                            Value="{x:Bind ViewModel.FoliaFumeGlow, Mode=TwoWay}" />
+                                    </Grid>
+                                </controls:SettingsCard>
+                            </controls:SettingsExpander.Items>
+                        </controls:SettingsExpander>
+                        <controls:SettingsExpander
+                            x:Name="FoliaTemperaModeSettings"
+                            x:Uid="FoliaTemperaSettings"
+                            Visibility="{x:Bind ViewModel.IsFoliaTemperaMode, Mode=OneWay}"
+                            IsExpanded="False">
+                            <controls:SettingsExpander.Items>
+                                <controls:SettingsCard x:Name="FoliaTemperaInversionCard" x:Uid="FoliaTemperaInversion">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaTemperaInversionCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaTemperaInversion, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard x:Name="FoliaTemperaPostProcessCard" x:Uid="FoliaTemperaPostProcess">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaTemperaPostProcessCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaTemperaPostProcess, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard x:Name="FoliaTemperaBlocksCard" x:Uid="FoliaTemperaBlocks">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaTemperaBlocksCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaTemperaBlocks, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard x:Name="FoliaTemperaDecorCard" x:Uid="FoliaTemperaDecor">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaTemperaDecorCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaTemperaDecor, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                            </controls:SettingsExpander.Items>
+                            <controls:SettingsExpander.ItemsFooter>
+                                <controls:SettingsExpander x:Uid="FoliaAdvancedModeSettings" IsExpanded="False">
+                                    <controls:SettingsExpander.Items>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaTemperaGrainCard"
+                                            x:Uid="FoliaTemperaGrain"
+                                            IsEnabled="{x:Bind ViewModel.FoliaTemperaPostProcess, Mode=OneWay}">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaTemperaGrainSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaTemperaGrainSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="1"
+                                                    Minimum="0"
+                                                    SmallChange="0.01"
+                                                    LargeChange="0.1"
+                                                    StepFrequency="0.01"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaTemperaGrainCard}"
+                                                    Value="{x:Bind ViewModel.FoliaTemperaGrain, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaTemperaContrastCard"
+                                            x:Uid="FoliaTemperaContrast"
+                                            IsEnabled="{x:Bind ViewModel.FoliaTemperaPostProcess, Mode=OneWay}">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaTemperaContrastSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaTemperaContrastSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="1"
+                                                    Minimum="0"
+                                                    SmallChange="0.01"
+                                                    LargeChange="0.1"
+                                                    StepFrequency="0.01"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaTemperaContrastCard}"
+                                                    Value="{x:Bind ViewModel.FoliaTemperaContrast, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaTemperaRgbShiftCard"
+                                            x:Uid="FoliaTemperaRgbShift"
+                                            IsEnabled="{x:Bind ViewModel.FoliaTemperaPostProcess, Mode=OneWay}">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaTemperaRgbShiftSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaTemperaRgbShiftSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="1"
+                                                    Minimum="0"
+                                                    SmallChange="0.01"
+                                                    LargeChange="0.1"
+                                                    StepFrequency="0.01"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaTemperaRgbShiftCard}"
+                                                    Value="{x:Bind ViewModel.FoliaTemperaRgbShift, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaTemperaVignetteCard"
+                                            x:Uid="FoliaTemperaVignette"
+                                            IsEnabled="{x:Bind ViewModel.FoliaTemperaPostProcess, Mode=OneWay}">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaTemperaVignetteSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaTemperaVignetteSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="2"
+                                                    Minimum="0"
+                                                    SmallChange="0.05"
+                                                    LargeChange="0.25"
+                                                    StepFrequency="0.05"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaTemperaVignetteCard}"
+                                                    Value="{x:Bind ViewModel.FoliaTemperaVignette, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaTemperaLensCard"
+                                            x:Uid="FoliaTemperaLens"
+                                            IsEnabled="{x:Bind ViewModel.FoliaTemperaPostProcess, Mode=OneWay}">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaTemperaLensSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaTemperaLensSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="2"
+                                                    Minimum="0"
+                                                    SmallChange="0.05"
+                                                    LargeChange="0.25"
+                                                    StepFrequency="0.05"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaTemperaLensCard}"
+                                                    Value="{x:Bind ViewModel.FoliaTemperaLens, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                    </controls:SettingsExpander.Items>
+                                </controls:SettingsExpander>
+                            </controls:SettingsExpander.ItemsFooter>
+                        </controls:SettingsExpander>
+                        <controls:SettingsExpander
+                            x:Name="FoliaLumiereModeSettings"
+                            x:Uid="FoliaLumiereSettings"
+                            Visibility="{x:Bind ViewModel.IsFoliaLumiereMode, Mode=OneWay}"
+                            IsExpanded="False">
+                            <controls:SettingsExpander.Items>
+                                <controls:SettingsCard x:Name="FoliaLumiereTextOnlyCard" x:Uid="FoliaLumiereTextOnly">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaLumiereTextOnlyCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaLumiereTextOnly, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard x:Name="FoliaLumiereLightCard" x:Uid="FoliaLumiereLight">
+                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            TextAlignment="Right"
+                                            Style="{StaticResource BodyTextBlockStyle}"
+                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereLightSlider.Value), Mode=OneWay}" />
+                                        <Slider
+                                            x:Name="FoliaLumiereLightSlider"
+                                            Grid.Column="1"
+                                            Style="{StaticResource FoliaSliderStyle}"
+                                            Maximum="2"
+                                            Minimum="0.3"
+                                            SmallChange="0.05"
+                                            LargeChange="0.25"
+                                            StepFrequency="0.05"
+                                            AutomationProperties.LabeledBy="{x:Bind FoliaLumiereLightCard}"
+                                            Value="{x:Bind ViewModel.FoliaLumiereLight, Mode=TwoWay}" />
+                                    </Grid>
+                                </controls:SettingsCard>
+                                <controls:SettingsCard x:Name="FoliaLumiereTrailsCard" x:Uid="FoliaLumiereTrails">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaLumiereTrailsCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaLumiereTrails, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                            </controls:SettingsExpander.Items>
+                            <controls:SettingsExpander.ItemsFooter>
+                                <controls:SettingsExpander x:Uid="FoliaAdvancedModeSettings" IsExpanded="False">
+                                    <controls:SettingsExpander.Items>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaLumiereAudioCard"
+                                            x:Uid="FoliaLumiereAudio"
+                                            Visibility="{x:Bind ViewModel.IsFoliaAudioResponseCustom, Mode=OneWay}">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereAudioSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaLumiereAudioSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="2"
+                                                    Minimum="0"
+                                                    SmallChange="0.05"
+                                                    LargeChange="0.25"
+                                                    StepFrequency="0.05"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaLumiereAudioCard}"
+                                                    Value="{x:Bind ViewModel.FoliaLumiereAudio, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaLumiereFogCard"
+                                            x:Uid="FoliaLumiereFog"
+                                            IsEnabled="{x:Bind ViewModel.CanAdjustFoliaLumiereScenery, Mode=OneWay}">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereFogSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaLumiereFogSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="2"
+                                                    Minimum="0"
+                                                    SmallChange="0.05"
+                                                    LargeChange="0.25"
+                                                    StepFrequency="0.05"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaLumiereFogCard}"
+                                                    Value="{x:Bind ViewModel.FoliaLumiereFog, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard x:Name="FoliaLumiereDarkFieldCard" x:Uid="FoliaLumiereDarkField">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereDarkFieldSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaLumiereDarkFieldSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="1"
+                                                    Minimum="0"
+                                                    SmallChange="0.01"
+                                                    LargeChange="0.1"
+                                                    StepFrequency="0.01"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaLumiereDarkFieldCard}"
+                                                    Value="{x:Bind ViewModel.FoliaLumiereDarkField, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaLumiereBloomCard"
+                                            x:Uid="FoliaLumiereBloom"
+                                            IsEnabled="{x:Bind ViewModel.CanAdjustFoliaLumiereScenery, Mode=OneWay}">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereBloomSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaLumiereBloomSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="2"
+                                                    Minimum="0"
+                                                    SmallChange="0.05"
+                                                    LargeChange="0.25"
+                                                    StepFrequency="0.05"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaLumiereBloomCard}"
+                                                    Value="{x:Bind ViewModel.FoliaLumiereBloom, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard x:Name="FoliaLumiereTextBloomCard" x:Uid="FoliaLumiereTextBloom">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereTextBloomSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaLumiereTextBloomSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="2"
+                                                    Minimum="0"
+                                                    SmallChange="0.05"
+                                                    LargeChange="0.25"
+                                                    StepFrequency="0.05"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaLumiereTextBloomCard}"
+                                                    Value="{x:Bind ViewModel.FoliaLumiereTextBloom, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard x:Name="FoliaLumiereUnlitOpacityCard" x:Uid="FoliaLumiereUnlitOpacity">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereUnlitOpacitySlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaLumiereUnlitOpacitySlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum=".6"
+                                                    Minimum=".05"
+                                                    SmallChange="0.01"
+                                                    LargeChange="0.1"
+                                                    StepFrequency="0.01"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaLumiereUnlitOpacityCard}"
+                                                    Value="{x:Bind ViewModel.FoliaLumiereUnlitOpacity, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaLumiereMotesCard"
+                                            x:Uid="FoliaLumiereMotes"
+                                            IsEnabled="{x:Bind ViewModel.CanAdjustFoliaLumiereScenery, Mode=OneWay}">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereMotesSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaLumiereMotesSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="2"
+                                                    Minimum="0"
+                                                    SmallChange="0.05"
+                                                    LargeChange="0.25"
+                                                    StepFrequency="0.05"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaLumiereMotesCard}"
+                                                    Value="{x:Bind ViewModel.FoliaLumiereMotes, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaLumiereEchoCard"
+                                            x:Uid="FoliaLumiereEcho"
+                                            IsEnabled="{x:Bind ViewModel.CanAdjustFoliaLumiereScenery, Mode=OneWay}">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereEchoSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaLumiereEchoSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="2"
+                                                    Minimum="0"
+                                                    SmallChange="0.05"
+                                                    LargeChange="0.25"
+                                                    StepFrequency="0.05"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaLumiereEchoCard}"
+                                                    Value="{x:Bind ViewModel.FoliaLumiereEcho, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaLumiereDecayCard"
+                                            x:Uid="FoliaLumiereDecay"
+                                            IsEnabled="{x:Bind ViewModel.FoliaLumiereTrails, Mode=OneWay}">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereDecaySlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaLumiereDecaySlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="2"
+                                                    Minimum="0"
+                                                    SmallChange="0.05"
+                                                    LargeChange="0.25"
+                                                    StepFrequency="0.05"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaLumiereDecayCard}"
+                                                    Value="{x:Bind ViewModel.FoliaLumiereDecay, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaLumiereLineArtCard"
+                                            x:Uid="FoliaLumiereLineArt"
+                                            IsEnabled="{x:Bind ViewModel.CanAdjustFoliaLumiereScenery, Mode=OneWay}">
+                                            <ToggleSwitch
+                                                AutomationProperties.LabeledBy="{x:Bind FoliaLumiereLineArtCard}"
+                                                IsOn="{x:Bind ViewModel.FoliaLumiereLineArt, Mode=TwoWay}" />
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaLumiereFrontBokehCard"
+                                            x:Uid="FoliaLumiereFrontBokeh"
+                                            IsEnabled="{x:Bind ViewModel.CanAdjustFoliaLumiereScenery, Mode=OneWay}">
+                                            <ToggleSwitch
+                                                AutomationProperties.LabeledBy="{x:Bind FoliaLumiereFrontBokehCard}"
+                                                IsOn="{x:Bind ViewModel.FoliaLumiereFrontBokeh, Mode=TwoWay}" />
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard x:Name="FoliaLumiereFrameCard" x:Uid="FoliaLumiereFrame">
+                                            <ToggleSwitch
+                                                AutomationProperties.LabeledBy="{x:Bind FoliaLumiereFrameCard}"
+                                                IsOn="{x:Bind ViewModel.FoliaLumiereFrame, Mode=TwoWay}" />
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard x:Name="FoliaLumiereThemeMixCard" x:Uid="FoliaLumiereThemeMix">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereThemeMixSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaLumiereThemeMixSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="1"
+                                                    Minimum="0"
+                                                    SmallChange="0.01"
+                                                    LargeChange="0.1"
+                                                    StepFrequency="0.01"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaLumiereThemeMixCard}"
+                                                    Value="{x:Bind ViewModel.FoliaLumiereThemeMix, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                    </controls:SettingsExpander.Items>
+                                </controls:SettingsExpander>
+                            </controls:SettingsExpander.ItemsFooter>
+                        </controls:SettingsExpander>
+                        <controls:SettingsExpander
+                            x:Name="FoliaSonnetModeSettings"
+                            x:Uid="FoliaSonnetSettings"
+                            Visibility="{x:Bind ViewModel.IsFoliaSonnetMode, Mode=OneWay}"
+                            IsExpanded="False">
+                            <controls:SettingsExpander.Items>
+                                <controls:SettingsCard x:Name="FoliaSonnetPostProcessCard" x:Uid="FoliaSonnetPostProcess">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaSonnetPostProcessCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaSonnetPostProcess, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard x:Name="FoliaSonnetBackgroundMgCard" x:Uid="FoliaSonnetBackgroundMg">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaSonnetBackgroundMgCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaSonnetBackgroundMg, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard x:Name="FoliaSonnetFrameCard" x:Uid="FoliaSonnetFrame">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaSonnetFrameCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaSonnetFrame, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard x:Name="FoliaSonnetDecorationsCard" x:Uid="FoliaSonnetDecorations">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaSonnetDecorationsCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaSonnetDecorations, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                            </controls:SettingsExpander.Items>
+                            <controls:SettingsExpander.ItemsFooter>
+                                <controls:SettingsExpander x:Uid="FoliaAdvancedModeSettings" IsExpanded="False">
+                                    <controls:SettingsExpander.Items>
+                                        <controls:SettingsCard x:Name="FoliaSonnetFixedGeometryCard" x:Uid="FoliaSonnetFixedGeometry">
+                                            <ToggleSwitch
+                                                AutomationProperties.LabeledBy="{x:Bind FoliaSonnetFixedGeometryCard}"
+                                                IsOn="{x:Bind ViewModel.FoliaSonnetFixedGeometry, Mode=TwoWay}" />
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard x:Name="FoliaSonnetGuidesCard" x:Uid="FoliaSonnetGuides">
+                                            <ToggleSwitch
+                                                AutomationProperties.LabeledBy="{x:Bind FoliaSonnetGuidesCard}"
+                                                IsOn="{x:Bind ViewModel.FoliaSonnetGuides, Mode=TwoWay}" />
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaSonnetMotionStrengthCard"
+                                            x:Uid="FoliaSonnetMotionStrength"
+                                            Visibility="{x:Bind ViewModel.IsFoliaAudioResponseCustom, Mode=OneWay}"
+                                            IsEnabled="{x:Bind ViewModel.CanAdjustFoliaStageAudio, Mode=OneWay}">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaSonnetMotionStrengthSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaSonnetMotionStrengthSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="2"
+                                                    Minimum="0"
+                                                    SmallChange="0.05"
+                                                    LargeChange="0.25"
+                                                    StepFrequency="0.05"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaSonnetMotionStrengthCard}"
+                                                    Value="{x:Bind ViewModel.FoliaSonnetMotionStrength, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                    </controls:SettingsExpander.Items>
+                                </controls:SettingsExpander>
+                            </controls:SettingsExpander.ItemsFooter>
+                        </controls:SettingsExpander>
+                        <controls:SettingsExpander
+                            x:Name="FoliaDioramaModeSettings"
+                            x:Uid="FoliaDioramaSettings"
+                            Visibility="{x:Bind ViewModel.IsFoliaDioramaMode, Mode=OneWay}"
+                            IsExpanded="False">
+                            <controls:SettingsExpander.Items>
+                                <controls:SettingsCard x:Name="FoliaDioramaSoulCard" x:Uid="FoliaDioramaSoul">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaDioramaSoulCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaDioramaSoul, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard
+                                    x:Name="FoliaDioramaSoulActiveCard"
+                                    x:Uid="FoliaDioramaSoulActive"
+                                    IsEnabled="{x:Bind ViewModel.FoliaDioramaSoul, Mode=OneWay}">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaDioramaSoulActiveCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaDioramaSoulActive, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard x:Name="FoliaDioramaGlowCard" x:Uid="FoliaDioramaGlow">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaDioramaGlowCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaDioramaGlow, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard x:Name="FoliaDioramaGradientCard" x:Uid="FoliaDioramaGradient">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaDioramaGradientCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaDioramaGradient, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                            </controls:SettingsExpander.Items>
+                            <controls:SettingsExpander.ItemsFooter>
+                                <controls:SettingsExpander x:Uid="FoliaAdvancedModeSettings" IsExpanded="False">
+                                    <controls:SettingsExpander.Items>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaDioramaSoulStrengthCard"
+                                            x:Uid="FoliaDioramaSoulStrength"
+                                            IsEnabled="{x:Bind ViewModel.FoliaDioramaSoul, Mode=OneWay}">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaDioramaSoulStrengthSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaDioramaSoulStrengthSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="1.5"
+                                                    Minimum="0"
+                                                    SmallChange="0.05"
+                                                    LargeChange="0.25"
+                                                    StepFrequency="0.05"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaDioramaSoulStrengthCard}"
+                                                    Value="{x:Bind ViewModel.FoliaDioramaSoulStrength, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaDioramaGlowStrengthCard"
+                                            x:Uid="FoliaDioramaGlowStrength"
+                                            IsEnabled="{x:Bind ViewModel.FoliaDioramaGlow, Mode=OneWay}">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaDioramaGlowStrengthSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaDioramaGlowStrengthSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="1.5"
+                                                    Minimum="0"
+                                                    SmallChange="0.05"
+                                                    LargeChange="0.25"
+                                                    StepFrequency="0.05"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaDioramaGlowStrengthCard}"
+                                                    Value="{x:Bind ViewModel.FoliaDioramaGlowStrength, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard x:Name="FoliaDioramaParticleScaleCard" x:Uid="FoliaDioramaParticleScale">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaDioramaParticleScaleSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaDioramaParticleScaleSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="3"
+                                                    Minimum="0.25"
+                                                    SmallChange="0.05"
+                                                    LargeChange="0.25"
+                                                    StepFrequency="0.05"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaDioramaParticleScaleCard}"
+                                                    Value="{x:Bind ViewModel.FoliaDioramaParticleScale, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard x:Name="FoliaDioramaParticleGlowCard" x:Uid="FoliaDioramaParticleGlow">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaDioramaParticleGlowSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaDioramaParticleGlowSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="2"
+                                                    Minimum="0"
+                                                    SmallChange="0.05"
+                                                    LargeChange="0.25"
+                                                    StepFrequency="0.05"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaDioramaParticleGlowCard}"
+                                                    Value="{x:Bind ViewModel.FoliaDioramaParticleGlow, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                        <controls:SettingsCard
+                                            x:Name="FoliaDioramaMotionStrengthCard"
+                                            x:Uid="FoliaDioramaMotionStrength"
+                                            Visibility="{x:Bind ViewModel.IsFoliaAudioResponseCustom, Mode=OneWay}"
+                                            IsEnabled="{x:Bind ViewModel.CanAdjustFoliaStageAudio, Mode=OneWay}">
+                                            <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    TextAlignment="Right"
+                                                    Style="{StaticResource BodyTextBlockStyle}"
+                                                    Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaDioramaMotionStrengthSlider.Value), Mode=OneWay}" />
+                                                <Slider
+                                                    x:Name="FoliaDioramaMotionStrengthSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource FoliaSliderStyle}"
+                                                    Maximum="2"
+                                                    Minimum="0"
+                                                    SmallChange="0.05"
+                                                    LargeChange="0.25"
+                                                    StepFrequency="0.05"
+                                                    AutomationProperties.LabeledBy="{x:Bind FoliaDioramaMotionStrengthCard}"
+                                                    Value="{x:Bind ViewModel.FoliaDioramaMotionStrength, Mode=TwoWay}" />
+                                            </Grid>
+                                        </controls:SettingsCard>
+                                    </controls:SettingsExpander.Items>
+                                </controls:SettingsExpander>
+                            </controls:SettingsExpander.ItemsFooter>
+                        </controls:SettingsExpander>
+                        <controls:SettingsExpander
+                            x:Name="FoliaPendoloModeSettings"
+                            x:Uid="FoliaPendoloSettings"
+                            Visibility="{x:Bind ViewModel.ShowFoliaPendoloSettings, Mode=OneWay}"
+                            IsExpanded="False">
+                            <controls:SettingsExpander.Items>
+                                <controls:SettingsCard
+                                    x:Name="FoliaPendoloMotionStrengthCard"
+                                    x:Uid="FoliaPendoloMotionStrength"
+                                    IsEnabled="{x:Bind ViewModel.CanAdjustFoliaStageAudio, Mode=OneWay}">
+                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            TextAlignment="Right"
+                                            Style="{StaticResource BodyTextBlockStyle}"
+                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaPendoloMotionStrengthSlider.Value), Mode=OneWay}" />
+                                        <Slider
+                                            x:Name="FoliaPendoloMotionStrengthSlider"
+                                            Grid.Column="1"
+                                            Style="{StaticResource FoliaSliderStyle}"
+                                            Maximum="2"
+                                            Minimum="0"
+                                            SmallChange="0.05"
+                                            LargeChange="0.25"
+                                            StepFrequency="0.05"
+                                            AutomationProperties.LabeledBy="{x:Bind FoliaPendoloMotionStrengthCard}"
+                                            Value="{x:Bind ViewModel.FoliaPendoloMotionStrength, Mode=TwoWay}" />
+                                    </Grid>
+                                </controls:SettingsCard>
+                            </controls:SettingsExpander.Items>
+                        </controls:SettingsExpander>
+                        <controls:SettingsExpander
+                            x:Name="FoliaMetaphorModeSettings"
+                            x:Uid="FoliaMetaphorSettings"
+                            Visibility="{x:Bind ViewModel.IsFoliaMetaphorMode, Mode=OneWay}"
+                            IsExpanded="False">
+                            <controls:SettingsExpander.Items>
+                                <controls:SettingsCard x:Name="FoliaMetaphorNegativeCard" x:Uid="FoliaMetaphorNegative">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaMetaphorNegativeCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaMetaphorNegative, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                            </controls:SettingsExpander.Items>
+                        </controls:SettingsExpander>
+                        <controls:SettingsExpander
+                            x:Name="FoliaNebbiaModeSettings"
+                            x:Uid="FoliaNebbiaSettings"
+                            Visibility="{x:Bind ViewModel.IsFoliaNebbiaMode, Mode=OneWay}"
+                            IsExpanded="False">
+                            <controls:SettingsExpander.Items>
+                                <controls:SettingsCard x:Name="FoliaNebbiaBehindCard" x:Uid="FoliaNebbiaBehind">
+                                    <ComboBox AutomationProperties.LabeledBy="{x:Bind FoliaNebbiaBehindCard}" Width="220" SelectedValuePath="Tag" SelectedValue="{x:Bind ViewModel.FoliaNebbiaBehind, Mode=TwoWay}">
+                                        <ComboBoxItem x:Uid="FoliaNebbiaBehind_night" Tag="night" />
+                                        <ComboBoxItem x:Uid="FoliaNebbiaBehind_aquarium" Tag="aquarium" />
+                                        <ComboBoxItem x:Uid="FoliaNebbiaBehind_backdrop" Tag="backdrop" />
+                                    </ComboBox>
+                                </controls:SettingsCard>
+                                <controls:SettingsCard x:Name="FoliaNebbiaGlassCard" x:Uid="FoliaNebbiaGlass">
+                                    <ComboBox AutomationProperties.LabeledBy="{x:Bind FoliaNebbiaGlassCard}" Width="220" SelectedValuePath="Tag" SelectedValue="{x:Bind ViewModel.FoliaNebbiaGlass, Mode=TwoWay}">
+                                        <ComboBoxItem x:Uid="FoliaNebbiaGlass_rain" Tag="rain" />
+                                        <ComboBoxItem x:Uid="FoliaNebbiaGlass_dew" Tag="dew" />
+                                        <ComboBoxItem x:Uid="FoliaNebbiaGlass_snow" Tag="snow" />
+                                    </ComboBox>
+                                </controls:SettingsCard>
+                            </controls:SettingsExpander.Items>
+                        </controls:SettingsExpander>
+                        <controls:SettingsExpander
+                            x:Name="FoliaWenflashModeSettings"
+                            x:Uid="FoliaWenflashSettings"
+                            Visibility="{x:Bind ViewModel.IsFoliaWenflashMode, Mode=OneWay}"
+                            IsExpanded="False">
+                            <controls:SettingsExpander.Items>
+                                <controls:SettingsCard x:Name="FoliaWenflashMonochromeCard" x:Uid="FoliaWenflashMonochrome">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaWenflashMonochromeCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaWenflashMonochrome, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard x:Name="FoliaWenflashLetterboxCard" x:Uid="FoliaWenflashLetterbox">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaWenflashLetterboxCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaWenflashLetterbox, Mode=TwoWay}" />
+                                </controls:SettingsCard>
+                            </controls:SettingsExpander.Items>
+                        </controls:SettingsExpander>
                         <controls:SettingsExpander x:Uid="FoliaThemeSettings" IsExpanded="False">
                             <controls:SettingsExpander.Items>
                                 <controls:SettingsCard x:Uid="FoliaThemeSource">
@@ -812,654 +1654,6 @@
                             <ToggleSwitch VerticalAlignment="Center" IsOn="{x:Bind ViewModel.FoliaCoverBackground, Mode=TwoWay}" />
                         </controls:SettingsCard>
                         <TextBlock
-                            x:Uid="FoliaLyricModeSection"
-                            Margin="0,20,0,10"
-                            FontSize="16" />
-                        <controls:SettingsExpander
-                            x:Uid="FoliaFumeSettings"
-                            IsExpanded="False">
-                            <controls:SettingsExpander.Items>
-                                <controls:SettingsCard x:Uid="FoliaFumeGeometry">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaFumeGeometry, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaFumeGeometryOpacityCard" x:Uid="FoliaFumeGeometryOpacity">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaFumeGeometryOpacitySlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaFumeGeometryOpacitySlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="1"
-                                            Minimum="0"
-                                            SmallChange="0.01"
-                                            LargeChange="0.1"
-                                            StepFrequency="0.01"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaFumeGeometryOpacityCard}"
-                                            Value="{x:Bind ViewModel.FoliaFumeGeometryOpacity, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaFumeGlowCard" x:Uid="FoliaFumeGlow">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaFumeGlowSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaFumeGlowSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="2"
-                                            Minimum="0"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaFumeGlowCard}"
-                                            Value="{x:Bind ViewModel.FoliaFumeGlow, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                            </controls:SettingsExpander.Items>
-                        </controls:SettingsExpander>
-                        <controls:SettingsExpander
-                            x:Uid="FoliaTemperaSettings"
-                            IsExpanded="False">
-                            <controls:SettingsExpander.Items>
-                                <controls:SettingsCard x:Uid="FoliaTemperaTransitions">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaTemperaTransitions, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaTemperaBlocks">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaTemperaBlocks, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaTemperaDecor">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaTemperaDecor, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaTemperaInversion">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaTemperaInversion, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaTemperaPostProcess">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaTemperaPostProcess, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaTemperaGrainCard" x:Uid="FoliaTemperaGrain">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaTemperaGrainSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaTemperaGrainSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="1"
-                                            Minimum="0"
-                                            SmallChange="0.01"
-                                            LargeChange="0.1"
-                                            StepFrequency="0.01"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaTemperaGrainCard}"
-                                            Value="{x:Bind ViewModel.FoliaTemperaGrain, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaTemperaContrastCard" x:Uid="FoliaTemperaContrast">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaTemperaContrastSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaTemperaContrastSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="1"
-                                            Minimum="0"
-                                            SmallChange="0.01"
-                                            LargeChange="0.1"
-                                            StepFrequency="0.01"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaTemperaContrastCard}"
-                                            Value="{x:Bind ViewModel.FoliaTemperaContrast, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaTemperaRgbShiftCard" x:Uid="FoliaTemperaRgbShift">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaTemperaRgbShiftSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaTemperaRgbShiftSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="1"
-                                            Minimum="0"
-                                            SmallChange="0.01"
-                                            LargeChange="0.1"
-                                            StepFrequency="0.01"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaTemperaRgbShiftCard}"
-                                            Value="{x:Bind ViewModel.FoliaTemperaRgbShift, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaTemperaVignetteCard" x:Uid="FoliaTemperaVignette">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaTemperaVignetteSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaTemperaVignetteSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="2"
-                                            Minimum="0"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaTemperaVignetteCard}"
-                                            Value="{x:Bind ViewModel.FoliaTemperaVignette, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaTemperaLensCard" x:Uid="FoliaTemperaLens">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaTemperaLensSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaTemperaLensSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="2"
-                                            Minimum="0"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaTemperaLensCard}"
-                                            Value="{x:Bind ViewModel.FoliaTemperaLens, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                            </controls:SettingsExpander.Items>
-                        </controls:SettingsExpander>
-                        <controls:SettingsExpander
-                            x:Uid="FoliaLumiereSettings"
-                            IsExpanded="False">
-                            <controls:SettingsExpander.Items>
-                                <controls:SettingsCard x:Name="FoliaLumiereLightCard" x:Uid="FoliaLumiereLight">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereLightSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaLumiereLightSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="2"
-                                            Minimum="0.3"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaLumiereLightCard}"
-                                            Value="{x:Bind ViewModel.FoliaLumiereLight, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaLumiereAudioCard" x:Uid="FoliaLumiereAudio">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereAudioSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaLumiereAudioSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="2"
-                                            Minimum="0"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaLumiereAudioCard}"
-                                            Value="{x:Bind ViewModel.FoliaLumiereAudio, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaLumiereFogCard" x:Uid="FoliaLumiereFog">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereFogSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaLumiereFogSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="2"
-                                            Minimum="0"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaLumiereFogCard}"
-                                            Value="{x:Bind ViewModel.FoliaLumiereFog, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaLumiereDarkFieldCard" x:Uid="FoliaLumiereDarkField">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereDarkFieldSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaLumiereDarkFieldSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="1"
-                                            Minimum="0"
-                                            SmallChange="0.01"
-                                            LargeChange="0.1"
-                                            StepFrequency="0.01"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaLumiereDarkFieldCard}"
-                                            Value="{x:Bind ViewModel.FoliaLumiereDarkField, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaLumiereBloomCard" x:Uid="FoliaLumiereBloom">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereBloomSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaLumiereBloomSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="2"
-                                            Minimum="0"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaLumiereBloomCard}"
-                                            Value="{x:Bind ViewModel.FoliaLumiereBloom, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaLumiereTextBloomCard" x:Uid="FoliaLumiereTextBloom">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereTextBloomSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaLumiereTextBloomSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="2"
-                                            Minimum="0"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaLumiereTextBloomCard}"
-                                            Value="{x:Bind ViewModel.FoliaLumiereTextBloom, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaLumiereUnlitOpacityCard" x:Uid="FoliaLumiereUnlitOpacity">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereUnlitOpacitySlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaLumiereUnlitOpacitySlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum=".6"
-                                            Minimum=".05"
-                                            SmallChange="0.01"
-                                            LargeChange="0.1"
-                                            StepFrequency="0.01"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaLumiereUnlitOpacityCard}"
-                                            Value="{x:Bind ViewModel.FoliaLumiereUnlitOpacity, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaLumiereMotesCard" x:Uid="FoliaLumiereMotes">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereMotesSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaLumiereMotesSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="2"
-                                            Minimum="0"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaLumiereMotesCard}"
-                                            Value="{x:Bind ViewModel.FoliaLumiereMotes, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaLumiereEchoCard" x:Uid="FoliaLumiereEcho">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereEchoSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaLumiereEchoSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="2"
-                                            Minimum="0"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaLumiereEchoCard}"
-                                            Value="{x:Bind ViewModel.FoliaLumiereEcho, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaLumiereDecayCard" x:Uid="FoliaLumiereDecay">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereDecaySlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaLumiereDecaySlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="2"
-                                            Minimum="0"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaLumiereDecayCard}"
-                                            Value="{x:Bind ViewModel.FoliaLumiereDecay, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaLumiereLineArt">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaLumiereLineArt, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaLumiereFrontBokeh">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaLumiereFrontBokeh, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaLumiereTrails">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaLumiereTrails, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaLumiereFrame">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaLumiereFrame, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaLumiereTextOnly">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaLumiereTextOnly, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaLumiereThemeMixCard" x:Uid="FoliaLumiereThemeMix">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaLumiereThemeMixSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaLumiereThemeMixSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="1"
-                                            Minimum="0"
-                                            SmallChange="0.01"
-                                            LargeChange="0.1"
-                                            StepFrequency="0.01"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaLumiereThemeMixCard}"
-                                            Value="{x:Bind ViewModel.FoliaLumiereThemeMix, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                            </controls:SettingsExpander.Items>
-                        </controls:SettingsExpander>
-                        <controls:SettingsExpander
-                            x:Uid="FoliaSonnetSettings"
-                            IsExpanded="False">
-                            <controls:SettingsExpander.Items>
-                                <controls:SettingsCard x:Uid="FoliaSonnetBackgroundMg">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaSonnetBackgroundMg, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaSonnetFixedGeometry">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaSonnetFixedGeometry, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaSonnetDecorations">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaSonnetDecorations, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaSonnetGuides">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaSonnetGuides, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaSonnetFrame">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaSonnetFrame, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaSonnetTransitions">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaSonnetTransitions, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaSonnetPostProcess">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaSonnetPostProcess, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaSonnetMotionStrengthCard" x:Uid="FoliaSonnetMotionStrength">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaSonnetMotionStrengthSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaSonnetMotionStrengthSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="2"
-                                            Minimum="0"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaSonnetMotionStrengthCard}"
-                                            Value="{x:Bind ViewModel.FoliaSonnetMotionStrength, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                            </controls:SettingsExpander.Items>
-                        </controls:SettingsExpander>
-                        <controls:SettingsExpander
-                            x:Uid="FoliaDioramaSettings"
-                            IsExpanded="False">
-                            <controls:SettingsExpander.Items>
-                                <controls:SettingsCard x:Uid="FoliaDioramaSoul">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaDioramaSoul, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaDioramaSoulActive">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaDioramaSoulActive, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaDioramaSoulStrengthCard" x:Uid="FoliaDioramaSoulStrength">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaDioramaSoulStrengthSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaDioramaSoulStrengthSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="1.5"
-                                            Minimum="0"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaDioramaSoulStrengthCard}"
-                                            Value="{x:Bind ViewModel.FoliaDioramaSoulStrength, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaDioramaGlow">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaDioramaGlow, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaDioramaGlowStrengthCard" x:Uid="FoliaDioramaGlowStrength">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaDioramaGlowStrengthSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaDioramaGlowStrengthSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="1.5"
-                                            Minimum="0"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaDioramaGlowStrengthCard}"
-                                            Value="{x:Bind ViewModel.FoliaDioramaGlowStrength, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaDioramaGradient">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaDioramaGradient, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaDioramaParticleScaleCard" x:Uid="FoliaDioramaParticleScale">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaDioramaParticleScaleSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaDioramaParticleScaleSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="3"
-                                            Minimum="0.25"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaDioramaParticleScaleCard}"
-                                            Value="{x:Bind ViewModel.FoliaDioramaParticleScale, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaDioramaParticleGlowCard" x:Uid="FoliaDioramaParticleGlow">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaDioramaParticleGlowSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaDioramaParticleGlowSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="2"
-                                            Minimum="0"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaDioramaParticleGlowCard}"
-                                            Value="{x:Bind ViewModel.FoliaDioramaParticleGlow, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaDioramaMotionStrengthCard" x:Uid="FoliaDioramaMotionStrength">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaDioramaMotionStrengthSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaDioramaMotionStrengthSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="2"
-                                            Minimum="0"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaDioramaMotionStrengthCard}"
-                                            Value="{x:Bind ViewModel.FoliaDioramaMotionStrength, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                            </controls:SettingsExpander.Items>
-                        </controls:SettingsExpander>
-                        <controls:SettingsExpander
-                            x:Uid="FoliaPendoloSettings"
-                            IsExpanded="False">
-                            <controls:SettingsExpander.Items>
-                                <controls:SettingsCard x:Name="FoliaPendoloMotionStrengthCard" x:Uid="FoliaPendoloMotionStrength">
-                                    <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            TextAlignment="Right"
-                                            Style="{StaticResource BodyTextBlockStyle}"
-                                            Text="{x:Bind converters:SliderValueTextConverter.Format(FoliaPendoloMotionStrengthSlider.Value), Mode=OneWay}" />
-                                        <Slider
-                                            x:Name="FoliaPendoloMotionStrengthSlider"
-                                            Grid.Column="1"
-                                            Style="{StaticResource FoliaSliderStyle}"
-                                            Maximum="2"
-                                            Minimum="0"
-                                            SmallChange="0.05"
-                                            LargeChange="0.25"
-                                            StepFrequency="0.05"
-                                            AutomationProperties.LabeledBy="{x:Bind FoliaPendoloMotionStrengthCard}"
-                                            Value="{x:Bind ViewModel.FoliaPendoloMotionStrength, Mode=TwoWay}" />
-                                    </Grid>
-                                </controls:SettingsCard>
-                            </controls:SettingsExpander.Items>
-                        </controls:SettingsExpander>
-                        <controls:SettingsExpander x:Uid="FoliaMetaphorSettings" IsExpanded="False">
-                            <controls:SettingsExpander.Items>
-                                <controls:SettingsCard x:Uid="FoliaMetaphorNegative">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaMetaphorNegative, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                            </controls:SettingsExpander.Items>
-                        </controls:SettingsExpander>
-                        <controls:SettingsExpander x:Uid="FoliaNebbiaSettings" IsExpanded="False">
-                            <controls:SettingsExpander.Items>
-                                <controls:SettingsCard x:Uid="FoliaNebbiaBehind">
-                                    <ComboBox Width="220" SelectedValuePath="Tag" SelectedValue="{x:Bind ViewModel.FoliaNebbiaBehind, Mode=TwoWay}">
-                                        <ComboBoxItem x:Uid="FoliaNebbiaBehind_night" Tag="night" />
-                                        <ComboBoxItem x:Uid="FoliaNebbiaBehind_aquarium" Tag="aquarium" />
-                                        <ComboBoxItem x:Uid="FoliaNebbiaBehind_backdrop" Tag="backdrop" />
-                                    </ComboBox>
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaNebbiaGlass">
-                                    <ComboBox Width="220" SelectedValuePath="Tag" SelectedValue="{x:Bind ViewModel.FoliaNebbiaGlass, Mode=TwoWay}">
-                                        <ComboBoxItem x:Uid="FoliaNebbiaGlass_rain" Tag="rain" />
-                                        <ComboBoxItem x:Uid="FoliaNebbiaGlass_dew" Tag="dew" />
-                                        <ComboBoxItem x:Uid="FoliaNebbiaGlass_snow" Tag="snow" />
-                                    </ComboBox>
-                                </controls:SettingsCard>
-                            </controls:SettingsExpander.Items>
-                        </controls:SettingsExpander>
-                        <controls:SettingsExpander x:Uid="FoliaWenflashSettings" IsExpanded="False">
-                            <controls:SettingsExpander.Items>
-                                <controls:SettingsCard x:Name="FoliaWenflashMonochromeCard" x:Uid="FoliaWenflashMonochrome">
-                                    <ToggleSwitch
-                                        AutomationProperties.LabeledBy="{x:Bind FoliaWenflashMonochromeCard}"
-                                        IsOn="{x:Bind ViewModel.FoliaWenflashMonochrome, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaWenflashLetterboxCard" x:Uid="FoliaWenflashLetterbox">
-                                    <ToggleSwitch
-                                        AutomationProperties.LabeledBy="{x:Bind FoliaWenflashLetterboxCard}"
-                                        IsOn="{x:Bind ViewModel.FoliaWenflashLetterbox, Mode=TwoWay}" />
-                                </controls:SettingsCard>
-                            </controls:SettingsExpander.Items>
-                        </controls:SettingsExpander>
-                        <controls:SettingsCard x:Uid="FoliaRealtimeMotion">
-                            <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaRealtimeMotion, Mode=TwoWay}" />
-                        </controls:SettingsCard>
-                        <TextBlock
                             x:Uid="FoliaBackgroundSection"
                             Margin="0,20,0,10"
                             FontSize="16" />
@@ -1473,8 +1667,13 @@
                                 <controls:SettingsCard x:Uid="FoliaLatentDither">
                                     <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaLatentDither, Mode=TwoWay}" />
                                 </controls:SettingsCard>
-                                <controls:SettingsCard x:Uid="FoliaLatentBeat">
-                                    <ToggleSwitch IsOn="{x:Bind ViewModel.FoliaLatentBeat, Mode=TwoWay}" />
+                                <controls:SettingsCard
+                                    x:Name="FoliaLatentBeatCard"
+                                    x:Uid="FoliaLatentBeat"
+                                    IsEnabled="{x:Bind ViewModel.IsFoliaAudioResponseCustom, Mode=OneWay}">
+                                    <ToggleSwitch
+                                        AutomationProperties.LabeledBy="{x:Bind FoliaLatentBeatCard}"
+                                        IsOn="{x:Bind ViewModel.FoliaLatentBeat, Mode=TwoWay}" />
                                 </controls:SettingsCard>
                                 <controls:SettingsCard x:Name="FoliaLatentMeshSpeedCard" x:Uid="FoliaLatentMeshSpeed">
                                     <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
@@ -1496,7 +1695,10 @@
                                             Value="{x:Bind ViewModel.FoliaLatentMeshSpeed, Mode=TwoWay}" />
                                     </Grid>
                                 </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaLatentMeshAudioSpeedCard" x:Uid="FoliaLatentMeshAudioSpeed">
+                                <controls:SettingsCard
+                                    x:Name="FoliaLatentMeshAudioSpeedCard"
+                                    x:Uid="FoliaLatentMeshAudioSpeed"
+                                    IsEnabled="{x:Bind ViewModel.IsFoliaAudioResponseCustom, Mode=OneWay}">
                                     <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
                                         <TextBlock
                                             VerticalAlignment="Center"
@@ -1536,7 +1738,10 @@
                                             Value="{x:Bind ViewModel.FoliaLatentDitherSpeed, Mode=TwoWay}" />
                                     </Grid>
                                 </controls:SettingsCard>
-                                <controls:SettingsCard x:Name="FoliaLatentDitherAudioSpeedCard" x:Uid="FoliaLatentDitherAudioSpeed">
+                                <controls:SettingsCard
+                                    x:Name="FoliaLatentDitherAudioSpeedCard"
+                                    x:Uid="FoliaLatentDitherAudioSpeed"
+                                    IsEnabled="{x:Bind ViewModel.IsFoliaAudioResponseCustom, Mode=OneWay}">
                                     <Grid ColumnDefinitions="48,220" ColumnSpacing="12">
                                         <TextBlock
                                             VerticalAlignment="Center"

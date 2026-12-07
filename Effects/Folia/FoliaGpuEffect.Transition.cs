@@ -119,7 +119,13 @@ internal sealed unsafe partial class FoliaGpuEffect
     {
         GpuGraphics.DisposeResource(_backgroundHistory);
         _backgroundHistory = null;
-        _captureBackground = _holdBackground = _transitionPending = false;
+        _transitionPending = false;
+        DiscardBackgroundSnapshot();
+    }
+
+    private void DiscardBackgroundSnapshot()
+    {
+        _captureBackground = _holdBackground = false;
         _backgroundAlpha = _transitionElapsed = 0;
     }
 }

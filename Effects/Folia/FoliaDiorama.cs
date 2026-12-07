@@ -88,7 +88,7 @@ internal sealed partial class FoliaDiorama
                 if (life < .001f)
                     continue;
                 Vector3 color = cluster.Color == 0 ? primary : accent;
-                float pulse = _motion.Active ? Math.Min(1.8f, 1 + _motion.Onset * .2f + _motion.Low * .28f) : 1 + Energy * .1f;
+                float pulse = _motion.Active ? Math.Min(1.8f, 1 + _motion.OnsetAmount * .2f + _motion.LowAmount * .28f) : 1 + Energy * .1f;
                 foreach (ref readonly var point in surface.Points.AsSpan())
                 {
                     if (p.Remaining < 1000)
@@ -97,9 +97,10 @@ internal sealed partial class FoliaDiorama
                     // One coherent low-frequency field preserves welded surfaces at every density.
                     Vector3 unit = point / Math.Max(surface.Radius, .0001f);
                     float phase = cluster.Position.X * 1.7f + cluster.Position.Z * .63f;
-                    float audio = RippleDisplacement(unit, phase, time);
+                    float audio = _surfaceGain > 0 ? RippleDisplacement(unit, phase, time) : 0;
                     float detail = _motion.Treble * FoliaPainter.Ease((Math.Abs(audio) - .06f) / (.45f - .06f));
                     audio += MathF.Sin(unit.X * 5.6f + (float)time * 3.1f) * MathF.Sin(unit.Y * 5.6f - (float)time * 2.6f) * MathF.Sin(unit.Z * 5.6f + (float)time * 2.2f) * detail * .3f;
+                    audio *= _surfaceGain;
                     float idle = .11f * MathF.Sin(unit.X * 1.7f + (float)time * .5f) * MathF.Cos(unit.Z * 1.4f - (float)time * .37f) + .06f * MathF.Sin(unit.Y * 2.1f - (float)time * .66f);
                     float wave = Math.Clamp(audio + idle, -1.6f, 1.6f) * .34f;
                     Vector3 normal = Vector3.Normalize(point + new Vector3(.0001f));
@@ -109,7 +110,7 @@ internal sealed partial class FoliaDiorama
                     if (!Project(world, _camera, rightView, upView, forward, focal, p.Width, p.Height, out Vector2 xy, out float z))
                         continue;
                     float reaction = Math.Clamp(Math.Abs(Math.Clamp(audio, -1.6f, 1.6f) * .34f) / .29f, 0, 1);
-                    float size = Math.Clamp((.052f + (reaction * reaction * reaction + detail * .35f) * .3f) * focal / z, 1.4f, 26) * settings.FoliaDioramaParticleScale;
+                    float size = Math.Clamp((.052f + (reaction * reaction * reaction + detail * _surfaceGain * .35f) * .3f) * focal / z, 1.4f, 26) * settings.FoliaDioramaParticleScale;
                     Vector3 tint = Vector3.Lerp(color, accent, reaction);
                     p.Shape(6, xy.X - size * .5f, xy.Y - size * .5f, size, size, tint, life * (cluster.Far ? .5f : .72f));
                     if (settings.FoliaDioramaParticleGlow > 0 && reaction > .01f)
@@ -139,7 +140,7 @@ internal sealed partial class FoliaDiorama
             {
                 Vector3 world = current.Position + textRight * ((glyph.Offset + glyph.Glyph.Advance * .5f - text.Width * .5f) * font);
                 if (_motion.Active && li == index && IsSingingWord(text.Source, glyph.Start, time))
-                    world += textUp * (font * Math.Min(.8f, _motion.Onset * .25f + _motion.Low * .4f));
+                    world += textUp * (font * Math.Min(.8f, _motion.OnsetAmount * .25f + _motion.LowAmount * .4f));
                 if (!Project(world, _camera, rightView, upView, forward, focal, p.Width, p.Height, out Vector2 xy, out float z))
                     continue;
                 // Canvas middle baseline and full glyph overhang remain in the original 3D plane.

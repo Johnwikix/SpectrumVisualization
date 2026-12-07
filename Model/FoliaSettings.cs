@@ -2,6 +2,22 @@ using System;
 
 namespace WinExSpectrumTest.Model;
 
+public enum FoliaAudioResponse
+{
+    Off = 0,
+    Soft = 1,
+    Standard = 2,
+    Strong = 3,
+    Custom = 4
+}
+
+public enum FoliaCameraMotion
+{
+    Full = 0,
+    Reduced = 1,
+    Custom = 2
+}
+
 /// <summary>Persistent lyric mode identifiers are independent of display names.</summary>
 public static class FoliaSettings
 {

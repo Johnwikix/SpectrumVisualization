@@ -84,37 +84,40 @@ internal sealed partial class FoliaTempera
         while (current + 1 < _shots.Length && _shots[current + 1].Start <= time)
             current++;
         PostSeed = _shots[current].PostSeed;
+        var cameraMotion = settings.FoliaCameraMotion;
+        bool transitions = cameraMotion == FoliaCameraMotion.Full || cameraMotion == FoliaCameraMotion.Custom && settings.FoliaTemperaTransitions;
+        float cameraTravel = cameraMotion == FoliaCameraMotion.Reduced ? .22f : 1;
         // Both compositions coexist during a push hand-off; retain their individual absolute-time poses.
-        bool incoming = settings.FoliaTemperaTransitions && current + 1 < _shots.Length && _shots[current + 1].Paragraph != _shots[current].Paragraph
+        bool incoming = transitions && current + 1 < _shots.Length && _shots[current + 1].Paragraph != _shots[current].Paragraph
             && _shots[current].Exit is { Kind: not "block-wipe" } transition && time >= transition.Start;
         int last = incoming ? current + 1 : current;
         for (int i = Math.Max(0, current - 1); i <= last; i++)
-            if (settings.FoliaTemperaBlocks) DrawGraphics(ref p, _shots[i], time, settings.FoliaTemperaTransitions);
+            if (settings.FoliaTemperaBlocks) DrawGraphics(ref p, _shots[i], time, transitions, cameraTravel);
         GraphicsCount = p.Count;
         if (showLyrics)
             for (int i = Math.Max(0, current - 1); i <= last; i++)
-                DrawGlyphs(settings, ref p, _shots[i], time);
-        WriteWipe(ref p, _shots[current], time, settings.FoliaTemperaTransitions);
+                DrawGlyphs(settings, ref p, _shots[i], time, transitions, cameraTravel);
+        WriteWipe(ref p, _shots[current], time, transitions);
     }
     private readonly record struct Pose(Matrix3x2 Matrix, float Alpha, float Duration, float Carry, Vector2 Flow, float Blur);
-    private static Pose ResolvePose(Shot shot, double time, float width, float height, bool transitions)
+    private static Pose ResolvePose(Shot shot, double time, float width, float height, bool transitions, float cameraTravel)
     {
         float duration = Math.Max(.001f, (float)(shot.End - shot.Start)), progress = (float)(time - shot.Start) / duration;
         float t = Math.Clamp(progress, 0, 1), eased = t * .5f + (t < .5f ? 4 * t * t * t : 1 - MathF.Pow(-2 * t + 2, 3) * .5f) * .5f + Math.Max(0, progress - 1) * .35f;
-        Vector4 camera = Vector4.Lerp(shot.Camera, shot.CameraEnd, eased);
+        Vector4 camera = Vector4.Lerp(shot.Camera, shot.CameraEnd, eased * cameraTravel);
         float handoff = Math.Clamp(duration * .3f, .4f, 1.1f), enter = FoliaMotion.Enter((float)(time - shot.Start) / (handoff * .8f)), exit = FoliaMotion.InOut((float)(time - shot.End) / handoff);
-        float span = Math.Max(width, height), travel = exit * span * .55f - (1 - enter) * span * .32f;
+        float span = Math.Max(width, height), travel = (exit * span * .55f - (1 - enter) * span * .32f) * cameraTravel;
         Vector2 flow = new(MathF.Cos(shot.Flow), MathF.Sin(shot.Flow));
         Vector2 center = new(width * .5f, height * .5f), translation = center + new Vector2(camera.X * width, camera.Y * height) + flow * travel;
-        var matrix = Matrix3x2.CreateTranslation(-center) * Matrix3x2.CreateScale(camera.Z * (1 - exit * .08f)) * Matrix3x2.CreateRotation(camera.W) * Matrix3x2.CreateTranslation(translation);
+        var matrix = Matrix3x2.CreateTranslation(-center) * Matrix3x2.CreateScale(camera.Z * (1 - exit * .08f * cameraTravel)) * Matrix3x2.CreateRotation(camera.W) * Matrix3x2.CreateTranslation(translation);
         var transition = ResolveTransition(shot, time, transitions);
         var boundary = Matrix3x2.CreateTranslation(-center) * Matrix3x2.CreateScale(transition.Scale)
             * Matrix3x2.CreateTranslation(center + transition.Offset * span);
         return new(matrix * boundary, (1 - exit) * transition.Alpha, duration, span * .09f, flow, transition.Blur);
     }
-    private static void DrawGraphics(ref FoliaPainter p, Shot shot, double time, bool transitions)
+    private static void DrawGraphics(ref FoliaPainter p, Shot shot, double time, bool transitions, float cameraTravel)
     {
-        var pose = ResolvePose(shot, time, p.Width, p.Height, transitions);
+        var pose = ResolvePose(shot, time, p.Width, p.Height, transitions, cameraTravel);
         if (pose.Alpha < .001f)
             return;
         float pace = Math.Max(.2f, (float)(shot.LyricEnd - shot.Start));
@@ -146,10 +149,9 @@ internal sealed partial class FoliaTempera
             }
         }
     }
-    private void DrawGlyphs(AppSettings settings, ref FoliaPainter p, Shot shot, double time)
+    private void DrawGlyphs(AppSettings settings, ref FoliaPainter p, Shot shot, double time, bool transitions, float cameraTravel)
     {
-        bool transitions = settings.FoliaTemperaTransitions;
-        var pose = ResolvePose(shot, time, p.Width, p.Height, transitions);
+        var pose = ResolvePose(shot, time, p.Width, p.Height, transitions, cameraTravel);
         if (pose.Alpha < .001f)
             return;
         float cameraScale = MathF.Sqrt(pose.Matrix.M11 * pose.Matrix.M11 + pose.Matrix.M12 * pose.Matrix.M12), cameraRotation = MathF.Atan2(pose.Matrix.M12, pose.Matrix.M11);

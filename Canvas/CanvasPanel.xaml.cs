@@ -189,6 +189,7 @@ public sealed partial class CanvasPanel : UserControl
         catch (Exception ex)
         {
             _activeId = null;
+            if (!EffectNeedsAudioCapture) UpdateCaptureActivity();
             App.WriteCrashLog("Effect switch", ex.Message, ex);
             _hdrStatus.Set(HdrOutputMode.Failed);
         }
@@ -492,9 +493,13 @@ public sealed partial class CanvasPanel : UserControl
         UpdateMachiFrameStatus();
     }
 
+    private bool EffectNeedsAudioCapture => (_activeId ?? _settings.VisualEffect) != Effects.Folia.FoliaGpuEffect.EffectId
+        || _settings.FoliaAudioResponse != FoliaAudioResponse.Off;
+
     private void UpdateCaptureActivity()
     {
-        if (_loaded && !_disposed && !_suspended && (_root?.IsHostVisible ?? true) && !FoliaPlaybackService.PreviewEnabled)
+        if (_loaded && !_disposed && !_suspended && (_root?.IsHostVisible ?? true) && !FoliaPlaybackService.PreviewEnabled
+            && EffectNeedsAudioCapture)
         {
             _captureLease ??= _analyzer.AcquireCapture();
             return;
@@ -536,6 +541,7 @@ public sealed partial class CanvasPanel : UserControl
             return;
         }
         if (name == nameof(AppSettings.VisualEffect)) { RequestEffect(_settings.VisualEffect); return; }
+        if (name == nameof(AppSettings.FoliaAudioResponse)) { UpdateCaptureActivity(); return; }
         if (name == nameof(AppSettings.ShowDebugOverlay)) { UpdateDebugOverlay(); return; }
         if (name is nameof(AppSettings.BottomSubtitleEnabled) or nameof(AppSettings.AuroraLyricsEnabled) or nameof(AppSettings.SonicLyricsEnabled))
         {

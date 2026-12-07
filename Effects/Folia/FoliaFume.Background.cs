@@ -13,14 +13,21 @@ internal sealed partial class FoliaFume
     private Vector2 _world;
     private readonly float[] _audio = new float[5];
 
-    internal void SetAudio(ReadOnlySpan<float> features, bool playing)
+    internal void SetAudio(ReadOnlySpan<float> features, bool playing, FoliaAudioProfile response)
     {
-        _audio[0] = playing ? features[FeatureIndex.Bass] : 0;
-        _audio[1] = playing ? features[FeatureIndex.LowMid] : 0;
-        _audio[2] = playing ? features[FeatureIndex.Mid] : 0;
-        _audio[3] = playing ? (features[FeatureIndex.Mid] + features[FeatureIndex.HighMid] + features[FeatureIndex.Presence]) / 3 : 0;
-        _audio[4] = playing ? (features[FeatureIndex.Brilliance] + features[FeatureIndex.Air]) * .5f : 0;
+        if (!playing || !response.Enabled)
+        {
+            _audio.AsSpan().Clear();
+            return;
+        }
+        _audio[0] = response.Curve(AudioLevel(features[FeatureIndex.Bass]));
+        _audio[1] = response.Curve(AudioLevel(features[FeatureIndex.LowMid]));
+        _audio[2] = response.Curve(AudioLevel(features[FeatureIndex.Mid]));
+        _audio[3] = response.Curve(AudioLevel((features[FeatureIndex.Mid] + features[FeatureIndex.HighMid] + features[FeatureIndex.Presence]) / 3));
+        _audio[4] = response.Curve(AudioLevel((features[FeatureIndex.Brilliance] + features[FeatureIndex.Air]) * .5f));
     }
+
+    private static float AudioLevel(float band) => Math.Clamp((band * 255 - 10) / 190, 0, 1);
     private static readonly Vector2[] Cross = [new(-.3f,-.5f),new(.3f,-.5f),new(.3f,-.3f),new(.5f,-.3f),new(.5f,.3f),new(.3f,.3f),new(.3f,.5f),new(-.3f,.5f),new(-.3f,.3f),new(-.5f,.3f),new(-.5f,-.3f),new(-.3f,-.3f)];
     private static readonly Vector2[] Spark = [new(0,-.5f),new(.13f,-.13f),new(.5f,0),new(.13f,.13f),new(0,.5f),new(-.13f,.13f),new(-.5f,0),new(-.13f,-.13f)];
     private static readonly Vector2[] Square = [new(-.5f,-.5f),new(.5f,-.5f),new(.5f,.5f),new(-.5f,.5f)];
@@ -114,7 +121,7 @@ internal sealed partial class FoliaFume
         {
             var parallax = (view - center) * ((1 - (.58f + .58f * shape.Depth)) * .72f);
             var position = new Vector2(p.Width * .5f, p.Height * .5f) + (shape.Position + parallax - view) * scale;
-            float audio = shape.AudioBand >= 0 ? Math.Clamp((_audio[shape.AudioBand] * 255 - 10) / 190, 0, 1) : 0;
+            float audio = shape.AudioBand >= 0 ? _audio[shape.AudioBand] : 0;
             float size = shape.Width * (shape.AudioBand >= 0 ? .95f + .5f * audio : 1) * scale;
             if (position.X + size < 0 || position.Y + size < 0 || position.X - size > p.Width || position.Y - size > p.Height)
                 continue;

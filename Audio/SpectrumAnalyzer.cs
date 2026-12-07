@@ -133,6 +133,7 @@ namespace WinExSpectrumTest.Audio
         // A stalled renderer can hold a prior publication while capture publishes into another
         // slot. The writer never waits for render workers or changes a slot any of them holds.
         private readonly Publication[] _publications = [new(), new(), new(), new()];
+        private static readonly float[] SilentFeatures = new float[FeatureIndex.Count];
         private Publication _published;
         private float _skippedSeconds;
         private readonly float[] _prevBands = new float[BandCount];
@@ -143,6 +144,7 @@ namespace WinExSpectrumTest.Audio
             internal readonly float[] Left = new float[BandCount];
             internal readonly float[] Right = new float[BandCount];
             internal readonly float[] Features = new float[FeatureIndex.Count];
+            internal Task? CaptureStop;
             internal long PublishedTimestamp;
             internal int Users; // -1 while the capture thread is filling this slot.
             internal int PulseCount, MeteorCount;
@@ -159,13 +161,19 @@ namespace WinExSpectrumTest.Audio
             public ReadOnlySpan<float> Left => _slot.Left;
             public ReadOnlySpan<float> Right => _slot.Right;
             public ReadOnlySpan<float> Features => _slot.Features;
-            internal long PublishedTimestamp => _slot.PublishedTimestamp;
+            private bool IsCurrentCapture => _slot is not null && _slot.CaptureStop?.IsCompleted != true;
+            internal ReadOnlySpan<float> CurrentFeatures => IsCurrentCapture ? _slot.Features : SilentFeatures;
+            internal long PublishedTimestamp => IsCurrentCapture ? _slot.PublishedTimestamp : 0;
             public int PulseTriggerCount => _slot.PulseCount;
             public float PulseTriggerStrength => _slot.PulseStrength;
             public int MeteorTriggerCount => _slot.MeteorCount;
             public float MeteorTriggerStrength => _slot.MeteorStrength;
 
-            public void Dispose() => Interlocked.Decrement(ref _slot.Users);
+            public void Dispose()
+            {
+                if (_slot != null)
+                    Interlocked.Decrement(ref _slot.Users);
+            }
         }
 
         // Flux history / beat detection state (one set per trigger).
@@ -250,16 +258,18 @@ namespace WinExSpectrumTest.Audio
             int failures = 0;
             try
             {
+                ResetCaptureAnalysis();
                 while (!run.Stop.Task.IsCompleted)
                 {
                     RealtimeLoopbackCapture? capture = null;
                     var ended = new TaskCompletionSource<StoppedEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
                     void OnEnded(object? sender, StoppedEventArgs args) => ended.TrySetResult(args);
+                    void OnData(object? sender, WaveInEventArgs args) => OnDataAvailable(sender, args, run.Stop.Task);
                     try
                     {
                         capture = RealtimeLoopbackCapture.Create();
                         if (run.Stop.Task.IsCompleted) return;
-                        capture.DataAvailable += OnDataAvailable;
+                        capture.DataAvailable += OnData;
                         capture.RecordingStopped += OnEnded;
                         Volatile.Write(ref _capture, capture);
                         capture.StartRecording();
@@ -282,7 +292,7 @@ namespace WinExSpectrumTest.Audio
                             // Disarm callbacks before waiting for the prior capture to stop.
                             // An in-progress PCM callback releases this gate before new capture starts.
                             lock (_pcmGate) Volatile.Write(ref _capture, null);
-                            capture.DataAvailable -= OnDataAvailable;
+                            capture.DataAvailable -= OnData;
                             capture.RecordingStopped -= OnEnded;
                             try { capture.StopRecording(); }
                             catch (Exception error) { AppLog.Caught(error); }
@@ -307,6 +317,21 @@ namespace WinExSpectrumTest.Audio
             }
         }
 
+        private void ResetCaptureAnalysis()
+        {
+            // Each worker starts after the previous worker has detached its callbacks.
+            // Preserve trigger counters so consumers can keep their last observed counts.
+            Array.Clear(_ringL);
+            Array.Clear(_ringR);
+            Array.Clear(_prevBands);
+            Array.Clear(_pulseFluxHistory);
+            Array.Clear(_meteorFluxHistory);
+            _ringFilled = _ringPos = _pulseFluxIndex = _meteorFluxIndex = 0;
+            _skippedSeconds = _prevBrightness = 0;
+            _pulseSmoothedFlux = _pulsePrevSmoothedFlux = _pulseBeatHold = 0;
+            _meteorSmoothedFlux = _meteorPrevSmoothedFlux = _meteorBeatHold = 0;
+        }
+
         private void SetSampleRate(int sampleRate)
         {
             if (Interlocked.Exchange(ref _sampleRate, sampleRate) == sampleRate) return;
@@ -328,17 +353,17 @@ namespace WinExSpectrumTest.Audio
             }
         }
 
-        private void OnDataAvailable(object? sender, WaveInEventArgs args)
+        private void OnDataAvailable(object? sender, WaveInEventArgs args, Task captureStop)
         {
             if (sender is not RealtimeLoopbackCapture capture || args.BytesRecorded <= 0) return;
             lock (_pcmGate)
             {
-                if (!ReferenceEquals(capture, Volatile.Read(ref _capture))) return;
+                if (captureStop.IsCompleted || !ReferenceEquals(capture, Volatile.Read(ref _capture))) return;
                 try
                 {
                     ReadOnlySpan<float> samples = MemoryMarshal.Cast<byte, float>(args.BufferSpan[..args.BytesRecorded]);
                     var format = capture.WaveFormat;
-                    ProcessSamples(samples, format.Channels, format.SampleRate);
+                    ProcessSamples(samples, format.Channels, format.SampleRate, captureStop);
                 }
                 catch (Exception error)
                 {
@@ -348,7 +373,10 @@ namespace WinExSpectrumTest.Audio
         }
 
         // This is also the PCM entry point for isolated analysis without a WASAPI endpoint.
-        internal void ProcessSamples(ReadOnlySpan<float> samples, int channels, int sampleRate)
+        internal void ProcessSamples(ReadOnlySpan<float> samples, int channels, int sampleRate) =>
+            ProcessSamples(samples, channels, sampleRate, captureStop: null);
+
+        private void ProcessSamples(ReadOnlySpan<float> samples, int channels, int sampleRate, Task? captureStop)
         {
             channels = Math.Max(1, channels);
             int frames = samples.Length / channels;
@@ -412,11 +440,13 @@ namespace WinExSpectrumTest.Audio
                 AnalyzeCruiseSpectrum(next.Features.AsSpan(FeatureIndex.CruiseSpectrumStart), sampleRate);
                 TransformBands(_left, next.Left);
                 TransformBands(_right, next.Right);
-                Analyze(next.Bands, previous.Features, next.Features, motionEnergy, seconds);
+                float[] smoothed = ReferenceEquals(previous.CaptureStop, captureStop) ? previous.Features : SilentFeatures;
+                Analyze(next.Bands, smoothed, next.Features, motionEnergy, seconds);
                 next.PulseCount = _pulseTriggerCount;
                 next.PulseStrength = _pulseTriggerStrength;
                 next.MeteorCount = _meteorTriggerCount;
                 next.MeteorStrength = _meteorTriggerStrength;
+                next.CaptureStop = captureStop;
                 next.PublishedTimestamp = Stopwatch.GetTimestamp();
             }
             finally

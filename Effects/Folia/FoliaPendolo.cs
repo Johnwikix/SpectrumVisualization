@@ -11,7 +11,7 @@ internal sealed class FoliaPendolo
     private FoliaPendoloMesh.Part[] _parts = [];
     internal float[] Mesh { get; private set; } = [];
     private float[] _heights = [];
-    private float _width, _height, _scale, _tick, _velocity, _phase, _bass = .15f;
+    private float _width, _height, _scale, _tick, _velocity, _phase, _ambientPhase, _bass = .15f, _audioWobble;
     private float _secondElapsed, _secondAngle, _secondVelocity;
     private int _secondStep, _index = -1;
     private double _position = double.NaN;
@@ -50,6 +50,7 @@ internal sealed class FoliaPendolo
     internal void ContinueClockFrom(FoliaPendolo previous)
     {
         _phase = previous._phase;
+        _ambientPhase = previous._ambientPhase;
         _bass = previous._bass;
         _secondElapsed = previous._secondElapsed;
         _secondStep = previous._secondStep;
@@ -57,7 +58,8 @@ internal sealed class FoliaPendolo
         _secondVelocity = previous._secondVelocity;
     }
 
-    internal void Update(double elapsed, double position, int index, float bass, bool playing, int preceding, int lineCount)
+    internal void Update(double elapsed, double position, int index, float bass, bool playing, int preceding, int lineCount,
+        FoliaAudioProfile response)
     {
         float dt = (float)Math.Clamp(elapsed, 0, .1);
         _activeIndex = index;
@@ -77,10 +79,14 @@ internal sealed class FoliaPendolo
             _velocity += ((anchor - _tick) * 360 - _velocity * 20) / .8f * step;
             _tick += _velocity * step;
         }
-        _bass += (Math.Clamp(bass, 0, 1) - _bass) * .12f;
+        _bass = response.Enabled ? _bass + (Math.Clamp(bass, 0, 1) - _bass) * .12f : 0;
+        _audioWobble = response.Curve(_bass);
+        if (!response.Enabled)
+            _phase = _ambientPhase;
         if (!playing)
             return;
-        _phase += dt * (2.8f + _bass * 3.5f);
+        _ambientPhase += dt * 2.8f;
+        _phase += dt * (2.8f + _audioWobble * 3.5f);
         _secondElapsed += dt;
         int completed = (int)_secondElapsed;
         _secondElapsed -= completed;
@@ -99,8 +105,8 @@ internal sealed class FoliaPendolo
         p.Shape(15, cx - gradient, cy - gradient, gradient * 2, gradient * 2, _background, 1);
         if (Motion.Active)
         {
-            float radius = baseRadius * (1 + Motion.Onset * .04f);
-            p.Shape(15, cx - radius, cy - radius, radius * 2, radius * 2, secondary, Math.Min(.35f, Motion.Onset * .18f + Motion.Low * .22f));
+            float radius = baseRadius * (1 + Motion.OnsetAmount * .04f);
+            p.Shape(15, cx - radius, cy - radius, radius * 2, radius * 2, secondary, Math.Min(.35f, Motion.OnsetAmount * .18f + Motion.LowAmount * .22f));
         }
         GraphicsCount = p.Count - firstGraphic;
         if (index < 0 || atlas.Lines.Length == 0)
@@ -139,10 +145,10 @@ internal sealed class FoliaPendolo
         float cy = _height * .5f;
         float cx = _width * .5f - Math.Min(_width, _height) * .48f;
         // The live drumhead response moves the mechanism without changing its gear timing.
-        cx += MathF.Sin(_phase * 19) * Motion.Onset * 2.5f;
-        cy += MathF.Cos(_phase * 23) * Motion.Low * 3;
+        cx += MathF.Sin(_phase * 19) * Motion.OnsetAmount * 2.5f;
+        cy += MathF.Cos(_phase * 23) * Motion.LowAmount * 3;
         float escapement = _tick * AngleStep;
-        var motion = new Vector4(escapement, _phase, MathF.Sin(_phase) * (.15f + _bass * .7f), _secondAngle);
+        var motion = new Vector4(escapement, _phase, MathF.Sin(_phase) * (.15f + _audioWobble * .7f), _secondAngle);
         for (int i = 0; i < _parts.Length; i++)
         {
             ref readonly var part = ref _parts[i];

@@ -24,10 +24,12 @@ internal sealed partial class FoliaSonnet
     internal Vector4 PostProcess { get; private set; } = new(0, 0, 1, 0);
     internal FoliaMotionFrame Motion;
     private float _iconAudio;
+    private FoliaAudioProfile _audioResponse;
 
-    internal void SetAudio(ReadOnlySpan<float> features, double elapsed, bool playing)
+    internal void SetAudio(ReadOnlySpan<float> features, double elapsed, bool playing, FoliaAudioProfile response)
     {
-        if (!playing)
+        _audioResponse = response;
+        if (!playing || !response.Enabled)
         {
             _iconAudio = 0;
             return;
@@ -58,7 +60,9 @@ internal sealed partial class FoliaSonnet
         while (si + 1 < _shots.Length && _shots[si + 1].Start <= time)
             si++;
         var shot = _shots[si];
-        PostProcess = ResolveTransition(si, time, settings.FoliaSonnetTransitions);
+        var cameraMotion = settings.FoliaCameraMotion;
+        bool transitions = cameraMotion == FoliaCameraMotion.Full || cameraMotion == FoliaCameraMotion.Custom && settings.FoliaSonnetTransitions;
+        PostProcess = ResolveTransition(si, time, transitions);
         float phase = Math.Clamp((float)((time - shot.Start) / Math.Max(.001, shot.End - shot.Start)), 0, 1) * (shot.Frames.Length - 1);
         int a = Math.Min((int)phase, shot.Frames.Length - 2);
         float blend = phase - a;
@@ -77,9 +81,24 @@ internal sealed partial class FoliaSonnet
             cameraScale += shot.Camera.Z * (tail.Scale - previous.Scale) * drift;
             angle += (tail.Rotation - previous.Rotation) * drift;
         }
-        cameraScale *= 1 + Motion.Onset * .06f + Motion.Low * .05f;
-        angle += Motion.Onset * Motion.Sign * (.6f * MathF.PI / 180);
-        PostProcess = PostProcess with { Y = Math.Max(PostProcess.Y, Motion.Low * .6f), W = Motion.Low > .01f ? (float)(time % 997) : PostProcess.W };
+        float travel = cameraMotion == FoliaCameraMotion.Reduced ? .22f : 1;
+        if (cameraMotion == FoliaCameraMotion.Reduced)
+        {
+            var first = shot.Frames[0];
+            focus = Vector2.Lerp(first.Focus, focus, travel);
+            offset = Vector2.Lerp(first.Offset, offset, travel);
+            frameScale = first.Scale + (frameScale - first.Scale) * travel;
+            float initialScale = shot.Camera.Z * first.Scale, initialAngle = shot.Camera.W + first.Rotation;
+            cameraScale = initialScale + (cameraScale - initialScale) * travel;
+            angle = initialAngle + (angle - initialAngle) * travel;
+        }
+        cameraScale *= 1 + (Motion.OnsetAmount * .06f + Motion.LowAmount * .05f) * travel;
+        angle += Motion.OnsetAmount * Motion.Sign * (.6f * MathF.PI / 180) * travel;
+        PostProcess = PostProcess with
+        {
+            Y = Math.Max(PostProcess.Y, Motion.LowAmount * .6f * travel),
+            W = Motion.Low > .01f ? (float)(time % 997) : PostProcess.W
+        };
         float c = MathF.Cos(angle), s = MathF.Sin(angle);
         Vector2 anchor = new(p.Width * (shot.Kind == "poster-blocks" ? .5f : .5f + shot.Camera.X),
             p.Height * (shot.Kind == "poster-blocks" ? .5f : .48f + shot.Camera.Y + (shot.Ordinal % 2 == 1 ? .025f : -.025f)));
@@ -93,9 +112,16 @@ internal sealed partial class FoliaSonnet
             if (cue <= time)
                 lastOnset = Math.Max(lastOnset, cue);
         }
-        float iconResponse = Motion.Active ? (float)Math.Exp(-(time - lastOnset) / .3 * 2.3) : _iconAudio;
+        bool scheduledIcons = !_audioResponse.IsCustom || Motion.Active;
+        float iconResponse = scheduledIcons ? (float)Math.Exp(-(time - lastOnset) / .3 * 2.3) : _iconAudio;
+        float lineAlpha = Motion.Active ? .78f + Motion.Treble * .22f : 1;
+        if (!_audioResponse.IsCustom)
+        {
+            iconResponse += (1 - iconResponse) * _audioResponse.Curve(_iconAudio) * .65f;
+            lineAlpha = .92f + _audioResponse.Curve(Motion.Treble) * .08f;
+        }
         shot.Graphics.Write(settings, ref p, time, shot.Start, shot.End, lastCue, focus, anchor,
-            new(offset.X * p.Width, offset.Y * p.Height), cameraScale, angle, frameScale, primary, secondary, Motion, iconResponse);
+            new(offset.X * p.Width, offset.Y * p.Height), cameraScale, angle, frameScale, primary, secondary, lineAlpha, scheduledIcons, iconResponse);
         if (showLyrics && settings.FoliaSonnetGuides) WriteGuides(ref p, shot, time, focus, anchor, cameraScale, angle, secondary);
         if (showLyrics && settings.FoliaSonnetFixedGeometry)
         {
@@ -135,9 +161,9 @@ internal sealed partial class FoliaSonnet
                     var delta = new Vector2(distance * cos + distance * .5f * sin, distance * sin - distance * .5f * cos);
                     float alpha = (.16f + reveal * .84f) * (emphasis ? .8f : .5f);
                     p.Glyph(g.Glyph, position.X - delta.X - g.Glyph.Advance * font * .5f, position.Y - delta.Y - font * .6f,
-                        font, primary * new Vector3(0, 1, 1), alpha, rotation, glow: 1 + Motion.Low * .7f);
+                        font, primary * new Vector3(0, 1, 1), alpha, rotation, glow: 1 + Motion.LowAmount * .7f);
                     p.Glyph(g.Glyph, position.X + delta.X - g.Glyph.Advance * font * .5f, position.Y + delta.Y - font * .6f,
-                        font, primary * new Vector3(1, 0, 68f / 255), alpha, rotation, glow: 1 + Motion.Low * .7f);
+                        font, primary * new Vector3(1, 0, 68f / 255), alpha, rotation, glow: 1 + Motion.LowAmount * .7f);
                     continue;
                 }
                 p.Glyph(g.Glyph, position.X - g.Glyph.Advance * font * .5f, position.Y - font * .6f, font,

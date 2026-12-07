@@ -15,10 +15,11 @@ internal sealed partial class FoliaDiorama
     }
     private readonly Ripple[] _ripples = new Ripple[9];
     private int _rippleCursor;
+    private float _surfaceGain;
     private FoliaMotionFrame _motion;
     private readonly FoliaRealtimeMotion _surfaceAudio = new();
 
-    internal void SetMotion(in FoliaMotionFrame motion, double time, bool reset)
+    internal void SetMotion(in FoliaMotionFrame motion, bool reset)
     {
         if (reset || _motion.Active && !motion.Active)
         {
@@ -28,9 +29,11 @@ internal sealed partial class FoliaDiorama
         _motion = motion;
     }
 
-    internal void SetSurfaceAudio(ReadOnlySpan<float> features, double elapsed, double time, bool playing, bool reset)
+    internal void SetSurfaceAudio(ReadOnlySpan<float> features, double elapsed, double time, bool playing, bool reset,
+        FoliaAudioProfile response)
     {
-        var surface = _surfaceAudio.Update(features, elapsed, true, playing, reset);
+        _surfaceGain = response.Gain;
+        var surface = _surfaceAudio.Update(features, elapsed, response.Enabled, playing, reset);
         if (surface.Triggered)
         {
             float phase = (float)(_seedPhase + time * 2.39996323);

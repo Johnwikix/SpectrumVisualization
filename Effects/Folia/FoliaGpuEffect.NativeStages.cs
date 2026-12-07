@@ -171,12 +171,12 @@ internal sealed unsafe partial class FoliaGpuEffect
     }
 
     private int WriteNativeStage(Span<FoliaInstance> instances, double position, float width, float height, float scale,
-        int anchor, in FoliaMotionFrame motion, bool reset, ReadOnlySpan<float> features, int? subtitleFontSize, float bottomInset = 0)
+        int anchor, in FoliaMotionFrame motion, bool reset, int? subtitleFontSize, float bottomInset = 0)
     {
         var atlas = _atlas!;
         var painter = new FoliaPainter(instances, width, height, bottomInset);
         _negativeInk = _settings.FoliaMetaphorNegative;
-        _data[38] = new((float)_nativeStage, motion.Onset, motion.Low, _negativeInk ? 1 : 0);
+        _data[38] = new((float)_nativeStage, motion.OnsetAmount, motion.LowAmount, _negativeInk ? 1 : 0);
         _data[39] = default;
         _metaphorShot = -1;
         switch (_nativeStage)

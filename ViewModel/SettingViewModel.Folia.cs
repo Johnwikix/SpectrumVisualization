@@ -76,6 +76,77 @@ public partial class SettingViewModel
         get => _settings.FoliaLyricMode;
         set { if (value != null) _settings.FoliaLyricMode = value; }
     }
+
+    public int FoliaAudioResponseIndex
+    {
+        get => (int)_settings.FoliaAudioResponse;
+        set
+        {
+            if (_isInitialized && value is >= (int)FoliaAudioResponse.Off and <= (int)FoliaAudioResponse.Custom)
+                _settings.FoliaAudioResponse = (FoliaAudioResponse)value;
+        }
+    }
+
+    public int FoliaCameraMotionIndex
+    {
+        get => (int)_settings.FoliaCameraMotion;
+        set
+        {
+            if (_isInitialized && value is >= (int)FoliaCameraMotion.Full and <= (int)FoliaCameraMotion.Custom)
+                _settings.FoliaCameraMotion = (FoliaCameraMotion)value;
+        }
+    }
+
+    public bool IsFoliaAudioResponseCustom => _settings.FoliaAudioResponse == FoliaAudioResponse.Custom;
+    public bool CanAdjustFoliaStageAudio => IsFoliaAudioResponseCustom && _settings.FoliaRealtimeMotion;
+    public bool ShowFoliaTemperaCameraSettings => IsFoliaTemperaMode && _settings.FoliaCameraMotion == FoliaCameraMotion.Custom;
+    public bool ShowFoliaSonnetCameraSettings => IsFoliaSonnetMode && _settings.FoliaCameraMotion == FoliaCameraMotion.Custom;
+
+    public bool IsFoliaFumeMode => FoliaLyricMode == "fume";
+    public bool IsFoliaTemperaMode => FoliaLyricMode == "tempera";
+    public bool IsFoliaLumiereMode => FoliaLyricMode == "lumiere";
+    public bool IsFoliaSonnetMode => FoliaLyricMode == "sonnet";
+    public bool IsFoliaDioramaMode => FoliaLyricMode == "diorama";
+    public bool ShowFoliaPendoloSettings => FoliaLyricMode == "pendolo" && IsFoliaAudioResponseCustom;
+    public bool IsFoliaMetaphorMode => FoliaLyricMode == "metaphor";
+    public bool IsFoliaNebbiaMode => FoliaLyricMode == "nebbia";
+    public bool IsFoliaWenflashMode => FoliaLyricMode == "wenflash";
+    public bool HasFoliaModeSettings => IsFoliaFumeMode || IsFoliaTemperaMode || IsFoliaLumiereMode ||
+        IsFoliaSonnetMode || IsFoliaDioramaMode || ShowFoliaPendoloSettings || IsFoliaMetaphorMode ||
+        IsFoliaNebbiaMode || IsFoliaWenflashMode;
+
+    public bool CanAdjustFoliaLumiereScenery => !FoliaLumiereTextOnly;
+
+    private void NotifyFoliaModeSettings()
+    {
+        OnPropertyChanged(nameof(IsFoliaFumeMode));
+        OnPropertyChanged(nameof(IsFoliaTemperaMode));
+        OnPropertyChanged(nameof(IsFoliaLumiereMode));
+        OnPropertyChanged(nameof(IsFoliaSonnetMode));
+        OnPropertyChanged(nameof(IsFoliaDioramaMode));
+        OnPropertyChanged(nameof(ShowFoliaPendoloSettings));
+        OnPropertyChanged(nameof(IsFoliaMetaphorMode));
+        OnPropertyChanged(nameof(IsFoliaNebbiaMode));
+        OnPropertyChanged(nameof(IsFoliaWenflashMode));
+        OnPropertyChanged(nameof(HasFoliaModeSettings));
+        NotifyFoliaCameraOptions();
+    }
+
+    private void NotifyFoliaAudioSettings()
+    {
+        OnPropertyChanged(nameof(FoliaAudioResponseIndex));
+        OnPropertyChanged(nameof(IsFoliaAudioResponseCustom));
+        OnPropertyChanged(nameof(CanAdjustFoliaStageAudio));
+        OnPropertyChanged(nameof(ShowFoliaPendoloSettings));
+        OnPropertyChanged(nameof(HasFoliaModeSettings));
+    }
+
+    private void NotifyFoliaCameraOptions()
+    {
+        OnPropertyChanged(nameof(ShowFoliaTemperaCameraSettings));
+        OnPropertyChanged(nameof(ShowFoliaSonnetCameraSettings));
+    }
+
     public bool FoliaCoverBackground
     {
         get => _settings.FoliaCoverBackground;
@@ -405,6 +476,10 @@ public partial class SettingViewModel
     {
         NotifyFoliaThemeSettings();
         NotifyFoliaTuningSettings();
+        NotifyFoliaModeSettings();
+        NotifyFoliaAudioSettings();
+        OnPropertyChanged(nameof(FoliaCameraMotionIndex));
+        OnPropertyChanged(nameof(CanAdjustFoliaLumiereScenery));
         OnPropertyChanged(nameof(FoliaSonnetBackgroundMg));
         OnPropertyChanged(nameof(FoliaSonnetFixedGeometry));
         OnPropertyChanged(nameof(FoliaSonnetDecorations));

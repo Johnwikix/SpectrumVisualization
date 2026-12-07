@@ -42,12 +42,11 @@ internal sealed partial class FoliaSonnetGraphics
 
     internal void Write(AppSettings settings, ref FoliaPainter painter, double time, double start, double end, double lastCue,
         Vector2 focus, Vector2 anchor, Vector2 cameraOffset, float cameraScale, float cameraRotation, float frameScale,
-        Vector3 primary, Vector3 secondary, in FoliaMotionFrame motion, float iconResponse)
+        Vector3 primary, Vector3 secondary, float lineAlpha, bool scheduledIcons, float iconResponse)
     {
         float duration = Math.Max(.001f, (float)(end - start));
         float drawDuration = Math.Max(1, Math.Min(duration, Math.Max((float)(lastCue - start), duration * .95f)));
         float raw = Math.Clamp((float)(time - start) / drawDuration, 0, 1);
-        float lineAlpha = motion.Active ? .78f + motion.Treble * .22f : 1;
         foreach (var command in _commands)
         {
             if (painter.Remaining < 4096)
@@ -86,8 +85,8 @@ internal sealed partial class FoliaSonnetGraphics
                     float delay = entryPhase * Math.Max(0, duration - entryDuration);
                     float entry = 1 - MathF.Pow(1 - Math.Clamp(((float)(time - start) - delay) / Math.Max(.001f, entryDuration), 0, 1), 3);
                     float pulse = (MathF.Sin((float)(time - start) * MathF.PI * .7f + command.Icon.X * .2f) + 1) * .5f;
-                    iconScale = (.72f + entry * .28f) * (1 + iconResponse * (motion.Active ? .4f : .42f)) * (1 + pulse * .025f);
-                    float lift = motion.Active ? .86f + iconResponse * .24f : .72f + iconResponse * .38f;
+                    iconScale = (.72f + entry * .28f) * (1 + iconResponse * (scheduledIcons ? .4f : .42f)) * (1 + pulse * .025f);
+                    float lift = scheduledIcons ? .86f + iconResponse * .24f : .72f + iconResponse * .38f;
                     alpha *= .85f * entry * (lift + pulse * .03f);
                 }
             }

@@ -37,7 +37,7 @@ internal sealed partial class FoliaLumiere
     private float _local;
     private Vector3 _light, _lit, _unlit;
 
-    internal void Update(AppSettings settings, Span<Vector4> data, FoliaSong song, double time, float width, float height, float bass)
+    internal void Update(AppSettings settings, Span<Vector4> data, FoliaSong song, double time, float width, float height, float bass, FoliaAudioProfile response)
     {
         _background = song.Palette[0];
         if (_shots.Length == 0)
@@ -55,7 +55,9 @@ internal sealed partial class FoliaLumiere
         _profile = _shot.Profile;
         _local = (float)(time - _shot.Start);
         _camera = ResolveCamera(time);
-        bass *= settings.FoliaLumiereAudio;
+        float lightBoost = response.IsCustom
+            ? MathF.Pow(Math.Max(0, bass * settings.FoliaLumiereAudio), 1.5f)
+            : MathF.Pow(Math.Max(0, bass), 1.5f) * response.Gain;
         float aspect = _width / _height;
         float openingTime = (float)(time - _span.X) - _opening * .45f;
         _sceneIntensity = (_hasOpening ? FoliaPainter.Ease((openingTime + .4f) / 1.6f) : 1) * (settings.FoliaLumiereLight * (1 + BurstBoost(time)));
@@ -70,10 +72,10 @@ internal sealed partial class FoliaLumiere
         // Original handoff keeps the six strongest beams across both rigs.
         Span<ResolvedLight> candidates = stackalloc ResolvedLight[12];
         float handoff = shotIndex == 0 ? 1 : FoliaPainter.Ease(_local / .9f);
-        int count = Resolve(_profile, time, _local, aspect, bass, handoff, candidates);
+        int count = Resolve(_profile, time, _local, aspect, lightBoost, handoff, candidates);
         Profile previous = shotIndex > 0 ? _shots[shotIndex - 1].Profile : _profile;
         if (handoff < 1)
-            count += Resolve(previous, time, (float)(time - _shots[shotIndex - 1].Start), aspect, bass, 1 - handoff, candidates[count..]);
+            count += Resolve(previous, time, (float)(time - _shots[shotIndex - 1].Start), aspect, lightBoost, 1 - handoff, candidates[count..]);
         for (int i = 1; i < count; i++)
         {
             var candidate = candidates[i];

@@ -276,6 +276,18 @@
   <data name="SonicTerrainSection.Text" xml:space="preserve"><value>主题与地形</value></data>
   <data name="FoliaStageSection.Text" xml:space="preserve"><value>舞台</value></data>
   <data name="FoliaLyricModeSection.Text" xml:space="preserve"><value>歌词模式专属设置</value></data>
+  <data name="FoliaAdvancedModeSettings.Header" xml:space="preserve"><value>更多细调</value></data>
+  <data name="FoliaAudioResponse.Header" xml:space="preserve"><value>音频响应</value></data>
+  <data name="FoliaAudioResponse.Description" xml:space="preserve"><value>调节舞台和动态背景随实时音频变化的幅度。选择「自定义」可在支持的模式和背景中分别细调。</value></data>
+  <data name="FoliaAudioResponseOff.Content" xml:space="preserve"><value>关闭</value></data>
+  <data name="FoliaAudioResponseSoft.Content" xml:space="preserve"><value>柔和</value></data>
+  <data name="FoliaAudioResponseStandard.Content" xml:space="preserve"><value>标准</value></data>
+  <data name="FoliaAudioResponseStrong.Content" xml:space="preserve"><value>强烈</value></data>
+  <data name="FoliaCameraMotion.Header" xml:space="preserve"><value>镜头动效</value></data>
+  <data name="FoliaCameraMotion.Description" xml:space="preserve"><value>控制凝彩和商籁的镜头运动及段落转场。</value></data>
+  <data name="FoliaCameraMotionFull.Content" xml:space="preserve"><value>完整</value></data>
+  <data name="FoliaCameraMotionReduced.Content" xml:space="preserve"><value>减弱</value></data>
+  <data name="FoliaPresetCustom.Content" xml:space="preserve"><value>自定义</value></data>
   <data name="FoliaBackgroundSection.Text" xml:space="preserve"><value>动态背景专属设置</value></data>
   <data name="FoliaFontSection.Text" xml:space="preserve"><value>歌词字体</value></data>
   <data name="FoliaSourceSection.Text" xml:space="preserve"><value>歌词来源</value></data>
@@ -546,15 +558,16 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="FoliaSonnetDecorations.Header" xml:space="preserve"><value>漂浮装饰</value></data>
   <data name="FoliaSonnetGuides.Header" xml:space="preserve"><value>文字引导线</value></data>
   <data name="FoliaSonnetFrame.Header" xml:space="preserve"><value>窗口画框</value></data>
-  <data name="FoliaSonnetTransitions.Header" xml:space="preserve"><value>镜头与段落转场</value></data>
+  <data name="FoliaSonnetTransitions.Header" xml:space="preserve"><value>商籁的镜头与段落转场</value></data>
   <data name="FoliaSonnetPostProcess.Header" xml:space="preserve"><value>胶片与镜头后处理</value></data>
-  <data name="FoliaRealtimeMotion.Header" xml:space="preserve"><value>实时动感</value></data>
+  <data name="FoliaRealtimeMotion.Header" xml:space="preserve"><value>实时增强</value></data>
   <data name="FoliaSonnetMotionStrength.Header" xml:space="preserve"><value>推镜裂光强度</value></data>
   <data name="FoliaDioramaSettings.Header" xml:space="preserve"><value>镜台设置</value></data>
   <data name="FoliaDioramaMotionStrength.Header" xml:space="preserve"><value>涟漪与词语跳动强度</value></data>
-  <data name="FoliaPendoloSettings.Header" xml:space="preserve"><value>时计设置</value></data>
+  <data name="FoliaPendoloSettings.Header" xml:space="preserve"><value>钟摆设置</value></data>
+  <data name="FoliaPendoloSettings.Description" xml:space="preserve"><value>开启「实时增强」即可使用钟摆的音频动效。</value></data>
   <data name="FoliaPendoloMotionStrength.Header" xml:space="preserve"><value>鼓面震动与亮起强度</value></data>
-  <data name="FoliaRealtimeMotion.Description" xml:space="preserve"><value>增强通用背景几何图形随环回频谱的缩放响应，并让商籁、镜台、钟摆、花火和隐喻响应音频瞬态。有强度设置的模式，0 表示关闭，1 表示标准强度。</value></data>
+  <data name="FoliaRealtimeMotion.Description" xml:space="preserve"><value>增强通用背景的频谱缩放，并开启商籁、镜台、钟摆等模式的声音瞬态动效。</value></data>
   <data name="FoliaFumeSettings.Header" xml:space="preserve"><value>烟岚设置</value></data>
   <data name="FoliaFumeGeometry.Header" xml:space="preserve"><value>几何背景</value></data>
   <data name="FoliaFumeGeometryOpacity.Header" xml:space="preserve"><value>背景几何不透明度</value></data>
@@ -568,7 +581,7 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="FoliaDioramaParticleScale.Header" xml:space="preserve"><value>粒子尺寸</value></data>
   <data name="FoliaDioramaParticleGlow.Header" xml:space="preserve"><value>粒子辉光</value></data>
   <data name="FoliaTemperaSettings.Header" xml:space="preserve"><value>凝彩设置</value></data>
-  <data name="FoliaTemperaTransitions.Header" xml:space="preserve"><value>镜头转场</value></data>
+  <data name="FoliaTemperaTransitions.Header" xml:space="preserve"><value>凝彩的镜头转场</value></data>
   <data name="FoliaTemperaBlocks.Header" xml:space="preserve"><value>构图色块</value></data>
   <data name="FoliaTemperaDecor.Header" xml:space="preserve"><value>装饰</value></data>
   <data name="FoliaTemperaInversion.Header" xml:space="preserve"><value>文字反相</value></data>
@@ -580,7 +593,7 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="FoliaTemperaLens.Header" xml:space="preserve"><value>镜头曲率</value></data>
   <data name="FoliaLumiereSettings.Header" xml:space="preserve"><value>绘光设置</value></data>
   <data name="FoliaLumiereLight.Header" xml:space="preserve"><value>光强</value></data>
-  <data name="FoliaLumiereAudio.Header" xml:space="preserve"><value>音频响应</value></data>
+  <data name="FoliaLumiereAudio.Header" xml:space="preserve"><value>音频响应强度</value></data>
   <data name="FoliaLumiereFog.Header" xml:space="preserve"><value>烟雾浓度</value></data>
   <data name="FoliaLumiereDarkField.Header" xml:space="preserve"><value>暗场强度</value></data>
   <data name="FoliaLumiereBloom.Header" xml:space="preserve"><value>图形辉光</value></data>
@@ -596,6 +609,7 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="FoliaLumiereTextOnly.Header" xml:space="preserve"><value>仅文字</value></data>
   <data name="FoliaLumiereThemeMix.Header" xml:space="preserve"><value>主题色占比</value></data>
   <data name="FoliaLatentSettings.Header" xml:space="preserve"><value>潜流背景设置</value></data>
+  <data name="FoliaLatentSettings.Description" xml:space="preserve"><value>将「音频响应」设为「自定义」可调节节奏响应和随声音变化的速度。</value></data>
   <data name="FoliaLatentMesh.Header" xml:space="preserve"><value>网格渐变层</value></data>
   <data name="FoliaLatentDither.Header" xml:space="preserve"><value>抖色层</value></data>
   <data name="FoliaLatentBeat.Header" xml:space="preserve"><value>增强节奏响应</value></data>
