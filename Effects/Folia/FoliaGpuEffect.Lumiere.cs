@@ -29,16 +29,13 @@ internal sealed unsafe partial class FoliaGpuEffect
             commands.SetPipelineState(_lightField!);
             commands.DrawInstanced(3, 1, 0, 0);
         }
-        DrawRange(commands, graphics, _backgroundCount + _lumiere.DarkCount, _lumiere.GraphicsCount - _lumiere.DarkCount, _hdrOutput);
-        _bloom.Apply(commands, _textures[3]!, Rtv(0), false, _settings.FoliaLumiereBloom, lumiereHdr: _hdrOutput);
+        DrawRange(commands, graphics, _backgroundCount + _lumiere.DarkCount, _lumiere.GraphicsCount - _lumiere.DarkCount);
+        _bloom.Apply(commands, _textures[3]!, Rtv(0), false, _settings.FoliaLumiereBloom, preserveHighlights: _hdrOutput);
 
-        if (_lumiere.TextCount > 0)
-        {
-            CopyScratch(commands, 3, 4, ResourceStates.PixelShaderResource);
-            var text = _bloom.Begin(commands);
-            DrawRange(commands, text, _backgroundCount + _lumiere.GraphicsCount, _lumiere.TextCount, _hdrOutput);
-            _bloom.Apply(commands, _textures[3]!, Rtv(0), true, _settings.FoliaLumiereTextBloom, lumiereHdr: _hdrOutput);
-        }
+        CopyScratch(commands, 3, 4, ResourceStates.PixelShaderResource);
+        var text = _bloom.Begin(commands);
+        DrawRange(commands, text, _backgroundCount + _lumiere.GraphicsCount, _lumiere.TextCount);
+        _bloom.Apply(commands, _textures[3]!, Rtv(0), true, _settings.FoliaLumiereTextBloom, preserveHighlights: _hdrOutput);
 
         // Front bokeh and the optical frame sit outside both filters in the original.
         int filtered = _lumiere.GraphicsCount + _lumiere.TextCount;
@@ -65,11 +62,11 @@ internal sealed unsafe partial class FoliaGpuEffect
         commands.RSSetViewport(0, 0, _size.Width, _size.Height, 0, 1);
         commands.RSSetScissorRect(_size.Width, _size.Height);
     }
-    private void DrawRange(ID3D12GraphicsCommandList commands, CpuDescriptorHandle target, int first, int count, bool linear = false)
+    private void DrawRange(ID3D12GraphicsCommandList commands, CpuDescriptorHandle target, int first, int count)
     {
         SetFoliaState(commands);
         Bind(commands, 0);
         commands.OMSetRenderTargets(target);
-        DrawSprites(commands, first, count, linear ? _lumiereLinearSprites : null);
+        DrawSprites(commands, first, count);
     }
 }

@@ -2,6 +2,11 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-07 恢复绘光原有舞台与歌词观感
+
+- `FoliaLumiere`、`Stage.hlsl`、`Lumiere.hlsl` 与 `FoliaBloom` 恢复提亮主歌词前的字面、跟唱轨迹、星芒、干涉纹和泛光。
+- `ColorOutputShaderSource` 仅在绘光 HDR 的参考白附近平滑亮度过渡，避免渐变跨过白点时突然变亮。
+
 ## 2026-12-07 修复绘光 HDR 中笔画和特效的色阶分离
 
 - `FoliaLumiere` 与 `Stage.hlsl` 将贴字高光限制在歌词笔画内，并让星芒、粒子和爆闪的强度沿同一个覆盖遮罩衰减。

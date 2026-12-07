@@ -38,17 +38,6 @@ float4 Combine(Vertex v):SV_Target {
  return float4(rgb+Backdrop.SampleLevel(LinearClamp,v.uv,0).rgb*Options.w*(1-a)+highlights,1);
 }
 
-float4 CombineLumiereHdr(Vertex v):SV_Target {
- float4 scene=Source.SampleLevel(LinearClamp,v.uv,0);
- float3 bloom=Add.SampleLevel(LinearClamp,v.uv,0).rgb*Options.z;
- float3 backdrop=Backdrop.SampleLevel(LinearClamp,v.uv,0).rgb*Options.w;
- float3 background=lerp(backdrop/12.92,pow(max((backdrop+.055)/1.055,0),2.4),step(.04045,backdrop));
- // Coverage occludes the backdrop. Scattered light adds radiance and carries no coverage.
- float3 radiance=scene.rgb+background*(1-saturate(scene.a))+bloom;
- float3 stage=lerp(radiance*12.92,1.055*pow(max(radiance,0),1.0/2.4)-.055,step(.0031308,radiance));
- return float4(stage,1);
-}
-
 // Machi keeps HDR radiance, including overbright signage and the horizontals of the anamorphic streak.
 float4 CombineLinear(Vertex v):SV_Target {
  float4 base=Source.SampleLevel(LinearClamp,v.uv,0);

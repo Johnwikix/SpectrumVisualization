@@ -225,6 +225,7 @@ internal sealed partial class FoliaLumiereGeometry
         int count = Math.Max(1, rows.Count);
         double pitch = 1.6 * hero, center = (count - 1) / 2d, inkX = 0, inkY = 0;
         var points = new Vector2[glyphs.Length];
+        var spots = new Vector2[glyphs.Length];
         for (int i = 0; i < glyphs.Length; i++)
         {
             double size = hero * glyphs[i].Scale;
@@ -236,12 +237,14 @@ internal sealed partial class FoliaLumiereGeometry
                 double columnX = (center - row) * pitch;
                 x = columnX + glyphs[i].Jag * .8;
                 y = offset;
+                spots[i] = Point(columnX, y);
             }
             else
             {
                 double rowY = (row - center) * pitch;
                 x = offset;
                 y = rowY + (1 - glyphs[i].Scale) * hero * .32 + glyphs[i].Jag;
+                spots[i] = Point(x, rowY);
             }
             points[i] = Point(x, y);
             if (!glyphs[i].Blank)
@@ -250,7 +253,7 @@ internal sealed partial class FoliaLumiereGeometry
                 inkY = Math.Max(inkY, Math.Abs(y) + (vertical ? advances[i] : size) / 2);
             }
         }
-        return new(points, Single(along), Single((count - 1) * pitch + hero), Single(inkX * 2), Single(inkY * 2), count);
+        return new(points, spots, Single(along), Single((count - 1) * pitch + hero), Single(inkX * 2), Single(inkY * 2), count);
 
         void AddSpan(int first, int end)
         {

@@ -7,7 +7,7 @@ internal static class ColorOutputShaderSource
         Texture2D<float4> image : register(t0);
         Texture2D<float4> unfilteredScene : register(t1);
         SamplerState sampleImage : register(s0);
-        // 0: legacy, 1: scene highlights, 2: Machi light cores, 3: continuous HDR highlights.
+        // 0: legacy, 1: scene highlights, 2: Machi light cores, 3: smooth diffuse-white transition.
         cbuffer Output : register(b0) { float hdr; float whiteNits; float peakNits; float highlightMode; float2 inverseSize; };
         void VS(uint id : SV_VertexID, out float4 position : SV_Position, out float2 uv : TEXCOORD0) {
             float2 xy = float2((id << 1) & 2, id & 2);
@@ -44,24 +44,25 @@ internal static class ColorOutputShaderSource
             float3 display = ToRec2020(c);
             if (high <= 1) return display*whiteNits;
 
-            if (highlightMode == 3) {
-                float displayPeak = MaxChannel(display);
-                float diffusePeak = whiteNits * displayPeak / high;
-                float headroom = peakNits - whiteNits;
-                if (headroom <= 0) return display * (whiteNits/high);
-
-                // Match the incoming slope at diffuse white and flatten only at the end of the shoulder.
-                float range = min(3, 3*headroom/diffusePeak);
-                float t = saturate((high-1)/range);
-                float slope = range * diffusePeak / headroom;
-                float highlight = t * (slope + t*(3-2*slope + t*(slope-2)));
-                return display * (whiteNits/high + headroom*highlight/displayPeak);
-            }
             // Allocate a fixed scene range to the configured headroom independently of diffuse exposure.
-            float t = saturate((high-1)/3);
+            float aboveWhite = high-1;
+            float t = saturate(aboveWhite/3);
             float highlight = t*(2-t);
+            float headroom = peakNits-whiteNits;
+            float displayPeak = MaxChannel(display);
+            const float transitionWidth = .25;
+            if (highlightMode == 3 && aboveWhite < transitionWidth && headroom > 0) {
+                // Match the diffuse slope at white. The correction and its slope vanish at the far edge.
+                float u = aboveWhite/transitionWidth;
+                float fade = 1-u;
+                const float shoulderSlope = 2.0/3.0;
+                float slopeDifference = (whiteNits*displayPeak/high)/headroom - shoulderSlope;
+                // With little headroom, damp positive corrections to keep brightness increasing.
+                float damping = 1+3*u*max(0,slopeDifference/shoulderSlope);
+                highlight += aboveWhite*slopeDifference*fade*fade/damping;
+            }
             float3 diffuse = display*(whiteNits/high);
-            float3 emission = display*((peakNits-whiteNits)*highlight/MaxChannel(display));
+            float3 emission = display*(headroom*highlight/displayPeak);
             return min(diffuse+emission,peakNits);
         }
         float3 EncodeSrgb(float3 c) {

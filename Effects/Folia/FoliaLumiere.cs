@@ -35,18 +35,15 @@ internal sealed partial class FoliaLumiere
     private Profile _profile = null!;
     private readonly Vector4[] _resolved = new Vector4[36];
     private float _local;
-    private float _textKeyLight, _effectKeyLight, _faceTone;
     private Vector3 _light, _lit, _unlit;
 
-    internal void Update(AppSettings settings, Span<Vector4> data, FoliaSong song, double time, float width, float height,
-        float bass, FoliaAudioProfile response, bool hdrOutput = false)
+    internal void Update(AppSettings settings, Span<Vector4> data, FoliaSong song, double time, float width, float height, float bass, FoliaAudioProfile response)
     {
         _background = song.Palette[0];
         if (_shots.Length == 0)
         {
             data.Clear();
             GraphicsCount = TextCount = DarkCount = 0;
-            _textKeyLight = _effectKeyLight = 0;
             _light = song.Palette[1];
             return;
         }
@@ -64,10 +61,6 @@ internal sealed partial class FoliaLumiere
         float aspect = _width / _height;
         float openingTime = (float)(time - _span.X) - _opening * .45f;
         _sceneIntensity = (_hasOpening ? FoliaPainter.Ease((openingTime + .4f) / 1.6f) : 1) * (settings.FoliaLumiereLight * (1 + BurstBoost(time)));
-        // Keep sung ink legible between beams. Reserve extra light for local accents.
-        _effectKeyLight = .63f * _sceneIntensity / (.32f + _sceneIntensity);
-        _textKeyLight = hdrOutput ? _effectKeyLight * .82f : 0;
-        _faceTone = hdrOutput ? .96f : .94f;
         Vector3 champagne = new(1, .86f, .62f);
         _light = Vector3.Lerp(Vector3.Lerp(champagne, song.Palette[3], .18f), Glow(song.Palette[3], champagne), settings.FoliaLumiereThemeMix);
         _light /= Math.Max(.001f, Math.Max(_light.X, Math.Max(_light.Y, _light.Z)));
@@ -132,7 +125,7 @@ internal sealed partial class FoliaLumiere
         data[47].W *= patternFade;
         data[48] = new(pattern.WaveArea.X * aspect, pattern.WaveArea.Y, pattern.WaveArea.Z, pattern.WaveArea.W);
         data[49] = new(_lead.Layout[0] * aspect, _lead.Layout[1], _lead.Layout[2] * aspect * .5f, _lead.Layout[3] * .5f);
-        data[50] = new(pattern.Shield, _effectKeyLight, 0, 0);
+        data[50] = new(pattern.Shield, 0, 0, 0);
         data[51] = _camera;
     }
 
@@ -170,9 +163,7 @@ internal sealed partial class FoliaLumiere
                 float draw = Math.Clamp((progress - path.Style.Z) / Math.Max(.001f, path.Style.W), 0, 1);
                 float amount = (1 - MathF.Pow(1 - draw, 3)) * path.Lengths[^1];
                 var midpoint = path.Points[path.Points.Length / 2];
-                float illumination = Illumination(midpoint.X, midpoint.Y);
-                float alpha = Math.Min(1, path.Style.Y * fade * shot.Profile.Layout[8] * (.55f + .9f * illumination));
-                float emission = _effectKeyLight * (.11f + .19f * illumination);
+                float alpha = Math.Min(1, path.Style.Y * fade * shot.Profile.Layout[8] * (.55f + .9f * Illumination(midpoint.X, midpoint.Y)));
                 float period = path.Dash.X + path.Dash.Y;
                 for (int i = 1; i < path.Points.Length && path.Lengths[i - 1] < amount; i++)
                 {
@@ -180,13 +171,13 @@ internal sealed partial class FoliaLumiere
                         break;
                     float start = path.Lengths[i - 1], end = Math.Min(amount, path.Lengths[i]);
                     if (period <= 0)
-                        Trace(ref painter, path, i, start, end, h, alpha, emission);
+                        Trace(ref painter, path, i, start, end, h, alpha);
                     else
                         for (int dash = (int)MathF.Floor(start / period); dash * period < end; dash++)
                         {
                             float from = Math.Max(start, dash * period), to = Math.Min(end, dash * period + path.Dash.X);
                             if (to > from && painter.Remaining >= 2300)
-                                Trace(ref painter, path, i, from, to, h, alpha, emission);
+                                Trace(ref painter, path, i, from, to, h, alpha);
                         }
                 }
             }
@@ -199,9 +190,7 @@ internal sealed partial class FoliaLumiere
                 float twinkle = .55f + .45f * MathF.Sin((float)time * 2.3f + node[4]);
                 float alpha = appear * fade * (.25f + .75f * lit) * twinkle;
                 float size = node[2] * h * (1 + (1 - appear) * 1.5f) * (.8f + .2f * twinkle);
-                float emission = _effectKeyLight * (.24f + .26f * lit);
-                painter.Shape(18, node[0] * h - size * .5f, node[1] * h - size * .5f, size, size, _light, alpha,
-                    coveredEmission: emission);
+                painter.Shape(18, node[0] * h - size * .5f, node[1] * h - size * .5f, size, size, _light, alpha);
             }
         }
         WriteMotes(settings, ref painter, _motes, time, false);
@@ -241,13 +230,13 @@ internal sealed partial class FoliaLumiere
             }
         }
     }
-    private void Trace(ref FoliaPainter painter, Path path, int segment, float from, float to, float height, float alpha, float emission)
+    private void Trace(ref FoliaPainter painter, Path path, int segment, float from, float to, float height, float alpha)
     {
         float length = Math.Max(.000001f, path.Lengths[segment] - path.Lengths[segment - 1]);
         var a = Vector2.Lerp(path.Points[segment - 1], path.Points[segment], (from - path.Lengths[segment - 1]) / length) * height;
         var b = Vector2.Lerp(path.Points[segment - 1], path.Points[segment], (to - path.Lengths[segment - 1]) / length) * height;
         float width = path.Style.X * height;
         painter.Line(a.X, a.Y, b.X, b.Y, _light, alpha * .12f, width * 3.2f);
-        painter.Line(a.X, a.Y, b.X, b.Y, _light, alpha, width, coveredEmission: emission);
+        painter.Line(a.X, a.Y, b.X, b.Y, _light, alpha, width);
     }
 }

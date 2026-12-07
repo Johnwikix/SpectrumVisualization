@@ -79,7 +79,6 @@ internal sealed class FoliaTextAtlas : IDisposable
     private readonly FoliaGlyphStore? _store;
     private IReadOnlyDictionary<string, FoliaGlyph> _italicGlyphs = new Dictionary<string, FoliaGlyph>();
     internal FoliaCachedGlyph[] SharedGlyphs { get; private set; } = [];
-    internal IReadOnlyDictionary<FoliaGlyph, FoliaLumiereGeometry.LightAnchors>? PrivateLumiereAnchors { get; private set; }
     internal bool IsShared => _store != null;
     internal static FoliaTextAtlas Placeholder { get; } = new();
 
@@ -399,7 +398,6 @@ internal sealed class FoliaTextAtlas : IDisposable
                         center, (float)layout.LayoutBounds.Height / Em, AlphabeticBaseline: baseline);
                     return worker;
                 }, static worker => worker.Dispose());
-                var anchors = new Dictionary<FoliaGlyph, FoliaLumiereGeometry.LightAnchors>(characters.Count);
                 for (int i = 0; i < entries.Count; i++)
                 {
                     token.ThrowIfCancellationRequested();
@@ -408,8 +406,6 @@ internal sealed class FoliaTextAtlas : IDisposable
                     int tilePixels = entry.Width * entry.Height;
                     var tileDistances = MemoryMarshal.Cast<byte, Half>(tile.AsSpan(0, tilePixels * 8));
                     var tileShadow = tile.AsSpan(tilePixels * 8);
-                    if (!entry.Subtitle && !entry.Italic && entry.Weight == weight && !string.IsNullOrWhiteSpace(entry.Text))
-                        anchors.TryAdd(metrics[i], FoliaLumiereGeometry.FindTileLightAnchors(tileDistances, entry.Width, entry.Height, Padding));
                     for (int rowIndex = 0; rowIndex < entry.Height; rowIndex++)
                     {
                         tileDistances.Slice(rowIndex * entry.Width * 4, entry.Width * 4)
@@ -420,7 +416,6 @@ internal sealed class FoliaTextAtlas : IDisposable
                     var destinationGlyphs = entry.Subtitle ? subtitleGlyphs : entry.Italic ? italicGlyphs : GlyphsForWeight(entry.Weight);
                     destinationGlyphs[entry.Text] = metrics[i];
                 }
-                PrivateLumiereAnchors = anchors;
             }
             CharacterGlyphs = glyphs;
             _italicGlyphs = italicGlyphs;

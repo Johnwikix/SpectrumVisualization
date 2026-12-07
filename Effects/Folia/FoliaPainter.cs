@@ -108,15 +108,14 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
 
     internal void GlyphCentered(in FoliaGlyph glyph, float x, float y, float font, Vector3 color, float alpha,
         float rotation = 0, float glow = 0, bool outline = false, float outlineWidth = 1.05f, float letterSpacing = 0,
-        float emission = 0, float faceEmission = 0)
+        float emission = 0)
     {
         float localX = (glyph.BearingX + glyph.Width * .5f - (glyph.Advance + letterSpacing) * .5f) * font;
         float localY = glyph.CanvasCenterY * font;
         float cos = MathF.Cos(rotation), sin = MathF.Sin(rotation);
         float cx = x + localX * cos - localY * sin, cy = y + localX * sin + localY * cos;
         Glyph(glyph, cx - (glyph.BearingX + glyph.Width * .5f) * font, cy - (glyph.BearingY + glyph.Height * .5f) * font,
-            font, color, alpha, rotation, glow: glow, outline: outline, outlineWidth: outlineWidth,
-            emission: emission, faceEmission: faceEmission);
+            font, color, alpha, rotation, glow: glow, outline: outline, outlineWidth: outlineWidth, emission: emission);
     }
 
     internal void InkGlyph(in FoliaGlyph glyph, float x, float y, float font, Vector3 color, float rotation,
@@ -135,28 +134,9 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
         }
     }
 
-    internal void LumiereGlyph(in FoliaGlyph glyph, float x, float y, float font, Vector3 color, float alpha,
-        float rotation, float faceEmission, Vector2 anchor, float glint, float length, float angle, float light)
-    {
-        int first = Count;
-        GlyphCentered(glyph, x, y, font, color, alpha, rotation, letterSpacing: FoliaLumiereGeometry.LetterSpacing,
-            faceEmission: faceEmission);
-        if (Count == first)
-            return;
-
-        // The Lumiere sprite uses the glyph tile for both ink and light. Store the glint's
-        // length in the transform so it scales with DPI and its anchor in unscaled tile UV.
-        ref var instance = ref _instances[first];
-        instance.Shape.X = 41;
-        instance.Transform.Z = length;
-        instance.Effect = new(0, anchor == Vector2.Zero ? 0 : glint, anchor.X, anchor.Y);
-        instance.GlyphData.Z = light;
-        instance.GlyphData.W = angle;
-    }
-
     internal void Glyph(in FoliaGlyph glyph, float x, float y, float font, Vector3 color, float alpha,
         float rotation = 0, float blur = 0, float glow = 0, float shear = 0, float reveal = 1, float difference = 0, bool outline = false,
-        float outlineWidth = 1.05f, float revealSoftness = 0, Vector3? glowColor = null, float emission = 0, float faceEmission = 0)
+        float outlineWidth = 1.05f, float revealSoftness = 0, Vector3? glowColor = null, float emission = 0)
     {
         if (alpha <= .001f || font < .1f || reveal <= 0 || Count >= _instances.Length)
             return;
@@ -164,8 +144,6 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
         float px = x + glyph.BearingX * font, py = y + glyph.BearingY * font;
         if (px + w < -Width || py + h < -Height || px > Width * 2 || py > Height * 2)
             return;
-        // The negative range of GlyphData.Y carries face emission, independently of the positive additive flag.
-        float face = faceEmission > 0 ? -faceEmission : 0;
         _instances[Count++] = new()
         {
             Rect = new(px, py, w, h),
@@ -173,7 +151,7 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
             Color = new(color, Math.Clamp(alpha, 0, 1)),
             Transform = new(rotation, shear, blur, glow),
             Shape = new(0, 0, 0, 0),
-            GlyphData = new(glyph.Page, face, glowColor is { } tint ? PackColor(tint) : 0, emission),
+            GlyphData = new(glyph.Page, 0, glowColor is { } tint ? PackColor(tint) : 0, emission),
             Effect = new(reveal >= 1 ? 1 : Math.Clamp((glyph.Advance * reveal - glyph.BearingX) / glyph.Width, 0, 1), reveal >= 1 ? 0 : revealSoftness, outline ? outlineWidth : 0, difference)
         };
     }
@@ -231,8 +209,7 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
     }
 
     internal void Shape(int kind, float x, float y, float w, float h, Vector3 color, float alpha,
-        float rotation = 0, float stroke = 1, float radius = 0, float phase = 0, Vector4 uv = default,
-        float emission = 0, float coveredEmission = 0)
+        float rotation = 0, float stroke = 1, float radius = 0, float phase = 0, Vector4 uv = default, float emission = 0)
     {
         if (alpha <= .001f || Count >= _instances.Length || w <= 0 || h <= 0)
             return;
@@ -243,7 +220,7 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
             Color = new(color, Math.Clamp(alpha, 0, 1)),
             Transform = new(rotation, 0, 0, 0),
             Shape = new(kind, stroke, radius, phase),
-            Effect = new(1, 0, 0, coveredEmission),
+            Effect = new(1, 0, 0, 0),
             GlyphData = new(0, 0, 0, emission)
         };
     }
@@ -261,12 +238,11 @@ internal ref struct FoliaPainter(Span<FoliaInstance> instances, float width, flo
         }
     }
 
-    internal void Line(float x1, float y1, float x2, float y2, Vector3 color, float alpha, float stroke = 1, float coveredEmission = 0)
+    internal void Line(float x1, float y1, float x2, float y2, Vector3 color, float alpha, float stroke = 1)
     {
         float dx = x2 - x1, dy = y2 - y1;
         float length = MathF.Sqrt(dx * dx + dy * dy);
-        Shape(1, (x1 + x2 - length) * .5f, (y1 + y2 - stroke) * .5f, length, stroke, color, alpha, MathF.Atan2(dy, dx),
-            coveredEmission: coveredEmission);
+        Shape(1, (x1 + x2 - length) * .5f, (y1 + y2 - stroke) * .5f, length, stroke, color, alpha, MathF.Atan2(dy, dx));
     }
 
     internal void RailMaskFrom(int first, float top, float bottom)

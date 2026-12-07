@@ -184,53 +184,17 @@ float4 SampleGlyph(Instance glyph,float2 uv,out float2 glyphUV,out float range) 
     range=GlyphPixelRange(atlasUV);
     return AtlasTexture.SampleLevel(LinearClamp,float3(glyphUV,glyph.glyphData.x),0);
 }
-float LumiereGlint(Instance glyph,float2 uv,float pixel) {
-    float strength=smoothstep(.06,.60,glyph.effect.y);
-    float glint=0;
-    [branch] if(strength>0) {
-        float2 at=abs(Rot((uv-glyph.effect.zw)*glyph.rect.zw,glyph.glyphData.w));
-        float reach=max(pixel,glyph.transform.z)*(.58+.42*glyph.effect.y);
-        float width=max(1.5*pixel,.23*reach);
-        float2 rays=(1-smoothstep(0,1,at/float2(reach,.75*reach)))*(1-smoothstep(0,width,at.yx));
-        glint=(1-(1-rays.x)*(1-rays.y))*strength;
-    }
-    return glint;
-}
-float4 LumiereGlyph(Instance glyph,float2 uv,float coverage,float pixel) {
-    float4 shaded=0;
-    [branch] if(coverage>0) {
-        float opacity=glyph.color.a;
-        float3 face=glyph.color.rgb*opacity;
-        float glint=.62*glyph.glyphData.z*LumiereGlint(glyph,uv,pixel);
-        if(FoliaHdr()) {
-            if(glyph.glyphData.y<0) face=FoliaHighlight(face,-glyph.glyphData.y*opacity);
-            if(glint>0) face=ToSrgb(ToLinear(face)*(1+glint));
-        } else face*=1+.25*glint;
-        // The glint changes the light on the ink. Only bloom scatters light beyond the glyph.
-        shaded=float4(face,opacity)*coverage;
-    }
-    return shaded;
-}
-float4 LinearPremultiplied(float4 ink) {
-    float coverage=ink.a;
-    return float4(coverage>0 ? ToLinear(ink.rgb/coverage)*coverage : ToLinear(ink.rgb),coverage);
-}
-float4 SpriteMaterial(SpriteOutput input,bool lumiereLinear) {
+float4 SpritePS(SpriteOutput input):SV_Target {
     Instance v=ReadInstance(input.instance);float2 uv=input.uv;
     float alpha=v.color.a;float3 color=v.color.rgb;
     float2 local=(uv-.5)*v.rect.zw;
     float edge=max(fwidth(local.x),fwidth(local.y));
     int kind=(int)v.shape.x;
-    if(kind==0||kind==25||kind==41) {
+    if(kind==0||kind==25) {
         float2 glyphUV;
         float range;
         float4 distances=SampleGlyph(v,uv,glyphUV,range);
         float signedDistance=(Median3(distances.rgb)-.5)*range;
-        float coverage=saturate(signedDistance+.5);
-        if(kind==41) {
-            float4 ink=LumiereGlyph(v,uv,coverage,edge);
-            return lumiereLinear ? LinearPremultiplied(ink) : ink;
-        }
         float trueDistance=(distances.a-.5)*range;
         if(NativeLyric.x == 5 && PostProcess.y > .5) {
             // Outlined subtitles retain contrast over the independently moving matte.
@@ -239,6 +203,7 @@ float4 SpriteMaterial(SpriteOutput input,bool lumiereLinear) {
             return float4(fill.xxx, outline) * alpha;
         }
         float blur=kind==25?0:v.transform.z*Screen.x/Screen.z;
+        float coverage=saturate(signedDistance+.5);
         if(blur>.01) coverage=saturate(.5+trueDistance/max(1,blur*2.5));
         if(v.effect.z>0) coverage=max(saturate(v.effect.z*Screen.x/Screen.z+.5-abs(trueDistance)),coverage*.14);
         float glowStrength=kind==25?v.effect.w:v.transform.w;
@@ -268,22 +233,14 @@ float4 SpriteMaterial(SpriteOutput input,bool lumiereLinear) {
             float3 haloColor=float3((packed>>16)&255,(packed>>8)&255,packed&255)/255.0;
             rgb=color*coverage+haloColor*glow;
         }
-        float3 faceRadiance=0;
         if(FoliaHdr()) {
             rgb=FoliaDiffuse(rgb);
-            // Edge light and lit glyph faces keep their own masks.
+            // The brief lyric glow has a thin lit edge. The face of the type,
+            // its softer shadow mask, and unmarked subtitle glyphs stay diffuse.
             float edgeLight=kind==0 ? v.glyphData.w*(1-smoothstep(.2,1.25,abs(signedDistance-.75)))*saturate(1-blur*.4) : 0;
             if(edgeLight>0) rgb+=coverage*(FoliaHighlight(color,edgeLight)-FoliaDiffuse(color));
-            float faceLight=kind==0 ? -v.glyphData.y : 0;
-            [branch] if(faceLight>0 && coverage>0 && opacity>0) {
-                // Add light in linear space after the diffuse face has faded.
-                // Coverage masks the light to the glyph fill, independent of the halo.
-                float3 face=FoliaDiffuse(color)*opacity;
-                faceRadiance=coverage*(FoliaHighlight(face,faceLight*opacity)-face);
-            }
         }
-        float4 ink=float4(rgb*opacity+faceRadiance,v.glyphData.y>.5?0:saturate(coverage+glow)*opacity);
-        return lumiereLinear ? LinearPremultiplied(ink) : ink;
+        return float4(rgb*opacity,v.glyphData.y>.5?0:saturate(coverage+glow)*opacity);
     } else if(kind==2||kind==20||kind==21) {
         float angle=atan2(local.y,local.x),r=min(v.rect.z,v.rect.w)*.5;
         float radius=r;
@@ -370,33 +327,22 @@ float4 SpriteMaterial(SpriteOutput input,bool lumiereLinear) {
     } else if(kind==4) alpha*=exp(-dot(uv-.5,uv-.5)*18);
     else if(kind==17) {
         float r=length(uv-.5)*2;
-        float mask=lumiereLinear ? exp2(-11*r*r)*(1-smoothstep(.58,1,r)) :
-            r<=.18?lerp(1,.72,r/.18):r<=.45?lerp(.72,.2,(r-.18)/.27):lerp(.2,0,saturate((r-.45)/.55));
-        alpha*=mask;
+        alpha*=r<=.18?lerp(1,.72,r/.18):r<=.45?lerp(.72,.2,(r-.18)/.27):lerp(.2,0,saturate((r-.45)/.55));
     } else if(kind==18) {
         float2 q=uv-.5;float r=length(q)*4;
         float halo=r<=.12?lerp(1,.8,r/.12):r<=.4?lerp(.8,.14,(r-.12)/.28):lerp(.14,0,saturate((r-.4)/.6));
-        if(lumiereLinear) halo=exp2(-16*r*r)*(1-smoothstep(.52,1,r));
         float rays=0;
         [unroll] for(int ray=0;ray<8;ray++) {
             float2 p=Rot(q,-ray*.78539816339);
             float len=(ray%2==0)?.49:.21,thickness=(ray%2==0)?.018:.01,gain=(ray%2==0)?.95:.45;
             float d=abs(p.y)-thickness*(1-saturate(p.x/len));
             float aa=max(fwidth(d),.00001);
-            float rayMask=1-smoothstep(-aa*.5,aa*.5,d);
-            if(lumiereLinear) {
-                float arm=gain*(1-smoothstep(0,len,p.x))*smoothstep(-aa,aa,p.x)*rayMask;
-                rays+=(1-rays)*arm;
-            } else rays+=gain*(1-saturate(p.x/len))*rayMask*step(0,p.x)*step(p.x,len);
+            rays+=gain*(1-saturate(p.x/len))*(1-smoothstep(-aa*.5,aa*.5,d))*step(0,p.x)*step(p.x,len);
         }
-        alpha*=lumiereLinear ? halo+(1-halo)*rays : saturate(halo+rays);
+        alpha*=saturate(halo+rays);
     } else if(kind==19) {
         float r=length(uv-.5)/.48;
         float mask=r<=.78?lerp(.35,.42,r/.78):r<=.9?lerp(.42,.75,(r-.78)/.12):lerp(.75,0,saturate((r-.9)/.1));
-        if(lumiereLinear || (FoliaHdr() && Parameters.y==12)) {
-            float ring=(r-.9)/.095;
-            mask=(.35+.10*r*r+.32*exp2(-ring*ring))*(1-smoothstep(.90,1,r));
-        }
         alpha*=mask;
     } else if(kind==22) alpha*=(1-abs(uv.x-.5)*2)*(1-abs(uv.y-.5)*2);
     else if(kind==6) alpha*=smoothstep(.5,.1,length(uv-.5));
@@ -425,32 +371,12 @@ float4 SpriteMaterial(SpriteOutput input,bool lumiereLinear) {
         float direction=Cross2(b-a,c-a)>=0?1:-1;
         alpha*=step(0,Cross2(b-a,uv-a)*direction)*step(0,Cross2(c-b,uv-b)*direction)*step(0,Cross2(a-c,uv-c)*direction);
     }
-    if(lumiereLinear) {
-        float3 tint=ToLinear(max(FoliaDiffuse(color),0));
-        float emission=v.effect.w>0 ? v.effect.w*v.color.a : v.glyphData.w;
-        if(v.effect.w>0 && (kind==17 || kind==18)) emission*=.5;
-        // Fade the same light and hue with one mask from the center to the transparent edge.
-        float radiance=1+3*saturate(emission)/max(.001,PeakChannel(tint));
-        return float4(tint*(radiance*alpha),alpha);
-    }
     if(FoliaHdr()) {
         // Soft particle falloff gates the emissive core independently of its fade.
         float core=v.glyphData.w*smoothstep(.35,.9,alpha/max(v.color.a,.001));
         color=core>0 ? FoliaHighlight(color,core) : FoliaDiffuse(color);
     }
-    else if(v.effect.w>0) {
-        // Keep the local light responsive to the rig in SDR, where it shares the diffuse range.
-        color*=1+.62*v.effect.w/(.18+v.effect.w);
-    }
     return float4(color*alpha,alpha);
-}
-
-float4 SpritePS(SpriteOutput input):SV_Target {
-    return SpriteMaterial(input,false);
-}
-
-float4 LumiereLinearSpritePS(SpriteOutput input):SV_Target {
-    return SpriteMaterial(input,true);
 }
 
 SpriteOutput ExpandWenflashGlyph(SpriteOutput output, Instance instance, float blur) {

@@ -77,7 +77,7 @@ internal sealed partial class FoliaLumiereGeometry
         float driftX = Lerp(AwayDrift(line.Velocity.X * age + orbitX, awayX), heldDrift.X + orbitX, held);
         float driftY = Lerp(AwayDrift(line.Velocity.Y * age + orbitY, awayY), heldDrift.Y + orbitY, held);
         return new(current, new Vector2(x + driftX, y + driftY) * _height,
-            fitted * (1 + .025f * MathF.Sin(t * .43f + m)), rotation + .03f * MathF.Sin(t * .23f + m * .7f), Clamp(alpha), held, o, w, restOrient, restWrap, moveCount);
+            fitted * (1 + .025f * MathF.Sin(t * .43f + m)), rotation + .03f * MathF.Sin(t * .23f + m * .7f), Clamp(alpha), o, w, restOrient, restWrap, moveCount);
     }
 
     internal void BeginFrame(double time)

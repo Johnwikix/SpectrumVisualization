@@ -20,7 +20,7 @@ float4 uCausticB;
 float4 uWave;
 float4 uWaveB;
 float4 uShield;
-float4 uShieldB; // Lyric protection, key-light strength.
+float4 uShieldB;
 float4 uCamera;
 };
 
@@ -177,7 +177,7 @@ float causticField(float2 p, float t) {
 }
 
 // 干涉与衍射：在一块圆形区域里发光的条纹。
-float2 wavePattern(float2 p, float t) {
+float wavePattern(float2 p, float t) {
     float2 d = p - uWaveB.xy;
     float radius = max(uWaveB.z, 1e-3);
     float r = length(d) / radius;
@@ -193,8 +193,7 @@ float2 wavePattern(float2 p, float t) {
         float x = d.x / radius;
         float y = d.y / radius;
         float xc = x * (1.0 + 0.35 * y * y);
-        float fringe = cos(xc * f * 3.0 - phase * 0.3);
-        v = fringe * fringe * exp(-xc * xc * 2.5);
+        v = pow(cos(xc * f * 3.0 - phase * 0.3), 2.0) * exp(-xc * xc * 2.5);
         mask = smoothstep(1.0, 0.25, length(vec2(x * 0.85, y * 1.5)));
     } else if (mode < 3.5) {
         float2 s1 = vec2(-uWaveB.w * 0.5, 0.0);
@@ -204,15 +203,12 @@ float2 wavePattern(float2 p, float t) {
     } else {
         float x = r * f * 4.0 + 1e-3;
         float sc = sin(x) / x;
-        float ridge = sc * sc * 4.0;
-        // Match the slope of the dim fringes at the bright central ridge.
-        v = FoliaHdr() ? min(ridge,1) + .5 * (1-exp(-2*max(0,ridge-1))) : min(ridge,1.5);
+        v = min(sc * sc * 4.0, 1.5);
     }
     // 文字区里压暗，字压在条纹上还读得清。
     float2 q = (p - uShield.xy) / max(uShield.zw, vec2(1e-3));
     float shield = 1.0 - uShieldB.x * smoothstep(1.0, 0.35, length(q));
-    float strength = v * mask * shield * uWave.w;
-    return float2(strength, strength * smoothstep(.64, 1, v));
+    return v * mask * shield * uWave.w;
 }
 
 float4 PS(float4 coordinate:SV_Position,float2 uv:TEXCOORD0):SV_Target {
@@ -244,7 +240,6 @@ float4 PS(float4 coordinate:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     }
     light *= tyndall * causticLift;
     float focusedLight = max(0, PeakChannel(light) - .72);
-    focusedLight = focusedLight * focusedLight / (focusedLight + .30);
 
     // 池底的焦散光斑（不靠烟，直接亮）。
     if (uCaustic.w > 0.5 && uCausticB.x > 0.0) {
@@ -252,12 +247,7 @@ float4 PS(float4 coordinate:SV_Position,float2 uv:TEXCOORD0):SV_Target {
         light += uFogColor.rgb * caustic * uCausticB.x * smoothstep(1.0, 0.6, length(e));
     }
     // 干涉条纹。
-    if (uWave.x > 0.5 && uWave.w > 0) {
-        float2 wave = wavePattern(p, t);
-        float litRidge = wave.y * uShieldB.y;
-        light += uFogColor.rgb * (wave.x + .55 * litRidge);
-        focusedLight += .32 * litRidge;
-    }
+    if (uWave.x > 0.5) light += uFogColor.rgb * wavePattern(p, t);
 
     // 光束之外的烟：很淡，只给暗场一点空间感。
     light += uFogColor.rgb * density * uFogB.z;
@@ -279,19 +269,18 @@ float4 PS(float4 coordinate:SV_Position,float2 uv:TEXCOORD0):SV_Target {
     float mapped = 1.0 - exp(-peak);
     float3 c = peak > 1e-5 ? light / peak * mapped : vec3(0.0);
     c = mix(c, vec3(mapped), 0.3 * mapped * mapped * mapped);
-    if (FoliaHdr()) {
-        // Carry the hue of the existing light into the highlight range. Dither only at the PQ output.
-        float3 diffuse = ToLinear(c);
-        float coverage = saturate(PeakChannel(diffuse));
-        float emission = 3 * (1 - exp(-focusedLight * .85));
-        float3 radiance = diffuse * (1 + emission / max(.001, coverage));
-        return float4(radiance, coverage);
-    }
     // 抖动，免得暗部渐变在 8 位视频里出色带（按像素坐标，确定性）。
-    c = saturate(c + (hash12(gl_FragCoord.xy) - 0.5) / 255.0);
-    float a = PeakChannel(c);
+    c += (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
+    c = clamp(c, 0.0, 1.0);
+    float a = max(max(c.r, c.g), c.b);
 
     // 叠在暗场底上（预乘的 over）。
+    if (FoliaHdr()) {
+        // Keep fog and the wide glare at the exposure above, but retain the
+        // light strength of the beam and lamp cores through the bloom chain.
+        float emission = 1 - exp(-focusedLight * .85);
+        if (emission > .001) c = FoliaHighlight(c, emission);
+    }
     float3 rgb = c + uDark.rgb * (1.0 - a);
     float alpha = a + uDark.a * (1.0 - a);
     return float4(max(rgb,0),alpha);

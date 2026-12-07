@@ -56,7 +56,6 @@ internal sealed unsafe class FoliaBloom : IDisposable
         internal ID3D12PipelineState Up { get; }
         internal ID3D12PipelineState Combine { get; }
         internal ID3D12PipelineState CombineLinear { get; }
-        internal ID3D12PipelineState CombineLumiereHdr { get; }
 
         internal Pipelines(ID3D12Device device, long? generation = null, CancellationToken token = default)
         {
@@ -76,7 +75,6 @@ internal sealed unsafe class FoliaBloom : IDisposable
                 Up = Create("Up");
                 Combine = Create("Combine");
                 CombineLinear = Create("CombineLinear");
-                CombineLumiereHdr = Create("CombineLumiereHdr");
 
                 ID3D12PipelineState Create(string entry)
                 {
@@ -119,7 +117,6 @@ internal sealed unsafe class FoliaBloom : IDisposable
             GpuGraphics.DisposeResource(Up);
             GpuGraphics.DisposeResource(Combine);
             GpuGraphics.DisposeResource(CombineLinear);
-            GpuGraphics.DisposeResource(CombineLumiereHdr);
             GpuGraphics.DisposeResource(Root);
         }
     }
@@ -169,16 +166,14 @@ internal sealed unsafe class FoliaBloom : IDisposable
         commands.ResourceBarrierTransition(_textures[target]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
     }
     internal void Apply(ID3D12GraphicsCommandList commands, ID3D12Resource output, CpuDescriptorHandle target, bool text,
-        float strength, bool linearHdr = false, float streaks = 0, bool hanabiScreen = false,
-        bool preserveHighlights = false, bool lumiereHdr = false)
+        float strength, bool linearHdr = false, float streaks = 0, bool hanabiScreen = false, bool preserveHighlights = false)
     {
         commands.ResourceBarrierTransition(_textures[0]!, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource);
         commands.SetDescriptorHeaps(_srv);
         commands.SetGraphicsRootSignature(_pipelines.Root);
         commands.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
-        float threshold = lumiereHdr ? (text ? .08f : .16f) : linearHdr ? .85f : hanabiScreen ? .5f : text ? .12f : .42f;
-        float knee = lumiereHdr ? (text ? .07f : .12f) : text ? .2f : .3f;
-        float spread = hanabiScreen ? .85f : text ? .95f : .9f;
+        float threshold = linearHdr ? .85f : hanabiScreen ? .5f : text ? .12f : .42f;
+        float knee = text ? .2f : .3f, spread = hanabiScreen ? .85f : text ? .95f : .9f;
         int count = strength <= 0 ? 0 : text || hanabiScreen ? 5 : 6;
         while (count > 1 && Math.Min(_width >> count, _height >> count) < 2)
             count--;
@@ -200,13 +195,10 @@ internal sealed unsafe class FoliaBloom : IDisposable
             source = 7 + i;
         }
         Bind(commands, 0, source);
-        // The upsample chain sums a geometric series. Normalize its gain before treating the result as scattered light.
-        if (lumiereHdr && count > 1)
-            strength *= (1 - spread) / (1 - MathF.Pow(spread, count));
         Constants(commands, 0, threshold, knee, hanabiScreen ? 1 : 0, preserveHighlights ? 1 : 0,
             linearHdr || hanabiScreen ? strength : (text ? 1.15f : 1.5f) * strength,
             linearHdr ? streaks : text || hanabiScreen ? 1 : .25f);
-        commands.SetPipelineState(lumiereHdr ? _pipelines.CombineLumiereHdr : linearHdr ? _pipelines.CombineLinear : _pipelines.Combine);
+        commands.SetPipelineState(linearHdr ? _pipelines.CombineLinear : _pipelines.Combine);
         commands.ResourceBarrierTransition(output, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget);
         commands.OMSetRenderTargets(target);
         commands.RSSetViewport(0, 0, _width, _height, 0, 1);
