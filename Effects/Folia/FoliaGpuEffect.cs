@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Numerics;
 using System.Threading;
 using Vortice.Direct3D;
@@ -95,7 +96,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             }
             return _upload is { Complete: true } upload && upload.Scene.Request.Matches(request) && ChangesSceneTopology(request)
                 || _lastCoverBackground != _settings.FoliaCoverBackground
-                || WenflashHistoryCut(request, _sampledPosition)
+                || WenflashHistoryCut(request, _sampledPosition, WenflashPlaybackStopped(request, _sampledPosition, sample.Clock))
                 || _nativeStage == FoliaNativeStage.Nebbia && NebbiaWindowSetting() != _nebbiaWindowSetting
                 || metaphorCut;
         }
@@ -371,8 +372,10 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         double position = _sampledClock != null ? _sampledPosition : SamplePlaybackPosition(request, clock);
         _sampledClock = null;
         float wenflashStep = WenflashHandoffStep(elapsedSeconds);
-        bool wenflashSeek = _nativeStage == FoliaNativeStage.Wenflash && WenflashSeek(request, position);
-        BeginWenflashFrame(request, wenflashStep);
+        bool wenflashStopped = WenflashPlaybackStopped(request, position, clock);
+        bool wenflashSeek = _nativeStage == FoliaNativeStage.Wenflash && !wenflashStopped
+            && WenflashTimelineSeek(request, position, clock, elapsedSeconds);
+        BeginWenflashFrame(request, wenflashStep, wenflashStopped);
         bool songChanged = UpdatePreparedScene(request);
         var song = _song!;
         _nativeStage = ActiveNativeStage();
@@ -383,7 +386,13 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         string backgroundMode = _hasScene && sharedBackground ? _activeRequest.Background : "common";
         float fontScale = _hasScene ? _activeRequest.Scale : 1;
         bool wenflash = _nativeStage == FoliaNativeStage.Wenflash;
-        bool wenflashNoLyrics = wenflash && WenflashSettledWithoutLyrics(request);
+        if (wenflash && wenflashStopped)
+        {
+            if (clock.Stopped) _wenflashLastStoppedFrame = Stopwatch.GetTimestamp();
+            _lyricsVisible = false;
+        }
+        else _wenflashLastStoppedFrame = 0;
+        bool wenflashNoLyrics = wenflash && (wenflashStopped || WenflashSettledWithoutLyrics(request));
         bool wenflashCut = SampleWenflashPolarity(position, wenflashNoLyrics, wenflashSeek, wenflashStep);
         if (wenflash)
             _wenflashInkOpacity = _lyricsVisible && _wenflash!.HasStarted(position)
@@ -403,8 +412,9 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _lastSubtitleFontSize = _settings.SubtitleFontSize;
         using var audio = _analyzer.ReadFrame();
         ReadOnlySpan<float> features = audio.Features;
+        bool realtimeMotion = _settings.FoliaRealtimeMotion;
         var motion = _realtimeMotion.Update(features, elapsedSeconds,
-            _settings.FoliaRealtimeMotion && (native && _nativeStage != FoliaNativeStage.Wenflash
+            realtimeMotion && (native && _nativeStage != FoliaNativeStage.Wenflash
                 || mode is "sonnet" or "diorama" or "pendolo"), clock.Playing, motionReset);
         _sonnet.Motion = mode == "sonnet" ? motion.Scale(_settings.FoliaSonnetMotionStrength) : default;
         _diorama.SetMotion(mode == "diorama" ? motion.Scale(_settings.FoliaDioramaMotionStrength) : default, position, motionReset);
@@ -513,9 +523,13 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         }
         bool hasBackgroundGeometry = (sharedBackground || windowBackdrop) && (mode != "fume" || backgroundMode != "common");
         if (hasBackgroundGeometry && ambientPlaying)
-            _geometry.SampleAudio(features);
-        _backgroundCount = hasBackgroundGeometry && !_wenflashMonochrome
-            ? _geometry.Write(instances, song, (int)_data[2].X, (float)_animation, layoutWidth, layoutHeight)
+            _geometry.SampleLegacyAudio(features);
+        bool drawCommonGeometry = hasBackgroundGeometry && backgroundMode == "common" && !_wenflashMonochrome;
+        // Loopback audio can play without an SMTC session. A known pause still holds the current size.
+        _geometry.UpdateRealtimeAudio(audio, (float)delta, drawCommonGeometry && realtimeMotion,
+            playing: clock.Playing || clock.Timestamp == 0, reset: motionReset || backgroundChanged);
+        _backgroundCount = drawCommonGeometry
+            ? _geometry.Write(instances, song, realtimeMotion, (float)_animation, layoutWidth, layoutHeight)
             : 0;
         if ((int)_data[2].Y == 12)
         {
@@ -566,7 +580,8 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _glowWords.Begin(lineIndex, (int)_data[2].Y, position);
         _data[38] = _data[39] = default;
         float bottomInsetDip = _size.BottomInsetPixels / dpi;
-        _count = native ? WriteNativeStage(instances[_backgroundCount..], _stagePosition, layoutWidth, layoutHeight, fontScale, lineIndex, motion, motionReset, features, bottomInsetDip)
+        bool stageReset = wenflash ? songChanged || modeChanged || wenflashSeek : motionReset;
+        _count = native ? WriteNativeStage(instances[_backgroundCount..], _stagePosition, layoutWidth, layoutHeight, fontScale, lineIndex, motion, stageReset, features, bottomInsetDip)
             : FoliaLyricLayout.Write(_settings, instances[_backgroundCount..], _atlas, song, _stagePosition, (float)_lineAmbient, (int)_data[2].Y, layoutWidth, layoutHeight, fontScale, _lumiere, _cadenza, _tempera, _sonnet, _diorama, _fume, _tilt, _pendolo, _glowWords, _partita, _monet, _lyricsVisible, lineIndex, bottomInsetDip);
         if (mode == "sonnet")
         {

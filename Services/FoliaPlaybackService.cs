@@ -92,7 +92,7 @@ internal sealed class FoliaPlaybackService
                 {
                     if (!nextDecodeCover) ClearCoverLocked();
                     _media.MediaTextChanged += OnMediaChanged;
-                    _media.PlaybackChanged += OnPlaybackChanged;
+                    _media.PlaybackClockChanged += OnPlaybackClockChanged;
                     _media.TimelineChanged += OnTimelineChanged;
                     requestCurrent = true;
                 }
@@ -100,7 +100,7 @@ internal sealed class FoliaPlaybackService
             else
             {
                 _media.MediaTextChanged -= OnMediaChanged;
-                _media.PlaybackChanged -= OnPlaybackChanged;
+                _media.PlaybackClockChanged -= OnPlaybackClockChanged;
                 _media.TimelineChanged -= OnTimelineChanged;
                 _request?.Cancel();
                 _missWithoutDuration = null;
@@ -155,7 +155,7 @@ internal sealed class FoliaPlaybackService
 
     internal void Retry() => RequestCurrent(true);
     private void OnMediaChanged(string? title, string? artist, IRandomAccessStreamReference? thumbnail) => RequestCurrent(false);
-    private void OnPlaybackChanged(bool playing)
+    private void OnPlaybackClockChanged()
     {
         lock (_gate)
         {
@@ -169,7 +169,6 @@ internal sealed class FoliaPlaybackService
         lock (_gate)
         {
             if (!_active || _stopped || _trackKey.Length == 0) return;
-            State.SetClock(_media.Clock);
             retrying = RetryWithKnownDuration();
             var song = State.Song;
             if (song.Title.Length != 0 && !song.LyricsPending && song.Duration <= 0 && duration > TimeSpan.Zero)
@@ -504,7 +503,7 @@ internal sealed class FoliaPlaybackService
             _status = LyricsPlaybackStatus.Waiting;
             _decodeCoverEnabled = false;
             _media.MediaTextChanged -= OnMediaChanged;
-            _media.PlaybackChanged -= OnPlaybackChanged;
+            _media.PlaybackClockChanged -= OnPlaybackClockChanged;
             _media.TimelineChanged -= OnTimelineChanged;
             _request?.Cancel();
             _coverRequest?.Cancel();

@@ -554,7 +554,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaDioramaMotionStrength.Header" xml:space="preserve"><value>Ripple and word hop strength</value></data>
   <data name="FoliaPendoloSettings.Header" xml:space="preserve"><value>Pendolo settings</value></data>
   <data name="FoliaPendoloMotionStrength.Header" xml:space="preserve"><value>Drumhead motion and light strength</value></data>
-  <data name="FoliaRealtimeMotion.Description" xml:space="preserve"><value>Uses live loopback spectrum transients in Sonnet, Diorama, Pendolo, Hanabi, Metaphor and Nebbia. For modes with a strength control, 0 disables motion and 1 is the standard strength.</value></data>
+  <data name="FoliaRealtimeMotion.Description" xml:space="preserve"><value>Makes Common background shapes respond more strongly to the live loopback spectrum. Sonnet, Diorama, Pendolo, Hanabi and Metaphor also respond to audio transients. For modes with a strength control, 0 disables motion and 1 is the standard strength.</value></data>
   <data name="FoliaFumeSettings.Header" xml:space="preserve"><value>Fume settings</value></data>
   <data name="FoliaFumeGeometry.Header" xml:space="preserve"><value>Geometric background</value></data>
   <data name="FoliaFumeGeometryOpacity.Header" xml:space="preserve"><value>Geometry opacity</value></data>

@@ -17,6 +17,8 @@ internal sealed partial class WenflashLyricStage
     private const float EntryDelay = .1f;
     private const float EntryDuration = 1;
     private const float FlashWindow = .3f;
+    private const double RestTransition = .85;
+    private const double MinimumInstrumentalGap = RestTransition + CameraOverlap;
     private const float StageSize = 1.12f;
     private const float Degrees = MathF.PI / 180;
 
@@ -45,7 +47,7 @@ internal sealed partial class WenflashLyricStage
     private sealed record Shot(Letter[] Letters, double Start, double Finish, double Exit, double Reveal, double Settle,
         Vector2 Minimum, Vector2 Maximum, Vector2 GlyphCenter, float Tilt, float MaximumFont,
         uint Seed, uint LayoutSeed, uint Impact, StrokeStyle Stroke, ScoreCell[]? Score, Vector3 DominantInk, PhraseArt? Art,
-        double KeywordStart);
+        double KeywordStart, double RestStart = double.PositiveInfinity);
     private readonly record struct RollKey(double Start, double End, float Angle, double EarliestStart = 0);
     private readonly record struct Impact(double Start, float Angle, float Amplitude, float Decay, float Frequency);
 
@@ -156,8 +158,14 @@ internal sealed partial class WenflashLyricStage
         for (int i = 0; i < shots.Count; i++)
         {
             var shot = shots[i];
-            double next = i + 1 < shots.Count ? shots[i + 1].Start : shot.Finish;
-            shots[i] = shot with { Exit = Math.Max(shot.Finish, next + .5) };
+            double next = i + 1 < shots.Count ? shots[i + 1].Start : double.PositiveInfinity;
+            // The final plate leaves with its track. Real instrumental gaps can also
+            // reveal the whole phrase once the last timed glyph has settled.
+            shots[i] = shot with
+            {
+                Exit = Math.Max(shot.Finish, next + .5),
+                RestStart = next - shot.Settle >= MinimumInstrumentalGap ? shot.Settle : double.PositiveInfinity
+            };
         }
         return shots.ToArray();
     }

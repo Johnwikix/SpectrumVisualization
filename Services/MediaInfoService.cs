@@ -48,13 +48,15 @@ namespace WinExSpectrumTest.Services
         private long _mediaPropertiesPendingSince;
         private DateTimeOffset _timelineUpdated;
         private bool _hasTimeline;
-        private readonly record struct PlaybackTimeline(bool Playing, TimeSpan Position, TimeSpan Duration, DateTimeOffset Updated, double Rate = 1);
+        private readonly record struct PlaybackTimeline(bool Playing, bool Stopped, TimeSpan Position, TimeSpan Duration,
+            DateTimeOffset Updated, double Rate);
         private MediaPlaybackClock _clock = MediaPlaybackClock.Empty;
         internal MediaPlaybackClock Clock => Volatile.Read(ref _clock);
 
         public event Action<string?, string?, IRandomAccessStreamReference?>? MediaTextChanged;
         public event Action<bool>? PlaybackChanged;
         public event Action<TimeSpan, TimeSpan>? TimelineChanged;
+        internal event Action? PlaybackClockChanged;
 
         public bool IsPlaying { get; private set; }
         public TimeSpan Position { get; private set; }
@@ -368,10 +370,13 @@ namespace WinExSpectrumTest.Services
             try
             {
                 var playbackInfo = session.GetPlaybackInfo();
-                bool playing = playbackInfo?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+                var status = playbackInfo?.PlaybackStatus;
                 var timeline = session.GetTimelineProperties();
                 double rate = playbackInfo?.PlaybackRate ?? 1;
-                return new(playing, timeline.Position, timeline.EndTime, timeline.LastUpdatedTime,
+                return new(status == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing,
+                    status is GlobalSystemMediaTransportControlsSessionPlaybackStatus.Stopped
+                        or GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed,
+                    timeline.Position, timeline.EndTime, timeline.LastUpdatedTime,
                     double.IsFinite(rate) && rate != 0 ? rate : 1);
             }
             catch (Exception ex)
@@ -400,7 +405,7 @@ namespace WinExSpectrumTest.Services
         // before subscribers are notified, so a new duration cannot amend the old track.
         private bool PublishSnapshot(TrackSnapshot? track, PlaybackTimeline? timeline)
         {
-            bool playingChanged = false, timelineChanged = false;
+            bool playingChanged = false, timelineChanged = false, clockChanged = false;
             if (timeline is { } clock)
             {
                 playingChanged = IsPlaying != clock.Playing;
@@ -410,7 +415,8 @@ namespace WinExSpectrumTest.Services
                 // track can recognize a jump received while media properties are in flight.
                 timelineChanged = newPosition || Duration != clock.Duration || _clock.Rate != rate
                     || _clock.MediaPropertiesPendingSince != _mediaPropertiesPendingSince;
-                if (playingChanged || timelineChanged)
+                clockChanged = playingChanged || timelineChanged || _clock.Stopped != clock.Stopped;
+                if (clockChanged)
                 {
                     long timestamp = Stopwatch.GetTimestamp();
                     // SMTC's Position is as of LastUpdatedTime. A cached opening sample may be
@@ -419,7 +425,7 @@ namespace WinExSpectrumTest.Services
                     if (newPosition && clock.Playing && clock.Updated > DateTimeOffset.UnixEpoch)
                         position += Math.Max(0, (DateTimeOffset.UtcNow - clock.Updated).TotalSeconds) * rate;
                     Volatile.Write(ref _clock, new(Math.Max(0, position), Math.Max(0, clock.Duration.TotalSeconds),
-                        clock.Playing, timestamp, rate, _mediaPropertiesPendingSince));
+                        clock.Playing, timestamp, rate, _mediaPropertiesPendingSince, clock.Stopped));
                 }
                 IsPlaying = clock.Playing;
                 _hasTimeline = true;
@@ -432,6 +438,7 @@ namespace WinExSpectrumTest.Services
                 Volatile.Write(ref _currentTrack, track);
                 MediaTextChanged?.Invoke(track.Title, track.Artist, track.Thumbnail);
             }
+            if (clockChanged) PlaybackClockChanged?.Invoke();
             if (playingChanged) PlaybackChanged?.Invoke(IsPlaying);
             if (timelineChanged) TimelineChanged?.Invoke(Position, Duration);
             return playingChanged;

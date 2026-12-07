@@ -15,13 +15,14 @@ internal sealed unsafe partial class FoliaGpuEffect
 {
     private const float WenflashHandoffSeconds = .16f;
     private const double WenflashRestartSeconds = .06;
+    private const double WenflashClockCorrectionSeconds = .08;
     private static readonly Vector4 WenflashIdleComposition = new(0, .125f, .75f, .05f);
     private static readonly Color4 WenflashPaper = new(0, 0, 0, 1);
     private ID3D12PipelineState? _wenflashSprites, _wenflashGlow, _wenflashPrint;
     private bool _wenflashHasGlow, _wenflashMonochrome, _wenflashChangingTrack;
     private float _wenflashInversion, _wenflashInkOpacity, _wenflashExitOpacity;
     private double _wenflashExitPosition;
-    private long _wenflashLastFrame, _wenflashClockJumpSince;
+    private long _wenflashLastFrame, _wenflashClockJumpSince, _wenflashLastStoppedFrame;
     private enum WenflashMatte { None, Idle, Lyrics }
     private WenflashMatte _wenflashMatteStyle;
     private Vector2 _wenflashMatte, _wenflashMatteFrom;
@@ -31,11 +32,11 @@ internal sealed unsafe partial class FoliaGpuEffect
     private (bool Monochrome, bool Letterbox) ReadWenflashOptions() =>
         (_settings.FoliaWenflashMonochrome, _settings.FoliaWenflashLetterbox);
 
-    private bool WenflashHistoryCut(in FoliaSceneRequest request, double position)
+    private bool WenflashHistoryCut(in FoliaSceneRequest request, double position, bool stopped)
     {
         if (_nativeStage != FoliaNativeStage.Wenflash) return false;
         if (_sampledWenflashOptions != _wenflashOptions) return true;
-        if (!_sampledWenflashOptions.Monochrome || !ShowsSong(request.Song)
+        if (!_sampledWenflashOptions.Monochrome || stopped || !ShowsSong(request.Song)
             || _wenflashChangingTrack && !WenflashSeek(request, position)) return false;
 
         var stage = _wenflash!;
@@ -47,6 +48,17 @@ internal sealed unsafe partial class FoliaGpuEffect
 
     private static float WenflashHandoffStep(double elapsed) => (float)Math.Clamp(elapsed / WenflashHandoffSeconds, 0, 1);
 
+    private bool WenflashPlaybackStopped(in FoliaSceneRequest request, double position, MediaPlaybackClock clock)
+    {
+        if (clock.Stopped) return true;
+        if (_wenflashLastStoppedFrame == 0 || !ShowsSong(request.Song)) return false;
+        // A brief stop can precede the next track's opening clock and its metadata.
+        long now = Stopwatch.GetTimestamp();
+        return clock.MediaPropertiesPending(now, WenflashHandoffSeconds)
+            || clock.Playing && position <= .25
+            && Stopwatch.GetElapsedTime(_wenflashLastStoppedFrame, now).TotalSeconds < WenflashRestartSeconds;
+    }
+
     private bool WenflashSeek(in FoliaSceneRequest request, double position) =>
         _lyricsVisible && _wenflash!.HasLyrics && ShowsSong(request.Song) && Math.Abs(position - _lastPosition) > .5;
 
@@ -54,14 +66,24 @@ internal sealed unsafe partial class FoliaGpuEffect
     {
         long now = Stopwatch.GetTimestamp();
         double position = clock.At(now);
-        if (_nativeStage == FoliaNativeStage.Wenflash && WenflashSeek(request, position)
-            && _wenflashLastFrame != 0 && Stopwatch.GetElapsedTime(_wenflashLastFrame, now).TotalSeconds <= .25)
+        if (_nativeStage == FoliaNativeStage.Wenflash && _wenflashLastFrame != 0
+            && Stopwatch.GetElapsedTime(_wenflashLastFrame, now).TotalSeconds <= .25)
         {
+            double retreat = _lastPosition - position;
+            // A small correction of a running SMTC clock may cross an entrance or exit.
+            // Hold the presented instant until forward playback catches up to it.
+            if (clock.Playing && clock.Rate >= 0 && _lyricsVisible && ShowsSong(request.Song)
+                && retreat is > 0 and <= WenflashClockCorrectionSeconds)
+            {
+                _wenflashClockJumpSince = 0;
+                return _lastPosition;
+            }
             // A running clock can restart before SMTC reports a new track. Give an
             // otherwise empty opening frame a short chance to get its track identity.
-            bool restart = clock.Playing && position <= .25 && _lastPosition - position >= 1
+            bool seek = WenflashSeek(request, position);
+            bool restart = seek && clock.Playing && position <= .25 && retreat >= 1
                 && _nativeForegroundCount != 0 && !_wenflash!.HasStarted(position);
-            bool awaitingTrack = clock.MediaPropertiesPending(now, WenflashHandoffSeconds);
+            bool awaitingTrack = seek && clock.MediaPropertiesPending(now, WenflashHandoffSeconds);
             if (restart || awaitingTrack)
             {
                 if (_wenflashClockJumpSince == 0) _wenflashClockJumpSince = now;
@@ -74,13 +96,22 @@ internal sealed unsafe partial class FoliaGpuEffect
         return position;
     }
 
-    private void BeginWenflashFrame(in FoliaSceneRequest request, float step)
+    private bool WenflashTimelineSeek(in FoliaSceneRequest request, double position, MediaPlaybackClock clock, double elapsed)
+    {
+        if (!WenflashSeek(request, position)) return false;
+        // Ordinary playback may advance more than half a second during a long frame.
+        double advance = position - _lastPosition;
+        return !clock.Playing || elapsed <= .25 || Math.Abs(advance - elapsed * clock.Rate) > .15;
+    }
+
+    private void BeginWenflashFrame(in FoliaSceneRequest request, float step, bool stopped)
     {
         if (_nativeStage != FoliaNativeStage.Wenflash) return;
         long now = Stopwatch.GetTimestamp();
         bool stale = _wenflashLastFrame != 0 && Stopwatch.GetElapsedTime(_wenflashLastFrame, now).TotalSeconds > .25;
         _wenflashLastFrame = now;
-        if (ShowsSong(request.Song))
+        bool showsSong = ShowsSong(request.Song);
+        if (showsSong && !stopped)
         {
             _wenflashExitOpacity = 0;
             return;
@@ -96,7 +127,7 @@ internal sealed unsafe partial class FoliaGpuEffect
                 _wenflashExitPosition = _stagePosition;
             }
         }
-        else if (request.Song.Title.Length != 0)
+        else if (!showsSong && request.Song.Title.Length != 0)
             _wenflashChangingTrack = true;
 
         // A renderer resumed from a hidden window skips any old lyric outro.

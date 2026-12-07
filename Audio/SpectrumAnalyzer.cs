@@ -3,6 +3,7 @@ using NAudio.Dsp;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using System;
+using System.Diagnostics;
 using Vector3 = System.Numerics.Vector3;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -142,6 +143,7 @@ namespace WinExSpectrumTest.Audio
             internal readonly float[] Left = new float[BandCount];
             internal readonly float[] Right = new float[BandCount];
             internal readonly float[] Features = new float[FeatureIndex.Count];
+            internal long PublishedTimestamp;
             internal int Users; // -1 while the capture thread is filling this slot.
             internal int PulseCount, MeteorCount;
             internal float PulseStrength, MeteorStrength;
@@ -157,6 +159,7 @@ namespace WinExSpectrumTest.Audio
             public ReadOnlySpan<float> Left => _slot.Left;
             public ReadOnlySpan<float> Right => _slot.Right;
             public ReadOnlySpan<float> Features => _slot.Features;
+            internal long PublishedTimestamp => _slot.PublishedTimestamp;
             public int PulseTriggerCount => _slot.PulseCount;
             public float PulseTriggerStrength => _slot.PulseStrength;
             public int MeteorTriggerCount => _slot.MeteorCount;
@@ -414,6 +417,7 @@ namespace WinExSpectrumTest.Audio
                 next.PulseStrength = _pulseTriggerStrength;
                 next.MeteorCount = _meteorTriggerCount;
                 next.MeteorStrength = _meteorTriggerStrength;
+                next.PublishedTimestamp = Stopwatch.GetTimestamp();
             }
             finally
             {

@@ -214,6 +214,7 @@ internal sealed partial class WenflashLyricStage
 
     private static RollKey[] BuildRollTrack(Shot[] shots)
     {
+        const double minimumTurn = .36;
         var keys = new List<RollKey>(shots.Length + 2) { new(0, 0, 0) };
         double last = 0;
         foreach (var shot in shots)
@@ -222,7 +223,9 @@ internal sealed partial class WenflashLyricStage
             double finish = start;
             foreach (ref readonly var letter in shot.Letters.AsSpan()) finish = Math.Max(finish, letter.End);
             double lead = keys.Count > 1 ? CameraOverlap : 0;
-            keys.Add(new(Math.Max(0, start - lead), start + (finish - start) * .9, -shot.Tilt * Motion * .47f));
+            double turnStart = Math.Max(0, start - lead);
+            double turnEnd = Math.Max(turnStart + minimumTurn, start + (finish - start) * .9);
+            keys.Add(new(turnStart, turnEnd, -shot.Tilt * Motion * .47f));
             last = Math.Max(last, finish);
         }
         if (last > 0) keys.Add(new(last, last + .5, 0));

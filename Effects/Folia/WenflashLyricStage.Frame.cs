@@ -24,9 +24,22 @@ internal sealed partial class WenflashLyricStage
         int followed = Math.Max(0, active);
         Vector2 screen = new(painter.Width * .5f, painter.Height * .5f);
         Camera camera = Follow(followed, time, screen, reset);
-        float square = camera.Zoom * camera.Zoom;
+        // Keep the matte on the eased focal length while the print takes the impact dolly.
+        float square = _zoom * _zoom;
         composition = new(SampleRoll(time), .25f / (1 + square * square), .75f, .05f);
         if (active < 0) return;
+
+        var current = _shots[active];
+        float rest = RestAmount(current, time);
+        float motion = rest * Smooth(Clamp((current.Exit - .5 - time) / CameraOverlap));
+        if (motion > 0)
+        {
+            // Continue the impression on the media clock, including a frozen pause.
+            double age = time - current.RestStart;
+            var (sin, cos) = Math.SinCos(age * .83);
+            Vector2 center = camera.Center + new Vector2((float)sin, (float)cos) * screen * (.014f * motion);
+            camera = camera with { Center = center };
+        }
 
         int oldest = active;
         while (oldest > 0 && _shots[oldest - 1].Exit + FlashWindow > time)
@@ -54,14 +67,14 @@ internal sealed partial class WenflashLyricStage
     private Camera Follow(int index, double time, Vector2 screen, bool reset)
     {
         var shot = _shots[index];
-        var (target, zoom) = LookAt(shot, time);
+        var (target, zoom) = LookAt(shot, time, screen);
         if (index + 1 < _shots.Length)
         {
             var next = _shots[index + 1];
             float blend = Smooth(Clamp((time - next.Letters[0].Start + CameraOverlap) / CameraOverlap));
             if (blend > 0)
             {
-                var (nextTarget, nextZoom) = LookAt(next, time);
+                var (nextTarget, nextZoom) = LookAt(next, time, screen);
                 target = Vector2.Lerp(target, nextTarget, blend);
                 zoom = float.Lerp(zoom, nextZoom, blend);
             }
@@ -89,8 +102,16 @@ internal sealed partial class WenflashLyricStage
         return SampleImpact(index, time, screen, cut, dt, target, zoom);
     }
 
-    private (Vector2 Focus, float Zoom) LookAt(Shot shot, double time)
+    private static float RestAmount(Shot shot, double time) => Smooth(Clamp((time - shot.RestStart) / RestTransition));
+
+    private (Vector2 Focus, float Zoom) LookAt(Shot shot, double time, Vector2 screen)
     {
+        float rest = RestAmount(shot, time);
+        Vector2 settledFocus = (shot.Minimum + shot.Maximum) * .5f;
+        Vector2 span = Vector2.Max(Vector2.One, shot.Maximum - shot.Minimum);
+        float settledZoom = Math.Min(1.15f, Math.Min(1.42f * screen.X / span.X, .72f * screen.Y / span.Y));
+        if (rest >= 1) return (settledFocus, settledZoom);
+
         double first = double.PositiveInfinity, last = double.NegativeInfinity;
         double nearest = double.PositiveInfinity;
         foreach (ref readonly var glyph in shot.Letters.AsSpan())
@@ -103,7 +124,8 @@ internal sealed partial class WenflashLyricStage
         double sigma = Math.Max(.55, (last - first) * .22);
         double falloff = 2 * sigma * sigma;
         double sum = 0, x = 0, y = 0;
-        Vector2 min = new(float.PositiveInfinity), max = new(float.NegativeInfinity);
+        Vector2 anchor = shot.Letters[0].Center;
+        Vector2 min = anchor, max = anchor;
         foreach (ref readonly var letter in shot.Letters.AsSpan())
         {
             double distance = time - letter.Start;
@@ -111,14 +133,16 @@ internal sealed partial class WenflashLyricStage
             sum += weight;
             x += letter.Center.X * weight;
             y += letter.Center.Y * weight;
-            if (letter.Start > time + .35) continue;
+            float reveal = Smooth(Clamp((time - letter.Start + .35) / .24));
+            if (reveal <= 0) continue;
             Vector2 size = new(letter.Advance * .5f, letter.Font * letter.Texture.LineHeight * .5f);
-            min = Vector2.Min(min, letter.Center - size);
-            max = Vector2.Max(max, letter.Center + size);
+            min = Vector2.Min(min, Vector2.Lerp(anchor, letter.Center - size, reveal));
+            max = Vector2.Max(max, Vector2.Lerp(anchor, letter.Center + size, reveal));
         }
         float coverage = Math.Max((max.X - min.X) / _viewport.X, (max.Y - min.Y) / _viewport.Y);
-        return (new((float)(x / sum), (float)(y / sum)),
-            coverage > .001f ? Math.Clamp(.62f / coverage, .55f, 1.25f) : 1);
+        float lookahead = Smooth(Clamp((time - shot.Start + .35) / .24));
+        float zoom = float.Lerp(1, Math.Clamp(.62f / Math.Max(coverage, .001f), .55f, 1.25f), lookahead);
+        return (Vector2.Lerp(new((float)(x / sum), (float)(y / sum)), settledFocus, rest), float.Lerp(zoom, settledZoom, rest));
     }
 
     private Camera SampleImpact(int index, double time, Vector2 screen, bool cut, float dt, Vector2 target, float targetZoom)
@@ -192,6 +216,7 @@ internal sealed partial class WenflashLyricStage
     private void WriteShot(ref FoliaPainter painter, in Camera camera, Shot shot, double time)
     {
         double exitAge = time - shot.Exit;
+        float rest = RestAmount(shot, time);
         bool flashes = Roll(shot.Seed, 0, 853) < .59;
         float geometry = KineticPower(shot, time);
         if (geometry > .002f)
@@ -211,7 +236,7 @@ internal sealed partial class WenflashLyricStage
             float settle = Settle(Clamp((age - EntryDelay) / .62));
             var (approach, tilt, initial) = Enter(letter, travel, settle);
             double release = Math.Max(letter.End, shot.Settle);
-            var tracking = (letter.Center - shot.GlyphCenter) * (Motion * .055f *
+            var tracking = (letter.Center - shot.GlyphCenter) * (Motion * .055f * (1 - .7f * rest) *
                 Bezier(.62f, 0, .32f, 1, Clamp((time - release) / Math.Max(.5, shot.Finish - shot.Start))));
             float pulse = MathF.Exp(-(float)(age * age / (.18 * .18)));
             Vector2 point = letter.Center + approach * Motion + tracking - new Vector2(0, 1.4f * pulse);
@@ -257,15 +282,16 @@ internal sealed partial class WenflashLyricStage
             float lineBlur = Smooth(Clamp((time - shot.Reveal - .8) / 1.1)) * .73f;
             float revealBlur = 1 - Smooth(Clamp(age / .42));
             blur = Math.Max(blur, Math.Max(lineBlur, revealBlur)) * Math.Clamp(letter.Font * .034f, 1.5f, 7) * camera.Zoom;
+            blur *= 1 - .8f * rest;
             Vector2 sizeAtCamera = scale * (letter.Font * camera.Zoom);
             float finalAngle = rotation + camera.Angle;
-            if (!hollow)
+            if (!hollow && rest < 1)
             {
                 Vector2 direction = new(MathF.Cos(rotation + MathF.PI * .25f), MathF.Sin(rotation + MathF.PI * .25f));
                 for (int layer = 3; layer >= 0; layer--)
                 {
                     Vector2 ghost = camera.Project(point + direction * (9 * (layer + 1)));
-                    float fade = .26f * (1 - layer / 5f);
+                    float fade = .26f * (1 - layer / 5f) * (1 - rest);
                     painter.WenflashGlyph(letter.Texture, ghost, sizeAtCamera, finalAngle,
                         letter.Color, alpha * fade, blur, 0, false, 0, letter.AnchorY);
                 }

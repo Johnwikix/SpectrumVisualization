@@ -84,7 +84,8 @@ internal sealed partial class WenflashLyricStage
 
     private void DrawKineticDecor(ref FoliaPainter painter, in Camera camera, Shot shot, double time, float alpha)
     {
-        float progress = Clamp((time - shot.Start) / Math.Max(.01, Math.Max(shot.Finish, shot.Exit - .5) - shot.Start));
+        double progressEnd = double.IsFinite(shot.Exit) ? Math.Max(shot.Finish, shot.Exit - .5) : shot.Finish;
+        float progress = Clamp((time - shot.Start) / Math.Max(.01, progressEnd - shot.Start));
         float impact = 1 - Clamp((time - shot.Start) / .55);
         impact *= impact;
         float pad = Math.Clamp(Math.Min(shot.Maximum.X - shot.Minimum.X, shot.Maximum.Y - shot.Minimum.Y) * .16f, 8, 18);
