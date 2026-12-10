@@ -15,7 +15,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/Johnwikix/SpectrumVisualization"><img src="https://img.shields.io/badge/GitHub-Johnwikix%2FSpectrumVisualization-181717?logo=github" alt="GitHub"></a>
+    <a href="https://github.com/Johnwikix/LightRhymes"><img src="https://img.shields.io/badge/GitHub-Johnwikix%2FLightRhymes-181717?logo=github" alt="GitHub"></a>
     <img src="https://img.shields.io/badge/C%23-WinUI_3-purple?logo=dotnet" alt="C# / WinUI 3">
     <img src="https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet" alt=".NET 11">
     <a href="LICENSE.txt"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue" alt="AGPL-3.0 License"></a>
@@ -101,6 +101,19 @@
 
 商店版本以 MSIX 分发，由 Microsoft Store 提供更新。项目清单声明最低版本为 Windows 10 1809（10.0.17763.0），仅 x64。光迹万象另有 DXR 硬件要求。
 
+</div>
+
+### 定价与支持
+
+**LightRhymes 映律的获取方式即将调整：Microsoft Store 页面将加入付费选项。**
+
+- **免费试用不设期限。** 试用不是限时活动，可以长期使用，不会到期失效。
+- **试用版与付费版完全一致。** 功能、画质、HDR 与壁纸能力、更新节奏都相同，不含水印、时长限制、功能裁剪或画质降级。
+- **付费仅表示支持作者。** 商店收费只用于支持这个项目的持续开发和维护，不代表解锁额外内容。想支持就付费，想正常使用就选试用，两者体验相同。
+- **从源码构建不受影响。** 依 AGPL-3.0 自行构建的版本不涉及商店定价。
+
+<div align="center">
+
 **[变更记录](doc/Changelog.md) · [设计与验证](doc/design/) · [许可证](LICENSE.txt)**
 
 </div>
@@ -179,7 +192,7 @@
 
 提交 Issue 或反馈：
 
-- 仓库：[Johnwikix/SpectrumVisualization](https://github.com/Johnwikix/SpectrumVisualization)
+- 仓库：[Johnwikix/LightRhymes](https://github.com/Johnwikix/LightRhymes)
 - 镜像（[设置页](View/WindowSettingsPage.xaml) 中提供）：[Gitee](https://gitee.com/people_1/win-ex-spectrum-test)
 
 ---
@@ -249,9 +262,9 @@ doc/verification/
 
 ## 许可与致谢
 
-本项目采用 **[GNU AGPL-3.0 许可证](LICENSE.txt)**。辞曲新境的歌词模式、动态背景、分镜与配色算法改编自 [folia-major](https://github.com/chthollyphile/folia-major)。切歌、换字体、改视口时，应用在后台用 C# 生成规划，D3D12 按帧读取规划并运行 HLSL。分发或通过网络提供修改版时，须按 AGPL-3.0 提供对应的完整源码。
+本项目采用 **[GNU AGPL-3.0 许可证](LICENSE.txt)**。辞曲新境的歌词模式、动态背景、分镜与配色算法改编自 [folia-major](https://github.com/chthollyphile/folia-major)。其中文闪（Wenflash）另改编自 [Zilux2](https://github.com/KaFuuChino2006/Zilux2)：设置默认值、封面配色、强调词与共享美术按 MIT 使用（许可见 `External/Folia/Zilux2-LICENSE.txt`），字面布局、时序、相机与装饰实现改编自其 AGPL-3.0 前端源码。切歌、换字体、改视口时，应用在后台用 C# 生成规划，D3D12 按帧读取规划并运行 HLSL。分发或通过网络提供修改版时，须按 AGPL-3.0 提供对应的完整源码。
 
-花火目录、雾笺图标与町景资源的生成入口，以及历史逐像素对照所需的基线，见[资源来源说明](External/Folia/NOTICE.md)。
+花火目录、雾笺图标、文闪美术与町景资源的生成入口，以及历史逐像素对照所需的基线，见[资源来源说明](External/Folia/NOTICE.md)。
 
 ### 引用与灵感
 
@@ -262,6 +275,7 @@ doc/verification/
 | [BetterLyrics](https://github.com/jayfunc/BetterLyrics) | 早期的 SMTC 文本与封面读取灵感 |
 | [Sincerus 溯音](https://github.com/Johnwikix/original-sound-hq-player) | 自定义标题栏、锁定态穿透、自适应歌词文字色、`AnimatedTextBlock` 文字切换动画、桌面壁纸宿主和只读歌词库适配 |
 | [folia-major](https://github.com/chthollyphile/folia-major) | 辞曲新境的歌词模式、动态背景、分镜、配色和美术资源（GNU AGPL-3.0） |
+| [Zilux2](https://github.com/KaFuuChino2006/Zilux2) | 文闪（Wenflash）的设置默认值、封面配色、强调词与共享美术（MIT）；字面布局、时序、哈希、相机、装饰和遮罩实现改编自其 `lumiere-folia` 前端（AGPL-3.0） |
 | [Paper Shaders](https://github.com/paper-design/shaders) | Paper 动态背景 GLSL 来源（随 folia-major 分发，Apache-2.0） |
 | [Lyricify-Lyrics-Helper](https://github.com/WXRIW/Lyricify-Lyrics-Helper) | 歌词解析、逐字时间与 QQ / 网易云搜索（Apache-2.0） |
 | [msdfgen](https://github.com/Chlumsky/msdfgen) | 字形 MTSDF 距离场生成（MIT） |

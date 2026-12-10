@@ -23,7 +23,7 @@
                     <controls:SettingsCard ContentAlignment="Left">
                         <HyperlinkButton
                             Content="GitHub"
-                            NavigateUri="https://github.com/Johnwikix/SpectrumVisualization.git" />
+                            NavigateUri="https://github.com/Johnwikix/LightRhymes.git" />
                     </controls:SettingsCard>
                 </controls:SettingsExpander.Items>
             </controls:SettingsExpander>

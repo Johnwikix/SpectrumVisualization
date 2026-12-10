@@ -15,7 +15,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/Johnwikix/SpectrumVisualization"><img src="https://img.shields.io/badge/GitHub-Johnwikix%2FSpectrumVisualization-181717?logo=github" alt="GitHub"></a>
+    <a href="https://github.com/Johnwikix/LightRhymes"><img src="https://img.shields.io/badge/GitHub-Johnwikix%2FLightRhymes-181717?logo=github" alt="GitHub"></a>
     <img src="https://img.shields.io/badge/C%23-WinUI_3-purple?logo=dotnet" alt="C# / WinUI 3">
     <img src="https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet" alt=".NET 11">
     <a href="LICENSE.txt"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue" alt="AGPL-3.0 License"></a>
@@ -101,6 +101,19 @@
 
 The Store build ships as MSIX and updates through Microsoft Store. The project manifest sets a minimum of Windows 10 1809 (10.0.17763.0), x64 only. Rayscape also requires DXR-capable hardware.
 
+</div>
+
+### Pricing & Support
+
+**How LightRhymes is distributed is about to change: the Microsoft Store listing will add a paid option.**
+
+- **The free trial has no time limit.** It is not a promotion and will not expire.
+- **The trial is identical to the paid edition.** Same features, same image quality, same HDR and wallpaper capabilities, same update cadence — no watermark, no time limit, no feature gating, no quality reduction.
+- **Paying only supports the author.** The Store price funds continued development and maintenance. It does not unlock anything extra: pay if you want to support the project, or choose the trial and use it normally. Both are the same app.
+- **Building from source is unaffected.** Self-built versions under AGPL-3.0 are not subject to Store pricing.
+
+<div align="center">
+
 **[Changelog](doc/Changelog.md) · [Design & verification](doc/design/) · [License](LICENSE.txt)**
 
 </div>
@@ -179,7 +192,7 @@ Project verification defaults to static checks, builds and offscreen probes. Use
 
 Report issues or feedback:
 
-- GitHub: [Johnwikix/SpectrumVisualization](https://github.com/Johnwikix/SpectrumVisualization)
+- GitHub: [Johnwikix/LightRhymes](https://github.com/Johnwikix/LightRhymes)
 - Mirror (linked from the [Settings page](View/WindowSettingsPage.xaml)): [Gitee](https://gitee.com/people_1/win-ex-spectrum-test)
 
 ---
@@ -249,9 +262,9 @@ See [`doc/verification/README.md`](doc/verification/README.md) and [`doc/design/
 
 ## License & Credits
 
-This project is open-source under the **[GNU AGPL-3.0 License](LICENSE.txt)**. Folia’s lyric modes, animated backgrounds, shot planning and palette algorithms are adapted from [folia-major](https://github.com/chthollyphile/folia-major). The application prepares plans in C# when the song, font or viewport changes. The D3D12 renderer consumes these plans and runs HLSL each frame. Distributing or network-serving a modified version requires providing the corresponding complete source under AGPL-3.0.
+This project is open-source under the **[GNU AGPL-3.0 License](LICENSE.txt)**. Folia’s lyric modes, animated backgrounds, shot planning and palette algorithms are adapted from [folia-major](https://github.com/chthollyphile/folia-major). Its Wenflash mode additionally adapts [Zilux2](https://github.com/KaFuuChino2006/Zilux2): setting defaults, cover colors, emphasis words and shared artwork are used under MIT (see `External/Folia/Zilux2-LICENSE.txt`), while the layout, timing, camera and decoration implementations adapt its AGPL-3.0 front-end sources. The application prepares plans in C# when the song, font or viewport changes. The D3D12 renderer consumes these plans and runs HLSL each frame. Distributing or network-serving a modified version requires providing the corresponding complete source under AGPL-3.0.
 
-The asset provenance notes list the generators for the Hanabi catalog, Nebbia icons and Machi scenes, along with the frozen baseline for pixel comparisons. [Folia provenance](External/Folia/NOTICE.md)
+The asset provenance notes list the generators for the Hanabi catalog, Nebbia icons, Wenflash artwork and Machi scenes, along with the frozen baseline for pixel comparisons. [Folia provenance](External/Folia/NOTICE.md)
 
 ### References & Inspiration
 
@@ -262,6 +275,7 @@ The source repository retains upstream scripts for synchronization and regressio
 | [BetterLyrics](https://github.com/jayfunc/BetterLyrics) | Early inspiration for SMTC text and cover reading |
 | [Sincerus](https://github.com/Johnwikix/original-sound-hq-player) | Custom title bar, click-through lock, adaptive lyric colors, `AnimatedTextBlock` animations, desktop wallpaper host and read-only lyric integration |
 | [folia-major](https://github.com/chthollyphile/folia-major) | Folia lyric modes, animated backgrounds, shot planning, palettes and artwork (GNU AGPL-3.0) |
+| [Zilux2](https://github.com/KaFuuChino2006/Zilux2) | Wenflash setting defaults, cover colors, emphasis words and shared artwork (MIT); its layout, timing, hashing, camera, decoration and matte implementations adapt the `lumiere-folia` front end (AGPL-3.0) |
 | [Paper Shaders](https://github.com/paper-design/shaders) | Origin of the Paper background GLSL (shipped with folia-major, Apache-2.0) |
 | [Lyricify-Lyrics-Helper](https://github.com/WXRIW/Lyricify-Lyrics-Helper) | Lyric parsing, word timings and QQ / NetEase search (Apache-2.0) |
 | [msdfgen](https://github.com/Chlumsky/msdfgen) | Glyph MTSDF distance-field generation (MIT) |

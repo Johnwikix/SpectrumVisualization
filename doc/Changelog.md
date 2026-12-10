@@ -2,6 +2,17 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-10 更新 GitHub 仓库地址为 LightRhymes
+
+- `README.md` / `README.en.md`: 徽章链接与「社区」仓库地址改为 `Johnwikix/LightRhymes`。
+- `View/AboutPage.xaml`: 「关于」页 GitHub 链接改为 `https://github.com/Johnwikix/LightRhymes.git`。
+- 本地 `origin` 远端同步指向新地址；`SingleInstance` 互斥名、日志目录与歌词请求 UserAgent 仍保留旧标识，避免影响单实例判定、既有日志路径与已有数据。
+
+## 2026-12-10 README 说明商店付费与试用、补充 Zilux2 文闪来源
+
+- `README.md` / `README.en.md`: 在「下载与安装」增加「定价与支持」，说明 Microsoft Store 将加入付费选项、免费试用不设期限且与付费版完全一致，付费仅用于支持作者；从源码构建不受影响。
+- `README.md` / `README.en.md`: 引用与灵感表新增 Zilux2，致谢段落说明文闪（Wenflash）改编范围（MIT 的设置默认值、封面配色、强调词与共享美术；AGPL-3.0 的布局、时序、相机与装饰实现），资源来源句补入文闪美术。
+
 ## 2026-12-10 锁定态非透明效果保留原生边框与修复 NativeAOT 绑定
 
 - `Helper/WindowHelper.cs` / `MainWindow.xaml.cs`: 锁定非透明 GPU 效果时保留系统原生窗口边框（仅置顶、点击穿透、隐藏任务栏/Alt-Tab 并清空标题栏拖动区）；极光之环维持原无边框透明悬浮，锁定态切换效果时同步边框与背景。
