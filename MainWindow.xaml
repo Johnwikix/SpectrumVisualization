@@ -52,7 +52,7 @@
                     Background="Transparent"
                     BorderThickness="0"
                     Command="{x:Bind MainViewModel.ToggleLockCommand}">
-                    <FontIcon FontSize="14" Glyph="&#xE72E;" />
+                    <FontIcon FontSize="14" Glyph="{x:Bind MainViewModel.LockGlyph, Mode=OneWay}" />
                     <Button.KeyboardAccelerators>
                         <KeyboardAccelerator Key="L" />
                     </Button.KeyboardAccelerators>

@@ -361,6 +361,12 @@ namespace WinExSpectrumTest
             if (_changingWallpaper || _wallpaperHost != null) return;
             if (AppTitleBar.ActualWidth <= 0 || Content?.XamlRoot is null) return;
             if (_appWindow.TitleBar is null) return;
+            if (Settings.IsLocked)
+            {
+                _appWindow.TitleBar.SetDragRectangles([]);
+                _dragRegionRegistered = false;
+                return;
+            }
             double scale = Content.XamlRoot.RasterizationScale;
             _appWindow.TitleBar.SetDragRectangles(
             [
@@ -375,15 +381,21 @@ namespace WinExSpectrumTest
 
         // ==== 锁定 / 解锁 ====
 
-        /// <summary>进入锁定态：无边框 + 点击穿透 + 置顶；按钮组靠光标轮询显隐与放行。</summary>
+        private bool ShouldLockBorderless =>
+            Effects.EffectRegistry.Resolve(Settings.VisualEffect).Host == Effects.EffectHost.Win2D;
+
+        /// <summary>进入锁定态：透明效果去边框，其余保留原生边框 + 点击穿透 + 置顶；按钮组靠光标轮询显隐与放行。</summary>
         public void ApplyLock()
         {
             if (_wallpaperHost != null) return;
             AppTitleBar.Opacity = 0;
-            themeStyleHelper?.SetTransparent();
+            bool borderless = ShouldLockBorderless;
+            if (borderless) themeStyleHelper?.SetTransparent();
+            _wallpaperBackdrop?.Clear();
             WindowHelper.Enable(this);
-            WindowHelper.SetLock(this, true);
+            WindowHelper.SetLock(this, true, borderless);
             Settings.IsLocked = true;
+            UpdateDragRegion();
             _panelScreenRectCache = null;
             if (!_hiddenToTray) StartIdleTimer();
         }
@@ -394,11 +406,37 @@ namespace WinExSpectrumTest
             StopIdleTimer();
             StopHoverTimer();
             _cursorOverPanel = false;
+            bool wasBorderless = WindowHelper.IsBorderlessLocked(_hwnd);
             WindowHelper.SetLock(this, false);
             WindowHelper.Disable(this);
             Settings.IsLocked = false;
-            SetAppStyle();
+            if (wasBorderless) SetAppStyle();
+            else UpdateSurfaceBackdrop(immediate: true);
+            UpdateDragRegion();
+            _panelScreenRectCache = null;
             AppTitleBar.Opacity = 0;
+        }
+
+        private bool SyncLockedPresentation()
+        {
+            if (_closing || !Settings.IsLocked || _wallpaperHost != null || IsFullScreen) return false;
+            bool borderless = ShouldLockBorderless;
+            if (borderless)
+            {
+                if (WindowHelper.IsBorderlessLocked(_hwnd)) return false;
+                themeStyleHelper.SetTransparent();
+                _wallpaperBackdrop?.Clear();
+                WindowHelper.SetLockFrame(this, borderless: true);
+                UpdateDragRegion();
+                _panelScreenRectCache = null;
+                return true;
+            }
+            if (!WindowHelper.IsBorderlessLocked(_hwnd)) return false;
+            WindowHelper.SetLockFrame(this, borderless: false);
+            SetAppStyle();
+            UpdateDragRegion();
+            _panelScreenRectCache = null;
+            return true;
         }
 
         private void StartIdleTimer()
@@ -504,9 +542,10 @@ namespace WinExSpectrumTest
                 .TransformBounds(new Windows.Foundation.Rect(0, 0, AppTitleBar.ActualWidth, AppTitleBar.ActualHeight));
             var origin = new WindowHelper.POINT();
             if (!WindowHelper.ClientToScreen(_hwnd, ref origin)) return false;
-            int left = origin.X + (int)((bounds.X - TitleBarHoverMargin) * scale);
-            int top = origin.Y + (int)((bounds.Y - TitleBarHoverMargin) * scale);
-            int right = origin.X + (int)((bounds.X + bounds.Width + TitleBarHoverMargin) * scale);
+            double margin = WindowHelper.IsBorderlessLocked(_hwnd) ? TitleBarHoverMargin : 0;
+            int left = origin.X + (int)((bounds.X - margin) * scale);
+            int top = origin.Y + (int)((bounds.Y - margin) * scale);
+            int right = origin.X + (int)((bounds.X + bounds.Width + margin) * scale);
             int bottom = origin.Y + (int)((bounds.Y + bounds.Height + TitleBarHoverMargin) * scale);
             _panelScreenRectCache = new RectInt32(left, top, right - left, bottom - top);
             return cursor.X >= left && cursor.X <= right && cursor.Y >= top && cursor.Y <= bottom;
@@ -521,7 +560,7 @@ namespace WinExSpectrumTest
 
         public void SetAppStyle()
         {
-            if (Settings.IsLocked)
+            if (Settings.IsLocked && ShouldLockBorderless)
             {
                 themeStyleHelper.SetTransparent();
                 _wallpaperBackdrop?.Clear();
@@ -548,6 +587,11 @@ namespace WinExSpectrumTest
         private void OnSettingsChanged(string name)
         {
             if (_closing) return;
+            if (name == nameof(AppSettings.VisualEffect))
+            {
+                if (DispatcherQueue.HasThreadAccess) SyncLockedPresentation();
+                else DispatcherQueue.TryEnqueue(() => SyncLockedPresentation());
+            }
             if (name is nameof(AppSettings.VisualEffect) or nameof(AppSettings.FoliaMachiTimeOfDay) or nameof(AppSettings.UsePreciseLocation))
             {
                 if (DispatcherQueue.HasThreadAccess) RefreshMachiLocation();
@@ -671,13 +715,17 @@ namespace WinExSpectrumTest
             {
                 _appWindow.SetPresenter(AppWindowPresenterKind.Default);
                 if (_appWindow.Presenter is OverlappedPresenter presenter)
-                    presenter.SetBorderAndTitleBar(!Settings.IsLocked, false);
+                    presenter.SetBorderAndTitleBar(!WindowHelper.IsBorderlessLocked(_hwnd), false);
                 ExtendsContentIntoTitleBar = _restoreFullScreenTitleBarExtension;
                 VisualizerHost.Margin = _restoreFullScreenVisualizerMargin;
             }
             IsFullScreen = enabled;
             MainViewModel.IsFullScreen = enabled;
-            if (!enabled) SetAppStyle();
+            if (!enabled)
+            {
+                if (!SyncLockedPresentation()) SetAppStyle();
+                UpdateDragRegion();
+            }
             else UpdateSurfaceBackdrop(immediate: true);
         }
     }

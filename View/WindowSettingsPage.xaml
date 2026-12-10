@@ -89,15 +89,13 @@
                                 <controls:SettingsCard x:Uid="EffectPageSelect">
                                     <ComboBox
                                         Width="220"
-                                        SelectedValue="{x:Bind ViewModel.VisualEffect, Mode=TwoWay}"
-                                        SelectedValuePath="Tag">
-                                        <ComboBoxItem x:Uid="AuroraEffectOption" Tag="aurora-ring" />
-                                        <ComboBoxItem x:Uid="SonicEffectOption" Tag="sonic-topography" />
-                                        <ComboBoxItem x:Uid="FoliaEffectOption" Tag="folia" />
+                                        SelectedIndex="{x:Bind ViewModel.VisualEffectIndex, Mode=TwoWay}">
+                                        <ComboBoxItem x:Uid="AuroraEffectOption" />
+                                        <ComboBoxItem x:Uid="SonicEffectOption" />
+                                        <ComboBoxItem x:Uid="FoliaEffectOption" />
                                         <ComboBoxItem
                                             x:Uid="RayscapeEffectOption"
-                                            IsEnabled="{x:Bind ViewModel.MachiAvailable, Mode=OneWay}"
-                                            Tag="rayscape" />
+                                            IsEnabled="{x:Bind ViewModel.MachiAvailable, Mode=OneWay}" />
                                     </ComboBox>
                                 </controls:SettingsCard>
                             </controls:SettingsExpander.Items>
@@ -600,17 +598,16 @@
                             <ComboBox
                                 Width="220"
                                 AutomationProperties.Name="SMTC 文字切换动画"
-                                SelectedValue="{x:Bind ViewModel.SmtcTextAnimation, Mode=TwoWay}"
-                                SelectedValuePath="Tag">
-                                <ComboBoxItem Content="关闭（原有淡入）" Tag="none" />
-                                <ComboBoxItem Content="逐字缩放" Tag="default" />
-                                <ComboBoxItem Content="逐字淡入淡出" Tag="fade" />
-                                <ComboBoxItem Content="擦除" Tag="wipe" />
-                                <ComboBoxItem Content="模糊" Tag="blur" />
-                                <ComboBoxItem Content="弹性" Tag="elastic" />
-                                <ComboBoxItem Content="运动模糊" Tag="motion-blur" />
-                                <ComboBoxItem Content="翻转" Tag="pivot" />
-                                <ComboBoxItem Content="缩放" Tag="zoom" />
+                                SelectedIndex="{x:Bind ViewModel.SmtcTextAnimationIndex, Mode=TwoWay}">
+                                <ComboBoxItem Content="关闭（原有淡入）" />
+                                <ComboBoxItem Content="逐字缩放" />
+                                <ComboBoxItem Content="逐字淡入淡出" />
+                                <ComboBoxItem Content="擦除" />
+                                <ComboBoxItem Content="模糊" />
+                                <ComboBoxItem Content="弹性" />
+                                <ComboBoxItem Content="运动模糊" />
+                                <ComboBoxItem Content="翻转" />
+                                <ComboBoxItem Content="缩放" />
                             </ComboBox>
                         </controls:SettingsCard>
                         <controls:SettingsCard x:Uid="AuroraLyrics">
@@ -638,23 +635,22 @@
                         <controls:SettingsCard x:Uid="SonicTheme">
                             <ComboBox
                                 Width="220"
-                                SelectedValue="{x:Bind ViewModel.SonicTheme, Mode=TwoWay}"
-                                SelectedValuePath="Tag">
-                                <ComboBoxItem Content="霁紫" Tag="nocturnal" />
-                                <ComboBoxItem Content="沧蓝" Tag="ocean-deep" />
-                                <ComboBoxItem Content="冰蓝" Tag="arctic-aurora" />
-                                <ComboBoxItem Content="碧翠" Tag="cyber-forest" />
-                                <ComboBoxItem Content="流金" Tag="golden-hour" />
-                                <ComboBoxItem Content="余烬" Tag="ember-fire" />
-                                <ComboBoxItem Content="赤焰" Tag="crimson-sunset" />
-                                <ComboBoxItem Content="霞粉" Tag="coral-mirage" />
-                                <ComboBoxItem Content="幻紫" Tag="neon-tokyo" />
-                                <ComboBoxItem Content="水墨" Tag="minimal-monochrome" />
-                                <ComboBoxItem Content="幽青" Tag="teal-depth" />
-                                <ComboBoxItem Content="薰衣草" Tag="lavender-dream" />
-                                <ComboBoxItem Content="樱" Tag="cherry-blossom" />
-                                <ComboBoxItem Content="锻铜" Tag="copper-forge" />
-                                <ComboBoxItem Content="薄荷" Tag="mint-fresh" />
+                                SelectedIndex="{x:Bind ViewModel.SonicThemeIndex, Mode=TwoWay}">
+                                <ComboBoxItem Content="霁紫" />
+                                <ComboBoxItem Content="沧蓝" />
+                                <ComboBoxItem Content="冰蓝" />
+                                <ComboBoxItem Content="碧翠" />
+                                <ComboBoxItem Content="流金" />
+                                <ComboBoxItem Content="余烬" />
+                                <ComboBoxItem Content="赤焰" />
+                                <ComboBoxItem Content="霞粉" />
+                                <ComboBoxItem Content="幻紫" />
+                                <ComboBoxItem Content="水墨" />
+                                <ComboBoxItem Content="幽青" />
+                                <ComboBoxItem Content="薰衣草" />
+                                <ComboBoxItem Content="樱" />
+                                <ComboBoxItem Content="锻铜" />
+                                <ComboBoxItem Content="薄荷" />
                             </ComboBox>
                         </controls:SettingsCard>
                         <controls:SettingsCard x:Uid="SonicAudioIntensity">
@@ -672,11 +668,10 @@
                         <controls:SettingsCard x:Uid="SonicGridSize">
                             <ComboBox
                                 Width="220"
-                                SelectedValue="{x:Bind ViewModel.SonicGridSize, Mode=TwoWay}"
-                                SelectedValuePath="Tag">
-                                <ComboBoxItem Content="80 × 80" Tag="80" />
-                                <ComboBoxItem Content="120 × 120" Tag="120" />
-                                <ComboBoxItem Content="160 × 160" Tag="160" />
+                                SelectedIndex="{x:Bind ViewModel.SonicGridSizeIndex, Mode=TwoWay}">
+                                <ComboBoxItem Content="80 × 80" />
+                                <ComboBoxItem Content="120 × 120" />
+                                <ComboBoxItem Content="160 × 160" />
                             </ComboBox>
                         </controls:SettingsCard>
                         <controls:SettingsExpander x:Uid="SonicFx">
@@ -737,25 +732,24 @@
                                 Width="220"
                                 AutomationProperties.AutomationId="FoliaLyricMode"
                                 AutomationProperties.LabeledBy="{x:Bind FoliaLyricsModeCard}"
-                                SelectedValue="{x:Bind ViewModel.FoliaLyricMode, Mode=TwoWay}"
-                                SelectedValuePath="Tag">
-                                <ComboBoxItem x:Uid="FoliaOption_classic" Tag="classic" />
-                                <ComboBoxItem x:Uid="FoliaOption_cadenza" Tag="cadenza" />
-                                <ComboBoxItem x:Uid="FoliaOption_partita" Tag="partita" />
-                                <ComboBoxItem x:Uid="FoliaOption_fume" Tag="fume" />
-                                <ComboBoxItem x:Uid="FoliaOption_cappella" Tag="cappella" />
-                                <ComboBoxItem x:Uid="FoliaOption_tilt" Tag="tilt" />
-                                <ComboBoxItem x:Uid="FoliaOption_claddagh" Tag="claddagh" />
-                                <ComboBoxItem x:Uid="FoliaOption_monet" Tag="monet" />
-                                <ComboBoxItem x:Uid="FoliaOption_diorama" Tag="diorama" />
-                                <ComboBoxItem x:Uid="FoliaOption_pendolo" Tag="pendolo" />
-                                <ComboBoxItem x:Uid="FoliaOption_sonnet" Tag="sonnet" />
-                                <ComboBoxItem x:Uid="FoliaOption_tempera" Tag="tempera" />
-                                <ComboBoxItem x:Uid="FoliaOption_lumiere" Tag="lumiere" />
-                                <ComboBoxItem x:Uid="FoliaOption_hanabi" Tag="hanabi" />
-                                <ComboBoxItem x:Uid="FoliaOption_metaphor" Tag="metaphor" />
-                                <ComboBoxItem x:Uid="FoliaOption_nebbia" Tag="nebbia" />
-                                <ComboBoxItem x:Uid="FoliaOption_wenflash" Tag="wenflash" />
+                                SelectedIndex="{x:Bind ViewModel.FoliaLyricModeIndex, Mode=TwoWay}">
+                                <ComboBoxItem x:Uid="FoliaOption_classic" />
+                                <ComboBoxItem x:Uid="FoliaOption_cadenza" />
+                                <ComboBoxItem x:Uid="FoliaOption_partita" />
+                                <ComboBoxItem x:Uid="FoliaOption_fume" />
+                                <ComboBoxItem x:Uid="FoliaOption_cappella" />
+                                <ComboBoxItem x:Uid="FoliaOption_tilt" />
+                                <ComboBoxItem x:Uid="FoliaOption_claddagh" />
+                                <ComboBoxItem x:Uid="FoliaOption_monet" />
+                                <ComboBoxItem x:Uid="FoliaOption_diorama" />
+                                <ComboBoxItem x:Uid="FoliaOption_pendolo" />
+                                <ComboBoxItem x:Uid="FoliaOption_sonnet" />
+                                <ComboBoxItem x:Uid="FoliaOption_tempera" />
+                                <ComboBoxItem x:Uid="FoliaOption_lumiere" />
+                                <ComboBoxItem x:Uid="FoliaOption_hanabi" />
+                                <ComboBoxItem x:Uid="FoliaOption_metaphor" />
+                                <ComboBoxItem x:Uid="FoliaOption_nebbia" />
+                                <ComboBoxItem x:Uid="FoliaOption_wenflash" />
                             </ComboBox>
                         </controls:SettingsCard>
                         <controls:SettingsCard x:Name="FoliaAudioResponseCard" x:Uid="FoliaAudioResponse">
@@ -1566,17 +1560,17 @@
                             IsExpanded="False">
                             <controls:SettingsExpander.Items>
                                 <controls:SettingsCard x:Name="FoliaNebbiaBehindCard" x:Uid="FoliaNebbiaBehind">
-                                    <ComboBox AutomationProperties.LabeledBy="{x:Bind FoliaNebbiaBehindCard}" Width="220" SelectedValuePath="Tag" SelectedValue="{x:Bind ViewModel.FoliaNebbiaBehind, Mode=TwoWay}">
-                                        <ComboBoxItem x:Uid="FoliaNebbiaBehind_night" Tag="night" />
-                                        <ComboBoxItem x:Uid="FoliaNebbiaBehind_aquarium" Tag="aquarium" />
-                                        <ComboBoxItem x:Uid="FoliaNebbiaBehind_backdrop" Tag="backdrop" />
+                                    <ComboBox AutomationProperties.LabeledBy="{x:Bind FoliaNebbiaBehindCard}" Width="220" SelectedIndex="{x:Bind ViewModel.FoliaNebbiaBehindIndex, Mode=TwoWay}">
+                                        <ComboBoxItem x:Uid="FoliaNebbiaBehind_night" />
+                                        <ComboBoxItem x:Uid="FoliaNebbiaBehind_aquarium" />
+                                        <ComboBoxItem x:Uid="FoliaNebbiaBehind_backdrop" />
                                     </ComboBox>
                                 </controls:SettingsCard>
                                 <controls:SettingsCard x:Name="FoliaNebbiaGlassCard" x:Uid="FoliaNebbiaGlass">
-                                    <ComboBox AutomationProperties.LabeledBy="{x:Bind FoliaNebbiaGlassCard}" Width="220" SelectedValuePath="Tag" SelectedValue="{x:Bind ViewModel.FoliaNebbiaGlass, Mode=TwoWay}">
-                                        <ComboBoxItem x:Uid="FoliaNebbiaGlass_rain" Tag="rain" />
-                                        <ComboBoxItem x:Uid="FoliaNebbiaGlass_dew" Tag="dew" />
-                                        <ComboBoxItem x:Uid="FoliaNebbiaGlass_snow" Tag="snow" />
+                                    <ComboBox AutomationProperties.LabeledBy="{x:Bind FoliaNebbiaGlassCard}" Width="220" SelectedIndex="{x:Bind ViewModel.FoliaNebbiaGlassIndex, Mode=TwoWay}">
+                                        <ComboBoxItem x:Uid="FoliaNebbiaGlass_rain" />
+                                        <ComboBoxItem x:Uid="FoliaNebbiaGlass_dew" />
+                                        <ComboBoxItem x:Uid="FoliaNebbiaGlass_snow" />
                                     </ComboBox>
                                 </controls:SettingsCard>
                             </controls:SettingsExpander.Items>
@@ -1602,16 +1596,16 @@
                         <controls:SettingsExpander x:Uid="FoliaThemeSettings" IsExpanded="False">
                             <controls:SettingsExpander.Items>
                                 <controls:SettingsCard x:Uid="FoliaThemeSource">
-                                    <ComboBox Width="220" SelectedValuePath="Tag" SelectedValue="{x:Bind ViewModel.FoliaThemeSource, Mode=TwoWay}">
-                                        <ComboBoxItem x:Uid="FoliaThemeOption_cover" Tag="cover" />
-                                        <ComboBoxItem x:Uid="FoliaThemeOption_preset" Tag="preset" />
+                                    <ComboBox Width="220" SelectedIndex="{x:Bind ViewModel.FoliaThemeSourceIndex, Mode=TwoWay}">
+                                        <ComboBoxItem x:Uid="FoliaThemeOption_cover" />
+                                        <ComboBoxItem x:Uid="FoliaThemeOption_preset" />
                                     </ComboBox>
                                 </controls:SettingsCard>
                                 <controls:SettingsCard x:Uid="FoliaThemeVariant">
-                                    <ComboBox Width="220" SelectedValuePath="Tag" SelectedValue="{x:Bind ViewModel.FoliaThemeVariant, Mode=TwoWay}">
-                                        <ComboBoxItem x:Uid="FoliaThemeOption_dark" Tag="dark" />
-                                        <ComboBoxItem x:Uid="FoliaThemeOption_light" Tag="light" />
-                                        <ComboBoxItem x:Uid="FoliaThemeOption_system" Tag="system" />
+                                    <ComboBox Width="220" SelectedIndex="{x:Bind ViewModel.FoliaThemeVariantIndex, Mode=TwoWay}">
+                                        <ComboBoxItem x:Uid="FoliaThemeOption_dark" />
+                                        <ComboBoxItem x:Uid="FoliaThemeOption_light" />
+                                        <ComboBoxItem x:Uid="FoliaThemeOption_system" />
                                     </ComboBox>
                                 </controls:SettingsCard>
                                 <controls:SettingsCard x:Uid="FoliaThemeRegenerate" IsEnabled="{x:Bind ViewModel.IsFoliaCoverTheme, Mode=OneWay}">
@@ -1626,13 +1620,12 @@
                             <ComboBox
                                 Width="220"
                                 AutomationProperties.AutomationId="FoliaBackground"
-                                SelectedValue="{x:Bind ViewModel.FoliaBackground, Mode=TwoWay}"
-                                SelectedValuePath="Tag">
-                                <ComboBoxItem x:Uid="FoliaOption_common" Tag="common" />
-                                <ComboBoxItem x:Uid="FoliaOption_latent" Tag="latent" />
-                                <ComboBoxItem x:Uid="FoliaOption_monet" Tag="monet" />
-                                <ComboBoxItem x:Uid="FoliaOption_nomand" Tag="nomand" />
-                                <ComboBoxItem x:Uid="FoliaOption_sora" Tag="sora" />
+                                SelectedIndex="{x:Bind ViewModel.FoliaBackgroundIndex, Mode=TwoWay}">
+                                <ComboBoxItem x:Uid="FoliaOption_common" />
+                                <ComboBoxItem x:Uid="FoliaOption_latent" />
+                                <ComboBoxItem x:Uid="FoliaOption_monet" />
+                                <ComboBoxItem x:Uid="FoliaOption_nomand" />
+                                <ComboBoxItem x:Uid="FoliaOption_sora" />
                             </ComboBox>
                         </controls:SettingsCard>
                         <controls:SettingsCard
@@ -1641,13 +1634,12 @@
                             <ComboBox
                                 Width="220"
                                 AutomationProperties.AutomationId="FoliaImageEffect"
-                                SelectedValue="{x:Bind ViewModel.FoliaImageEffect, Mode=TwoWay}"
-                                SelectedValuePath="Tag">
-                                <ComboBoxItem x:Uid="FoliaOption_dithering" Tag="dithering" />
-                                <ComboBoxItem x:Uid="FoliaOption_fluted-glass" Tag="fluted-glass" />
-                                <ComboBoxItem x:Uid="FoliaOption_paper-texture" Tag="paper-texture" />
-                                <ComboBoxItem x:Uid="FoliaOption_halftone-dots" Tag="halftone-dots" />
-                                <ComboBoxItem x:Uid="FoliaOption_lens-distortion" Tag="lens-distortion" />
+                                SelectedIndex="{x:Bind ViewModel.FoliaImageEffectIndex, Mode=TwoWay}">
+                                <ComboBoxItem x:Uid="FoliaOption_dithering" />
+                                <ComboBoxItem x:Uid="FoliaOption_fluted-glass" />
+                                <ComboBoxItem x:Uid="FoliaOption_paper-texture" />
+                                <ComboBoxItem x:Uid="FoliaOption_halftone-dots" />
+                                <ComboBoxItem x:Uid="FoliaOption_lens-distortion" />
                             </ComboBox>
                         </controls:SettingsCard>
                         <controls:SettingsCard x:Uid="FoliaCoverBackground">
@@ -2252,30 +2244,30 @@
                             Margin="0,20,0,10"
                             FontSize="16" />
                         <controls:SettingsCard x:Uid="FoliaMachiScene">
-                            <ComboBox Width="220" SelectedValue="{x:Bind ViewModel.FoliaMachiScene, Mode=TwoWay}" SelectedValuePath="Tag">
-                                <ComboBoxItem x:Uid="MachiSceneAuto" Tag="auto" />
-                                <ComboBoxItem x:Uid="MachiSceneKonbini" Tag="konbini" />
-                                <ComboBoxItem x:Uid="MachiSceneStation" Tag="station" />
-                                <ComboBoxItem x:Uid="MachiSceneKowloon" Tag="kowloon" />
-                                <ComboBoxItem x:Uid="MachiSceneCruise" Tag="cruise" />
+                            <ComboBox Width="220" SelectedIndex="{x:Bind ViewModel.FoliaMachiSceneIndex, Mode=TwoWay}">
+                                <ComboBoxItem x:Uid="MachiSceneAuto" />
+                                <ComboBoxItem x:Uid="MachiSceneKonbini" />
+                                <ComboBoxItem x:Uid="MachiSceneStation" />
+                                <ComboBoxItem x:Uid="MachiSceneKowloon" />
+                                <ComboBoxItem x:Uid="MachiSceneCruise" />
                             </ComboBox>
                         </controls:SettingsCard>
                         <controls:SettingsCard x:Uid="FoliaMachiTimeOfDay">
-                            <ComboBox Width="220" SelectedValue="{x:Bind ViewModel.FoliaMachiTimeOfDay, Mode=TwoWay}" SelectedValuePath="Tag">
-                                <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_auto" Tag="auto" />
-                                <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_cycle" Tag="cycle" />
-                                <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_day" Tag="day" />
-                                <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_dusk" Tag="dusk" />
-                                <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_night" Tag="night" />
+                            <ComboBox Width="220" SelectedIndex="{x:Bind ViewModel.FoliaMachiTimeOfDayIndex, Mode=TwoWay}">
+                                <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_auto" />
+                                <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_cycle" />
+                                <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_day" />
+                                <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_dusk" />
+                                <ComboBoxItem x:Uid="FoliaMachiTimeOfDay_night" />
                             </ComboBox>
                         </controls:SettingsCard>
                         <controls:SettingsCard x:Uid="FoliaMachiWeather">
-                            <ComboBox Width="220" SelectedValue="{x:Bind ViewModel.FoliaMachiWeather, Mode=TwoWay}" SelectedValuePath="Tag">
-                                <ComboBoxItem x:Uid="FoliaMachiWeather_auto" Tag="auto" />
-                                <ComboBoxItem x:Uid="FoliaMachiWeather_clear" Tag="clear" />
-                                <ComboBoxItem x:Uid="FoliaMachiWeather_rain" Tag="rain" />
-                                <ComboBoxItem x:Uid="FoliaMachiWeather_snow" Tag="snow" />
-                                <ComboBoxItem x:Uid="FoliaMachiWeather_fog" Tag="fog" />
+                            <ComboBox Width="220" SelectedIndex="{x:Bind ViewModel.FoliaMachiWeatherIndex, Mode=TwoWay}">
+                                <ComboBoxItem x:Uid="FoliaMachiWeather_auto" />
+                                <ComboBoxItem x:Uid="FoliaMachiWeather_clear" />
+                                <ComboBoxItem x:Uid="FoliaMachiWeather_rain" />
+                                <ComboBoxItem x:Uid="FoliaMachiWeather_snow" />
+                                <ComboBoxItem x:Uid="FoliaMachiWeather_fog" />
                             </ComboBox>
                         </controls:SettingsCard>
                         <controls:SettingsExpander x:Uid="RayscapeBoardLyrics" IsExpanded="False">

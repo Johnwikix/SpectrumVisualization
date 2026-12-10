@@ -6,7 +6,7 @@ using WinExSpectrumTest.Model;
 namespace WinExSpectrumTest.ViewModel;
 
 /// <summary>
-/// 主窗口标题栏的命令与装饰状态（最大化 / 全屏图标）。
+/// 主窗口标题栏的命令与装饰状态（锁定 / 最大化 / 全屏图标）。
 /// 窗口的 presenter、拖动和锁定操作由所属的 MainWindow 执行。
 /// </summary>
 public partial class MainViewModel : ObservableObject
@@ -14,6 +14,12 @@ public partial class MainViewModel : ObservableObject
     private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
     private readonly MainWindow _owner;
     private bool _disposed;
+
+    /// <summary>是否处于锁定态；直接读取 <see cref="AppSettings.IsLocked"/>，驱动图标绑定。</summary>
+    public bool IsLocked => _owner.Settings.IsLocked;
+
+    // 与 MaximizeGlyph / FullScreenGlyph 保持一致的操作语义：未锁定显示锁定图标，已锁定显示解锁图标。
+    public string LockGlyph => IsLocked ? "\uE785" : "\uE72E";
 
     private bool _isMaximized;
     /// <summary>是否最大化；由窗口按 presenter 状态推送，驱动图标绑定。</summary>
@@ -50,13 +56,19 @@ public partial class MainViewModel : ObservableObject
 
     private void OnSettingsChanged(string name)
     {
-        if (_disposed || name != nameof(AppSettings.WallpaperEnabled)) return;
-        if (_dispatcher.HasThreadAccess)
+        if (_disposed || name is not (nameof(AppSettings.WallpaperEnabled) or nameof(AppSettings.IsLocked))) return;
+        if (!_dispatcher.HasThreadAccess)
+        {
+            _dispatcher.TryEnqueue(() => OnSettingsChanged(name));
+            return;
+        }
+        if (name == nameof(AppSettings.WallpaperEnabled))
         {
             ToggleFullScreenCommand.NotifyCanExecuteChanged();
             return;
         }
-        _dispatcher.TryEnqueue(() => OnSettingsChanged(name));
+        OnPropertyChanged(nameof(IsLocked));
+        OnPropertyChanged(nameof(LockGlyph));
     }
 
     internal void Dispose()

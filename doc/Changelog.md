@@ -2,6 +2,12 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-10 锁定态非透明效果保留原生边框与修复 NativeAOT 绑定
+
+- `Helper/WindowHelper.cs` / `MainWindow.xaml.cs`: 锁定非透明 GPU 效果时保留系统原生窗口边框（仅置顶、点击穿透、隐藏任务栏/Alt-Tab 并清空标题栏拖动区）；极光之环维持原无边框透明悬浮，锁定态切换效果时同步边框与背景。
+- `View/WindowSettingsPage.xaml` / `ViewModel/SettingViewModel*.cs`: 将 14 处 `ComboBox` 的 `SelectedValuePath="Tag"` 绑定改为强类型 `SelectedIndex`，消除 `WMC1510` NativeAOT 裁剪警告。
+- `ViewModel/MainViewModel.cs` / `MainWindow.xaml`: 将标题栏锁定按钮图标绑定到 `AppSettings.IsLocked`（未锁定 `\uE72E`，已锁定 `\uE785`）。
+
 ## 2026-12-07 对齐绘光灯效与文闪闪光的 HDR 亮度
 
 - `Lumiere` 将歌词辉光、亮光束、焦散与反射的核心朝 1 倍白点等比提亮，保留软边、阴影及已超过白点的原有高光。

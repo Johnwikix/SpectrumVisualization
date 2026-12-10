@@ -89,6 +89,12 @@ public partial class SettingViewModel
         set { if (value != null) _settings.FoliaLyricMode = value; }
     }
 
+    public int FoliaLyricModeIndex
+    {
+        get => FoliaSettings.IndexOf(FoliaSettings.LyricModes, _settings.FoliaLyricMode);
+        set { if (_isInitialized && (uint)value < (uint)FoliaSettings.LyricModes.Length) FoliaLyricMode = FoliaSettings.LyricModes[value]; }
+    }
+
     public int FoliaAudioResponseIndex
     {
         get => (int)_settings.FoliaAudioResponse;
@@ -169,10 +175,23 @@ public partial class SettingViewModel
         get => _settings.FoliaBackground;
         set => _settings.FoliaBackground = value;
     }
+
+    public int FoliaBackgroundIndex
+    {
+        get => FoliaSettings.IndexOf(FoliaSettings.BackgroundModes, _settings.FoliaBackground);
+        set { if (_isInitialized && (uint)value < (uint)FoliaSettings.BackgroundModes.Length) FoliaBackground = FoliaSettings.BackgroundModes[value]; }
+    }
+
     public string FoliaImageEffect
     {
         get => _settings.FoliaImageEffect;
         set => _settings.FoliaImageEffect = value;
+    }
+
+    public int FoliaImageEffectIndex
+    {
+        get => FoliaSettings.IndexOf(FoliaSettings.ImageEffects, _settings.FoliaImageEffect);
+        set { if (_isInitialized && (uint)value < (uint)FoliaSettings.ImageEffects.Length) FoliaImageEffect = FoliaSettings.ImageEffects[value]; }
     }
     public bool IsFoliaImageBackground => _settings.FoliaBackground == "nomand";
     public bool FoliaWenflashMonochrome
@@ -242,11 +261,21 @@ public partial class SettingViewModel
         get => _settings.FoliaSonnetPostProcess;
         set => _settings.FoliaSonnetPostProcess = value;
     }
+    private static readonly string[] FoliaMachiScenes = ["auto", "konbini", "station", "kowloon", "cruise"];
+    private static readonly string[] FoliaMachiTimesOfDay = ["auto", "cycle", "day", "dusk", "night"];
+    private static readonly string[] FoliaMachiWeathers = ["auto", "clear", "rain", "snow", "fog"];
+
     /// <summary>Gets or sets the corresponding native renderer switch.</summary>
     public string FoliaMachiScene
     {
         get => _settings.FoliaMachiScene;
         set { if (value != null) _settings.FoliaMachiScene = value; }
+    }
+
+    public int FoliaMachiSceneIndex
+    {
+        get => Array.IndexOf(FoliaMachiScenes, _settings.FoliaMachiScene);
+        set { if (_isInitialized && (uint)value < (uint)FoliaMachiScenes.Length) FoliaMachiScene = FoliaMachiScenes[value]; }
     }
 
     public string FoliaMachiTimeOfDay
@@ -255,10 +284,22 @@ public partial class SettingViewModel
         set { if (value != null) _settings.FoliaMachiTimeOfDay = value; }
     }
 
+    public int FoliaMachiTimeOfDayIndex
+    {
+        get => Array.IndexOf(FoliaMachiTimesOfDay, _settings.FoliaMachiTimeOfDay);
+        set { if (_isInitialized && (uint)value < (uint)FoliaMachiTimesOfDay.Length) FoliaMachiTimeOfDay = FoliaMachiTimesOfDay[value]; }
+    }
+
     public string FoliaMachiWeather
     {
         get => _settings.FoliaMachiWeather;
         set { if (value != null) _settings.FoliaMachiWeather = value; }
+    }
+
+    public int FoliaMachiWeatherIndex
+    {
+        get => Array.IndexOf(FoliaMachiWeathers, _settings.FoliaMachiWeather);
+        set { if (_isInitialized && (uint)value < (uint)FoliaMachiWeathers.Length) FoliaMachiWeather = FoliaMachiWeathers[value]; }
     }
 
     public int FoliaMachiDenoiserIndex
@@ -500,8 +541,11 @@ public partial class SettingViewModel
         OnPropertyChanged(nameof(FoliaSonnetTransitions));
         OnPropertyChanged(nameof(FoliaSonnetPostProcess));
         OnPropertyChanged(nameof(FoliaMachiTimeOfDay));
+        OnPropertyChanged(nameof(FoliaMachiTimeOfDayIndex));
         OnPropertyChanged(nameof(FoliaMachiWeather));
+        OnPropertyChanged(nameof(FoliaMachiWeatherIndex));
         OnPropertyChanged(nameof(FoliaMachiScene));
+        OnPropertyChanged(nameof(FoliaMachiSceneIndex));
         OnPropertyChanged(nameof(FoliaMachiMotion));
         OnPropertyChanged(nameof(FoliaMachiFocalLengthMm));
         OnPropertyChanged(nameof(FoliaMachiDenoiserIndex));
@@ -515,7 +559,9 @@ public partial class SettingViewModel
         OnPropertyChanged(nameof(MachiRendererStatus));
         OnPropertyChanged(nameof(FoliaMetaphorNegative));
         OnPropertyChanged(nameof(FoliaNebbiaBehind));
+        OnPropertyChanged(nameof(FoliaNebbiaBehindIndex));
         OnPropertyChanged(nameof(FoliaNebbiaGlass));
+        OnPropertyChanged(nameof(FoliaNebbiaGlassIndex));
         OnPropertyChanged(nameof(FoliaWenflashMonochrome));
         OnPropertyChanged(nameof(FoliaWenflashLetterbox));
         OnPropertyChanged(nameof(FoliaRealtimeMotion));
@@ -523,9 +569,12 @@ public partial class SettingViewModel
         OnPropertyChanged(nameof(FoliaDioramaMotionStrength));
         OnPropertyChanged(nameof(FoliaPendoloMotionStrength));
         OnPropertyChanged(nameof(FoliaLyricMode));
+        OnPropertyChanged(nameof(FoliaLyricModeIndex));
         OnPropertyChanged(nameof(FoliaCoverBackground));
         OnPropertyChanged(nameof(FoliaBackground));
+        OnPropertyChanged(nameof(FoliaBackgroundIndex));
         OnPropertyChanged(nameof(FoliaImageEffect));
+        OnPropertyChanged(nameof(FoliaImageEffectIndex));
         OnPropertyChanged(nameof(IsFoliaImageBackground));
         OnPropertyChanged(nameof(FoliaFontScale));
         OnPropertyChanged(nameof(FoliaFontFamily));

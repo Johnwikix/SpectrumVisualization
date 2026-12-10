@@ -178,17 +178,14 @@ namespace WinExSpectrumTest.Helper
             window.SetIsShownInSwitchers(true);
         }
 
-        public static void SetLock(Window window, bool enable)
+        internal static bool IsBorderlessLocked(IntPtr hWnd) => _originalWindowStyles.ContainsKey(hWnd);
+
+        internal static void SetLockFrame(Window window, bool borderless)
         {
             IntPtr hwnd = WindowNative.GetWindowHandle(window);
-            if (enable)
+            if (borderless)
             {
-                // LAYERED 常驻；穿透默认开（按钮组悬停时由轮询临时取消）
-                EnsureLayered(hwnd);
-                SetClickThrough(hwnd, true);
-
-                if (!_originalWindowStyles.ContainsKey(hwnd))
-                    _originalWindowStyles[hwnd] = window.GetWindowStyle();
+                if (!_originalWindowStyles.TryAdd(hwnd, window.GetWindowStyle())) return;
                 // 移除标题栏/边框位 + OR-in WS_POPUP：整窗无边框（含 SWP_FRAMECHANGED 立即重算）
                 window.ToggleWindowStyle(false, WindowStyle.Caption | WindowStyle.ThickFrame);
                 window.ToggleWindowStyle(true, WindowStyle.Popup | WindowStyle.Visible);
@@ -196,16 +193,28 @@ namespace WinExSpectrumTest.Helper
                 if (window.AppWindow.Presenter is OverlappedPresenter presenter)
                     presenter.SetBorderAndTitleBar(false, false);
             }
+            else if (_originalWindowStyles.Remove(hwnd, out var style))
+            {
+                window.SetWindowStyle(style);
+                if (window.AppWindow.Presenter is OverlappedPresenter presenter)
+                    presenter.SetBorderAndTitleBar(true, false);
+            }
+        }
+
+        public static void SetLock(Window window, bool enable, bool borderless = true)
+        {
+            IntPtr hwnd = WindowNative.GetWindowHandle(window);
+            if (enable)
+            {
+                // LAYERED 常驻；穿透默认开（按钮组悬停时由轮询临时取消）
+                EnsureLayered(hwnd);
+                SetClickThrough(hwnd, true);
+                SetLockFrame(window, borderless);
+            }
             else
             {
                 SetClickThrough(hwnd, false);
-                if (_originalWindowStyles.TryGetValue(hwnd, out var style))
-                {
-                    window.SetWindowStyle(style);
-                    _originalWindowStyles.Remove(hwnd);
-                }
-                if (window.AppWindow.Presenter is OverlappedPresenter presenter)
-                    presenter.SetBorderAndTitleBar(true, false);
+                SetLockFrame(window, borderless: false);
             }
         }
 

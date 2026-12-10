@@ -387,6 +387,8 @@ namespace WinExSpectrumTest.ViewModel
             }
         }
 
+        private static readonly string[] VisualEffects = ["aurora-ring", "sonic-topography", "folia", "rayscape"];
+
         private string _visualEffect = "aurora-ring";
         public string VisualEffect
         {
@@ -394,7 +396,11 @@ namespace WinExSpectrumTest.ViewModel
             set
             {
                 if (string.IsNullOrEmpty(value)) return;
-                if (_isInitialized && value == Effects.Rayscape.RayscapeGpuEffect.EffectId && !MachiAvailable) return;
+                if (_isInitialized && value == Effects.Rayscape.RayscapeGpuEffect.EffectId && !MachiAvailable)
+                {
+                    OnPropertyChanged(nameof(VisualEffectIndex));
+                    return;
+                }
                 if (SetProperty(ref _visualEffect, value))
                 {
                     if (_isInitialized)
@@ -402,6 +408,7 @@ namespace WinExSpectrumTest.ViewModel
                         _owner.SwitchToEffect(value);
                         _settings.VisualEffect = value;
                     }
+                    OnPropertyChanged(nameof(VisualEffectIndex));
                     // Sonic 参数区仅在 Sonic 页激活时展示，避免误导
                     OnPropertyChanged(nameof(SonicSectionVisibility));
                     NotifySceneSelection();
@@ -409,11 +416,24 @@ namespace WinExSpectrumTest.ViewModel
             }
         }
 
+        public int VisualEffectIndex
+        {
+            get => Array.IndexOf(VisualEffects, _visualEffect);
+            set { if (_isInitialized && (uint)value < (uint)VisualEffects.Length) VisualEffect = VisualEffects[value]; }
+        }
+
         /// <summary>Sonic Topography 参数区可见性（仅当前效果为 Sonic 时可见）。</summary>
         public Microsoft.UI.Xaml.Visibility SonicSectionVisibility
             => string.Equals(_visualEffect, "sonic-topography", StringComparison.Ordinal)
                 ? Microsoft.UI.Xaml.Visibility.Visible
                 : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+        private static readonly string[] SonicThemes =
+        [
+            "nocturnal", "ocean-deep", "arctic-aurora", "cyber-forest", "golden-hour",
+            "ember-fire", "crimson-sunset", "coral-mirage", "neon-tokyo", "minimal-monochrome",
+            "teal-depth", "lavender-dream", "cherry-blossom", "copper-forge", "mint-fresh"
+        ];
 
         private string _sonicTheme = "nocturnal";
         public string SonicTheme
@@ -428,8 +448,15 @@ namespace WinExSpectrumTest.ViewModel
                     {
                         _settings.SonicTheme = value;
                     }
+                    OnPropertyChanged(nameof(SonicThemeIndex));
                 }
             }
+        }
+
+        public int SonicThemeIndex
+        {
+            get => Array.IndexOf(SonicThemes, _sonicTheme);
+            set { if (_isInitialized && (uint)value < (uint)SonicThemes.Length) SonicTheme = SonicThemes[value]; }
         }
 
         private float _sonicAudioIntensity = 1.0f;
@@ -545,6 +572,8 @@ namespace WinExSpectrumTest.ViewModel
         }
         public string GpuRenderScaleLabel => $"{_settings.GpuRenderScalePercent}%";
 
+        private static readonly int[] SonicGridSizes = [80, 120, 160];
+
         /// <summary>Gets or sets the number of terrain cells per axis.</summary>
         public string SonicGridSize
         {
@@ -553,6 +582,12 @@ namespace WinExSpectrumTest.ViewModel
             {
                 if (_isInitialized && int.TryParse(value, out int gridSize)) _settings.SonicGridSize = gridSize;
             }
+        }
+
+        public int SonicGridSizeIndex
+        {
+            get => Array.IndexOf(SonicGridSizes, _settings.SonicGridSize);
+            set { if (_isInitialized && (uint)value < (uint)SonicGridSizes.Length) _settings.SonicGridSize = SonicGridSizes[value]; }
         }
 
         private bool _sonicIdleWaveEnabled = true;
@@ -785,6 +820,8 @@ namespace WinExSpectrumTest.ViewModel
                 }
                 else
                     OnPropertyChanged(name);
+                if (GetFoliaComboIndexProperty(name) is { } indexProperty)
+                    OnPropertyChanged(indexProperty);
                 if (name is nameof(AppSettings.FoliaMachiGpuQualityOverride) or nameof(AppSettings.FoliaMachiGpuQuality)
                     or nameof(AppSettings.FoliaMachiDenoiser))
                 {
@@ -831,6 +868,7 @@ namespace WinExSpectrumTest.ViewModel
             if (name == nameof(AppSettings.SonicGridSize))
             {
                 OnPropertyChanged(nameof(SonicGridSize));
+                OnPropertyChanged(nameof(SonicGridSizeIndex));
                 return;
             }
             if (name == nameof(AppSettings.WallpaperEnabled))
@@ -896,6 +934,7 @@ namespace WinExSpectrumTest.ViewModel
             BarCount = Math.Clamp(_settings.BarCount, 128, 512);
             PowCoe = _settings.PowCoe;
             VisualEffect = _settings.VisualEffect;
+            OnPropertyChanged(nameof(VisualEffectIndex));
             NotifyFoliaSettings();
             OnPropertyChanged(nameof(SelectedRayscapeBoardFont));
             OnPropertyChanged(nameof(RayscapeBoardFontWeight));
@@ -905,10 +944,12 @@ namespace WinExSpectrumTest.ViewModel
             OnPropertyChanged(nameof(SubtitleFontSize));
             OnPropertyChanged(nameof(SubtitleFontSizeLabel));
             SonicTheme = _settings.SonicTheme;
+            OnPropertyChanged(nameof(SonicThemeIndex));
             SonicAudioIntensity = _settings.SonicAudioIntensity * 100f;
             SonicResponseRange = _settings.SonicResponseRange * 100f;
             NotifyGpuQuality();
             OnPropertyChanged(nameof(SonicGridSize));
+            OnPropertyChanged(nameof(SonicGridSizeIndex));
             OnPropertyChanged(nameof(WallpaperEnabled));
             OnPropertyChanged(nameof(IsRunningBackend));
             SonicIdleWaveEnabled = _settings.SonicIdleWaveEnabled;
@@ -922,9 +963,26 @@ namespace WinExSpectrumTest.ViewModel
             AuroraLyricsEnabled = _settings.AuroraLyricsEnabled;
             SonicLyricsEnabled = _settings.SonicLyricsEnabled;
             SmtcTextAnimation = _settings.SmtcTextAnimation;
+            OnPropertyChanged(nameof(SmtcTextAnimationIndex));
             NotifySceneSelection();
             _isInitialized = initialized;
         }
+
+        private static string? GetFoliaComboIndexProperty(string name) => name switch
+        {
+            nameof(AppSettings.FoliaLyricMode) => nameof(FoliaLyricModeIndex),
+            nameof(AppSettings.FoliaNebbiaBehind) => nameof(FoliaNebbiaBehindIndex),
+            nameof(AppSettings.FoliaNebbiaGlass) => nameof(FoliaNebbiaGlassIndex),
+            nameof(AppSettings.FoliaBackground) => nameof(FoliaBackgroundIndex),
+            nameof(AppSettings.FoliaImageEffect) => nameof(FoliaImageEffectIndex),
+            nameof(AppSettings.FoliaMachiScene) => nameof(FoliaMachiSceneIndex),
+            nameof(AppSettings.FoliaMachiTimeOfDay) => nameof(FoliaMachiTimeOfDayIndex),
+            nameof(AppSettings.FoliaMachiWeather) => nameof(FoliaMachiWeatherIndex),
+            _ => null
+        };
+
+        private static readonly string[] SmtcTextAnimations =
+            ["none", "default", "fade", "wipe", "blur", "elastic", "motion-blur", "pivot", "zoom"];
 
         private bool _coverPulseEnabled = true;
         private bool _auroraLyricsEnabled = true;
@@ -936,9 +994,18 @@ namespace WinExSpectrumTest.ViewModel
             set
             {
                 if (string.IsNullOrEmpty(value)) return;
-                if (SetProperty(ref _smtcTextAnimation, value) && _isInitialized)
-                    _settings.SmtcTextAnimation = value;
+                if (SetProperty(ref _smtcTextAnimation, value))
+                {
+                    if (_isInitialized) _settings.SmtcTextAnimation = value;
+                    OnPropertyChanged(nameof(SmtcTextAnimationIndex));
+                }
             }
+        }
+
+        public int SmtcTextAnimationIndex
+        {
+            get => Array.IndexOf(SmtcTextAnimations, _smtcTextAnimation);
+            set { if (_isInitialized && (uint)value < (uint)SmtcTextAnimations.Length) SmtcTextAnimation = SmtcTextAnimations[value]; }
         }
 
         public bool CoverPulseEnabled
