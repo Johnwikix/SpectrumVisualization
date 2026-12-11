@@ -1,6 +1,6 @@
 # 项目约定
 
-SpectrumVisualization（WinExSpectrumTest）：WinUI 3 音频频谱可视化应用。WASAPI 环回采集（NAudio）→ `SpectrumAnalyzer` → 极光之环的 Win2D 渲染线程或音域回响的独立 D3D12 渲染线程；含 HDR、壁纸模式、SMTC 封面/标题读取、托盘集成。net10.0-windows10.0.26100.0，仅 x64，MSIX 打包，发布走 NativeAOT。
+LightRhymes 映律（WinExSpectrumTest）：WinUI 3 音频频谱可视化应用。WASAPI 环回采集（NAudio）→ `SpectrumAnalyzer` → 极光之环的 Win2D 渲染线程或音域回响的独立 D3D12 渲染线程；含 HDR、壁纸模式、SMTC 封面/标题读取、托盘集成。net11.0-windows10.0.26100.0，仅 x64，MSIX 打包，发布走 NativeAOT。
 
 ## 渲染线程与音频管线（热路径零分配）
 

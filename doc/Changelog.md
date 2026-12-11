@@ -6,6 +6,7 @@
 
 - `README.md` / `README.en.md`: 徽章链接与「社区」仓库地址改为 `Johnwikix/LightRhymes`。
 - `View/AboutPage.xaml`: 「关于」页 GitHub 链接改为 `https://github.com/Johnwikix/LightRhymes.git`。
+- `AGENTS.md`: 首行项目名与仓库名统一为「LightRhymes 映律（WinExSpectrumTest）」，`SpectrumAnalyzer` 等类型名不变；同句目标框架由 `net10.0-windows10.0.26100.0` 更正为与工程一致的 `net11.0-windows10.0.26100.0`。
 - 本地 `origin` 远端同步指向新地址；`SingleInstance` 互斥名、日志目录与歌词请求 UserAgent 仍保留旧标识，避免影响单实例判定、既有日志路径与已有数据。
 
 ## 2026-12-10 README 说明商店付费与试用、补充 Zilux2 文闪来源
