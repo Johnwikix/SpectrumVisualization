@@ -606,7 +606,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             }
             bool denoised = DenoiserAvailable &&
                 Denoise(list, frameSlot, camera, previous, reset || wasRayReconstruction, -jitter, frame.DeltaSeconds,
-                    constants.ShadowLight, constants.ShadowLight == ShadowSource.Moon ? moon : sun);
+                    constants.SamplesPerPixel, constants.ShadowLight, constants.ShadowLight == ShadowSource.Moon ? moon : sun);
             if (denoised && !_nrdBound[frameSlot])
             {
                 for (int i = 0; i < 4; i++)
@@ -743,7 +743,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
     }
 
     private bool Denoise(ID3D12GraphicsCommandList commands, int slot, in MachiCamera camera, in MachiCamera previous,
-        bool reset, Vector2 jitter, float seconds, ShadowSource shadow, Vector3 lightDirection)
+        bool reset, Vector2 jitter, float seconds, uint samplesPerPixel, ShadowSource shadow, Vector3 lightDirection)
     {
         // Switching the separated light also changes what the combined RELAX history contains.
         reset |= shadow != _previousShadow;
@@ -754,7 +754,8 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             ViewToClipPrevious = previous.Projection,
             Jitter = jitter, PreviousJitter = reset ? jitter : _previousJitter,
             FrameIndex = _frameIndex, FrameSlot = (uint)slot, Reset = reset ? 1u : 0,
-            Milliseconds = Math.Clamp(seconds * 1000, .01f, 200), DenoisingRange = FoliaMachi.Far
+            Milliseconds = Math.Clamp(seconds * 1000, .01f, 200), DenoisingRange = FoliaMachi.Far,
+            SamplesPerPixel = samplesPerPixel
         };
         frame.NormalRoughness = Signal(MachiDxrSignal.Normal).NativePointer;
         frame.ViewZ = Signal(MachiDxrSignal.ViewZ).NativePointer;

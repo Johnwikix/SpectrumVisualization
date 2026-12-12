@@ -22,6 +22,7 @@ internal static unsafe partial class NativeNrd
         internal nint DiffuseSh, SpecularSh, DiffuseShOutput, SpecularShOutput;
         // SIGMA uses Color for penumbra, Specular for transmission and Output for the filtered mask.
         internal Vector3 LightDirection;
+        internal uint SamplesPerPixel;
     }
 
     [LibraryImport("Spectrum.Reconstruction", EntryPoint = "NrdAvailable")]

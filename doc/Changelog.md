@@ -2,6 +2,11 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-12 减轻町景低采样夜景的明暗斑块游动
+
+- `MachiDxrBackend`、`MachiNativeNrd` 将路径追踪的每像素采样数传给 NRD，沿用原有帧结构大小。
+- `Nrd.cpp` 在相机静止且为 1–3 spp 时延长 RELAX 光照累积，限制快速历史长度并加强主表面漫反射预滤波。相机移动或 4 spp 及以上沿用原设置。
+
 ## 2026-12-12 降低町景高采样路径追踪与降噪开销
 
 - `MachiDxrBackend`、`MachiDxrShaders`、`MachiTrace` 在 DXR 1.1 内联追踪的 4 spp 及以上并行计算同一像素的反射与透射样本，保留原有采样数和反弹上限。
