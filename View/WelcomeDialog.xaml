@@ -38,7 +38,6 @@
                 </StackPanel>
             </RadioButton>
         </Grid>
-        <CheckBox x:Name="Demo" x:Uid="WelcomeDemo" />
         <CheckBox x:Name="Online" IsChecked="True">
             <TextBlock x:Uid="WelcomeOnline" TextWrapping="Wrap" />
         </CheckBox>

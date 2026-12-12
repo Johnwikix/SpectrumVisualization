@@ -88,7 +88,8 @@
 
 ### 设置与诊断
 
-- 初次打开可选择场景和联网歌词偏好。没有音乐时可在「通用」或托盘中开启无声演示。托盘还提供暂停全部、节能模式和可选的全局快捷键。
+- 初次打开可选择场景和联网歌词偏好。托盘可暂停或恢复全部窗口，也可切换节能模式。
+- 从托盘或设置侧栏打开「全局快捷键」。总开关默认关闭。启用后，**Ctrl+Alt+Shift+P** 暂停或恢复全部窗口，**Ctrl+Alt+Shift+W** 切换最近操作窗口的壁纸模式。可更改或清除组合，也可为节能模式、打开设置和切换效果分配快捷键。
 - 鼠标移到窗口顶部可显示按钮。按 **Ctrl+,** 打开设置，**Ctrl+←/→** 切换效果，**L** 锁定，**F** 切换全屏，**Esc** 退出全屏。可从托盘解除锁定或退出壁纸。
 - 「通用 → 场景预设」可收藏、导入导出或将当前效果应用到其他窗口。「窗口管理 → 更多」可复制所选窗口或将上次移除的窗口恢复为小组件。
 - 「关于」提供[官网](https://johnwikix.github.io/sincerus-lightrhymes/lightrhymes)、[使用指南](https://johnwikix.github.io/sincerus-lightrhymes/guide/lightrhymes)、[常见问题](https://johnwikix.github.io/sincerus-lightrhymes/faq/lightrhymes)和商店许可刷新。尚未取得完整许可时可在此购买支持开发。

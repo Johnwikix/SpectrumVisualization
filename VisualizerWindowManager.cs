@@ -51,13 +51,15 @@ internal sealed partial class VisualizerWindowManager
 
     internal async Task RestoreAsync(IReadOnlyList<AppSettings> settings)
     {
+        var shortcuts = await DataJsonService.LoadShortcutsAsync();
+        if (App.IsExiting) return;
         _displays.Changed += OnDisplaysChanged;
         _displays.Start();
         _tray = new NotifyIconControl(this);
         // The tray menu has its own XAML root even when all visualizers are hidden.
         _trayHost = new Window { Content = _tray };
         _tray.InitializeTray(_trayHost);
-        StartPolicies(_trayHost);
+        StartPolicies(_trayHost, shortcuts);
 
         foreach (AppSettings profile in settings)
         {
@@ -129,7 +131,6 @@ internal sealed partial class VisualizerWindowManager
         var window = new MainWindow(settings, this, _analyzer);
         try
         {
-            window.FoliaPlayback.SetDemo(_analyzer.Demo);
             window.InitializeWindow(_analyzer);
             window.RestoreWindowPlacement();
             _windows.Add(window);
@@ -265,7 +266,9 @@ internal sealed partial class VisualizerWindowManager
 
     internal void ShowWindowManagement() => ShowSettingsWindow(null);
 
-    private void ShowSettingsWindow(MainWindow? window)
+    internal void ShowShortcuts() => ShowSettingsWindow(null, shortcuts: true);
+
+    private void ShowSettingsWindow(MainWindow? window, bool shortcuts = false)
     {
         if (App.IsExiting) return;
         if (_settingsWindow is not { } editor)
@@ -278,7 +281,8 @@ internal sealed partial class VisualizerWindowManager
                 PlaceSettingsEditor(editor, display.WorkArea);
         }
 
-        if (window is null) editor.SelectWindowManagement();
+        if (shortcuts) editor.SelectShortcuts();
+        else if (window is null) editor.SelectWindowManagement();
         else editor.SelectWindow(window);
         editor.Restore();
         editor.Activate();
@@ -479,6 +483,11 @@ internal sealed partial class VisualizerWindowManager
         try
         {
             RunCleanup(StopPolicies, "Stopping power and shortcut monitoring");
+            if (Shortcuts != null)
+            {
+                try { await Shortcuts.StopAsync(); }
+                catch (Exception error) { AppLog.Caught(error, "Stopping global shortcuts"); }
+            }
             if (_machiLocationTimer is { } timer)
             {
                 timer.Stop();

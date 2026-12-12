@@ -790,14 +790,37 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="HiddenHint" xml:space="preserve"><value>Window hidden. Click the tray icon to restore or right-click to manage windows or exit.</value></data>
   <data name="PauseAll.Text" xml:space="preserve"><value>Pause all</value></data>
   <data name="EcoMode.Text" xml:space="preserve"><value>Save power (30 FPS limit)</value></data>
-  <data name="DemoMode.Text" xml:space="preserve"><value>Offline demo (all windows)</value></data>
-  <data name="GlobalKeys.Text" xml:space="preserve"><value>Hotkeys · Ctrl+Alt+P pause / Ctrl+Alt+W wallpaper</value></data>
-  <data name="ShortcutConflict" xml:space="preserve"><value>Shortcut unavailable. Global shortcuts are off.</value></data>
+  <data name="GlobalKeys.Text" xml:space="preserve"><value>Global shortcuts…</value></data>
+  <data name="SettingsNavigationShortcuts.Content" xml:space="preserve"><value>Global shortcuts</value></data>
+  <data name="ShortcutsTitle.Text" xml:space="preserve"><value>Global shortcuts</value></data>
+  <data name="ShortcutsMaster.Header" xml:space="preserve"><value>Enable global shortcuts</value></data>
+  <data name="ShortcutsMaster.Description" xml:space="preserve"><value>Shortcuts also work in the background. Wallpaper and effect changes apply to the last active visualizer window.</value></data>
+  <data name="ShortcutsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Enable global shortcuts</value></data>
+  <data name="ShortcutsHelp.Text" xml:space="preserve"><value>Select a shortcut and press the new key combination. Press Esc to cancel or Delete to clear.</value></data>
+  <data name="ShortcutsReset.Content" xml:space="preserve"><value>Restore defaults</value></data>
+  <data name="ShortcutsResetConfirm.Text" xml:space="preserve"><value>Reset all shortcuts</value></data>
+  <data name="ShortcutsRetry.Content" xml:space="preserve"><value>Retry</value></data>
+  <data name="ShortcutClear.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Clear shortcut</value></data>
+  <data name="ShortcutClear.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Clear shortcut</value></data>
+  <data name="ShortcutPauseAll" xml:space="preserve"><value>Pause or resume all windows</value></data>
+  <data name="ShortcutWallpaper" xml:space="preserve"><value>Toggle wallpaper mode</value></data>
+  <data name="ShortcutEcoMode" xml:space="preserve"><value>Toggle energy saver</value></data>
+  <data name="ShortcutSettings" xml:space="preserve"><value>Open settings</value></data>
+  <data name="ShortcutPreviousEffect" xml:space="preserve"><value>Previous effect</value></data>
+  <data name="ShortcutNextEffect" xml:space="preserve"><value>Next effect</value></data>
+  <data name="ShortcutUnassigned" xml:space="preserve"><value>Not assigned</value></data>
+  <data name="ShortcutRecording" xml:space="preserve"><value>Press a shortcut…</value></data>
+  <data name="ShortcutCancelHint" xml:space="preserve"><value>Press Esc to cancel or Delete to clear.</value></data>
+  <data name="ShortcutInvalid" xml:space="preserve"><value>Hold Ctrl, Alt, Shift or Win and press a letter, digit, arrow or function key. F12 is reserved.</value></data>
+  <data name="ShortcutPlayerConflict" xml:space="preserve"><value>This is a default Sincerus shortcut. Choose another combination.</value></data>
+  <data name="ShortcutDuplicate" xml:space="preserve"><value>Already assigned to “{0}”. Choose another combination.</value></data>
+  <data name="ShortcutUnavailable" xml:space="preserve"><value>This combination is in use or unavailable. Choose another one.</value></data>
+  <data name="ShortcutConflict" xml:space="preserve"><value>Some shortcuts could not be enabled. Change the marked combinations or free them and retry.</value></data>
+  <data name="ShortcutSaveFailed" xml:space="preserve"><value>Could not save shortcuts. Changes may be lost on restart. Please retry.</value></data>
   <data name="ManualReady" xml:space="preserve"><value>Lyrics ready · Manual selection</value></data>
   <data name="DxrRestored" xml:space="preserve"><value>DXR is unavailable. Use another effect. Your Rayscape settings are preserved.</value></data>
   <data name="CapturePaused" xml:space="preserve"><value>Window paused</value></data>
   <data name="CaptureUnused" xml:space="preserve"><value>Audio response off for this effect</value></data>
-  <data name="CaptureDemo" xml:space="preserve"><value>Using synthetic input and sample lyrics</value></data>
   <data name="CaptureRetrying" xml:space="preserve"><value>Device unavailable. Reconnecting…</value></data>
   <data name="CaptureStarting" xml:space="preserve"><value>Connecting to audio device…</value></data>
   <data name="CaptureQuiet" xml:space="preserve"><value>Connected. Waiting for audio</value></data>
@@ -814,9 +837,6 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="MediaChoice.Header" xml:space="preserve"><value>Media source</value></data>
   <data name="MediaChoice.Description" xml:space="preserve"><value>Pin or ignore one player for all windows until restart.</value></data>
   <data name="PickSource.Content" xml:space="preserve"><value>Select source</value></data>
-  <data name="DemoCard.Header" xml:space="preserve"><value>Offline demo</value></data>
-  <data name="DemoCard.Description" xml:space="preserve"><value>Use simulated input and sample lyrics in all windows without playing sound. Exit from the tray.</value></data>
-  <data name="DemoSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Offline demo</value></data>
   <data name="OnlineLyricsEnabled.Header" xml:space="preserve"><value>Match lyrics online</value></data>
   <data name="OnlineLyricsEnabled.Description" xml:space="preserve"><value>Send track details such as title and artist to QQ Music, Kugou, NetEase or LRCLIB. Turn off for local sources only in this window.</value></data>
   <data name="ShowLyricsTranslation.Header" xml:space="preserve"><value>Show translations</value></data>
@@ -848,7 +868,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FindSetting.PlaceholderText" xml:space="preserve"><value>Find settings, lyrics, quality…</value></data>
   <data name="FindSetting.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Find settings</value></data>
   <data name="SearchEffects" xml:space="preserve"><value>Scene · Visual effect</value></data>
-  <data name="SearchAudio" xml:space="preserve"><value>Audio · Volume · Player · Demo</value></data>
+  <data name="SearchAudio" xml:space="preserve"><value>Audio · Volume · Player</value></data>
   <data name="SearchSubtitle" xml:space="preserve"><value>Subtitles · Font · Size</value></data>
   <data name="SearchLyrics" xml:space="preserve"><value>Lyrics · Offset · Cache · Match</value></data>
   <data name="SearchAppearance" xml:space="preserve"><value>Appearance · Material · Opacity · Blur</value></data>
@@ -882,8 +902,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="WelcomeSonic.Text" xml:space="preserve"><value>Sonic · Sound terrain</value></data>
   <data name="WelcomeFolia.Text" xml:space="preserve"><value>Folia · Live lyrics</value></data>
   <data name="WelcomeRayscape.Text" xml:space="preserve"><value>Rayscape · Requires DXR</value></data>
-  <data name="WelcomeDemo.Content" xml:space="preserve"><value>Try demo beats and lyrics without playing music</value></data>
-  <data name="WelcomeTips.Text" xml:space="preserve"><value>Play music to animate the scene. Hover at the top or press Ctrl+, for settings. Ctrl+←/→ changes effects. F enters full screen and Esc exits it. Turn off wallpaper or demo from the system tray.</value></data>
+  <data name="WelcomeTips.Text" xml:space="preserve"><value>Play music to animate the scene. Hover at the top or press Ctrl+, for settings. Ctrl+←/→ changes effects. F enters full screen and Esc exits it. Use the system tray to turn off wallpaper mode or configure global shortcuts.</value></data>
   <data name="WelcomeGuide.Content" xml:space="preserve"><value>Open the user guide</value></data>
   <data name="SearchPresets" xml:space="preserve"><value>Presets · Favorites · Import · Export · Copy</value></data>
   <data name="ScenePresets.Header" xml:space="preserve"><value>Scene presets</value></data>

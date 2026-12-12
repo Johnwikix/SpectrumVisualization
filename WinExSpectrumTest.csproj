@@ -27,7 +27,7 @@
     <None Remove="Canvas\CanvasPanel.xaml" />
     <None Remove="Style\ConverterDictionary.xaml" />
     <None Remove="Style\ComboBoxNMenuFlyoutStyle.xaml" />
-    <None Remove="View\SettingsWindow.xaml;View\WindowSettingsPage.xaml;View\WindowManagementPage.xaml;View\AboutPage.xaml" />
+    <None Remove="View\SettingsWindow.xaml;View\WindowSettingsPage.xaml;View\WindowManagementPage.xaml;View\ShortcutsPage.xaml;View\AboutPage.xaml" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="External\Lyricify.Lyrics.Helper\Lyricify.Lyrics.Helper.csproj" />

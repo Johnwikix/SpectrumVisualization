@@ -52,18 +52,14 @@ public sealed partial class NotifyIconControl : UserControl
     {
         PauseItem.IsChecked = _windows.Paused;
         EcoItem.IsChecked = _windows.EcoMode;
-        DemoItem.IsChecked = _windows.ActiveWindow?.FoliaPlayback.Demo == true;
-        KeysItem.IsChecked = _windows.Hotkeys;
+        PauseItem.KeyboardAcceleratorTextOverride = _windows.Shortcuts.ActiveGesture(ShortcutAction.PauseAll);
+        EcoItem.KeyboardAcceleratorTextOverride = _windows.Shortcuts.ActiveGesture(ShortcutAction.EcoMode);
+        SettingsItem.KeyboardAcceleratorTextOverride = _windows.Shortcuts.ActiveGesture(ShortcutAction.Settings);
     }
 
     private void OnPause(object sender, RoutedEventArgs args) => _windows.SetPaused(PauseItem.IsChecked);
     private void OnEco(object sender, RoutedEventArgs args) => _windows.SetEco(EcoItem.IsChecked);
-    private void OnDemo(object sender, RoutedEventArgs args) => _windows.SetDemo(DemoItem.IsChecked);
-    private void OnKeys(object sender, RoutedEventArgs args)
-    {
-        _windows.SetHotkeys(KeysItem.IsChecked);
-        RefreshPolicies();
-    }
+    private void OnKeys(object sender, RoutedEventArgs args) => _windows.ShowShortcuts();
 
     private void OnMenuOpening(object? sender, object args)
     {
@@ -345,6 +341,8 @@ public sealed partial class NotifyIconControl : UserControl
                 RefreshSceneItem(item, model, title);
             }
             _wallpaper.IsChecked = viewModel.WallpaperEnabled;
+            _wallpaper.KeyboardAcceleratorTextOverride = window == _windows.ActiveWindow
+                ? _windows.Shortcuts.ActiveGesture(ShortcutAction.Wallpaper) : "";
             _unlock.IsEnabled = CanUnlock(window);
         }
 

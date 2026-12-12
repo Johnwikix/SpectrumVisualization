@@ -444,6 +444,10 @@ namespace WinExSpectrumTest.Service
         public static bool SaveSettingNow(AppSettings runtime) =>
             Store.Value.SaveSettingsNow(runtime.WindowId, CreateSaveSetting(runtime));
 
+        internal static Task<ShortcutSettings> LoadShortcutsAsync() => Store.Value.LoadShortcutsAsync();
+
+        internal static Task<bool> SaveShortcutsAsync(ShortcutSettings settings) => Store.Value.SaveShortcutsAsync(settings);
+
         private static SettingManager CreateStore()
         {
             if (Environment.GetEnvironmentVariable("SPECTRUM_FOLIA_PREVIEW") == "1")

@@ -16,6 +16,7 @@ public sealed partial class SettingsWindow : WindowEx
     private readonly Dictionary<MainWindow, NavigationViewItem> _windowItems = [];
     private WindowManagementPage? _managementPage;
     private AboutPage? _aboutPage;
+    private ShortcutsPage? _shortcutsPage;
     private WindowSettingsPage? _editor;
     private string? _section;
     private bool _updatingItems;
@@ -96,6 +97,11 @@ public sealed partial class SettingsWindow : WindowEx
         return await dialog.ShowAsync() == ContentDialogResult.Primary && !_closed;
     }
 
+    internal void SelectShortcuts()
+    {
+        if (!_closed) Navigate(ShortcutsItem, null);
+    }
+
     internal void SelectWindowManagement()
     {
         if (!_closed) Navigate(ManageWindowsItem, null);
@@ -111,7 +117,7 @@ public sealed partial class SettingsWindow : WindowEx
         if (_closed || _updatingItems) return;
         var item = args.SelectedItem as NavigationViewItem ?? args.SelectedItemContainer as NavigationViewItem;
         if (item is null) return;
-        if (item == ManageWindowsItem || item == AboutItem)
+        if (item == ManageWindowsItem || item == AboutItem || item == ShortcutsItem)
         {
             Navigate(item, null);
             return;
@@ -136,6 +142,8 @@ public sealed partial class SettingsWindow : WindowEx
         UserControl page;
         if (window is not null)
             page = _editor is { } editor && editor.Target == window ? editor : new WindowSettingsPage(this, window, _section);
+        else if (item == ShortcutsItem)
+            page = _shortcutsPage ??= new ShortcutsPage(_windows.Shortcuts);
         else if (item == AboutItem)
             page = _aboutPage ??= new AboutPage(_windows, this);
         else
@@ -143,6 +151,7 @@ public sealed partial class SettingsWindow : WindowEx
 
         if (!ReferenceEquals(PageHost.Content, page))
         {
+            _windows.Shortcuts.CancelRecording();
             _editor?.Disconnect();
             if (ReferenceEquals(PageHost.Content, _managementPage)) _managementPage?.CancelPendingConfirmation();
             _editor = page as WindowSettingsPage;
@@ -157,7 +166,8 @@ public sealed partial class SettingsWindow : WindowEx
     {
         if (_closed || App.IsExiting) return;
         RefreshWindowItems();
-        if (_aboutPage is not null && ReferenceEquals(PageHost.Content, _aboutPage))
+        if (PageHost.Content is ShortcutsPage) SelectShortcuts();
+        else if (_aboutPage is not null && ReferenceEquals(PageHost.Content, _aboutPage))
         {
             Navigate(AboutItem, null);
         }
@@ -211,7 +221,12 @@ public sealed partial class SettingsWindow : WindowEx
 
     private void OnActivated(object sender, WindowActivatedEventArgs args)
     {
-        if (_closed || args.WindowActivationState == WindowActivationState.Deactivated) return;
+        if (_closed) return;
+        if (args.WindowActivationState == WindowActivationState.Deactivated)
+        {
+            _windows.Shortcuts.CancelRecording();
+            return;
+        }
         if (PageHost.Content is AboutPage about) about.Refresh();
         else if (_editor is { Section: "General", ViewModel: { } vm }) _ = vm.UpdateStartupAsync(false);
     }
@@ -228,6 +243,8 @@ public sealed partial class SettingsWindow : WindowEx
         catch (Exception error) { AppLog.Caught(error, "Window management bindings shutdown"); }
         _editor = null;
         Activated -= OnActivated;
+        _shortcutsPage?.Disconnect();
+        _shortcutsPage = null;
         _aboutPage?.Disconnect();
         _aboutPage = null;
         _managementPage = null;

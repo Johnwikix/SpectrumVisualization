@@ -790,14 +790,37 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="HiddenHint" xml:space="preserve"><value>窗口已隐藏。单击托盘图标恢复，右键可管理窗口或退出。</value></data>
   <data name="PauseAll.Text" xml:space="preserve"><value>暂停全部</value></data>
   <data name="EcoMode.Text" xml:space="preserve"><value>节能模式（最高 30 帧/秒）</value></data>
-  <data name="DemoMode.Text" xml:space="preserve"><value>离线演示（所有窗口）</value></data>
-  <data name="GlobalKeys.Text" xml:space="preserve"><value>全局快捷键 · Ctrl+Alt+P 暂停 / Ctrl+Alt+W 壁纸</value></data>
-  <data name="ShortcutConflict" xml:space="preserve"><value>快捷键已被占用，未启用全局快捷键。</value></data>
+  <data name="GlobalKeys.Text" xml:space="preserve"><value>全局快捷键…</value></data>
+  <data name="SettingsNavigationShortcuts.Content" xml:space="preserve"><value>全局快捷键</value></data>
+  <data name="ShortcutsTitle.Text" xml:space="preserve"><value>全局快捷键</value></data>
+  <data name="ShortcutsMaster.Header" xml:space="preserve"><value>启用全局快捷键</value></data>
+  <data name="ShortcutsMaster.Description" xml:space="preserve"><value>映律在后台运行时也能使用。壁纸和效果切换作用于最近操作的可视化窗口。</value></data>
+  <data name="ShortcutsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>启用全局快捷键</value></data>
+  <data name="ShortcutsHelp.Text" xml:space="preserve"><value>点击右侧按钮，然后按下新组合键。按 Esc 取消，按 Delete 清除。</value></data>
+  <data name="ShortcutsReset.Content" xml:space="preserve"><value>恢复默认</value></data>
+  <data name="ShortcutsResetConfirm.Text" xml:space="preserve"><value>重置所有快捷键</value></data>
+  <data name="ShortcutsRetry.Content" xml:space="preserve"><value>重试</value></data>
+  <data name="ShortcutClear.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>清除快捷键</value></data>
+  <data name="ShortcutClear.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>清除快捷键</value></data>
+  <data name="ShortcutPauseAll" xml:space="preserve"><value>暂停或恢复全部窗口</value></data>
+  <data name="ShortcutWallpaper" xml:space="preserve"><value>切换壁纸模式</value></data>
+  <data name="ShortcutEcoMode" xml:space="preserve"><value>切换节能模式</value></data>
+  <data name="ShortcutSettings" xml:space="preserve"><value>打开设置</value></data>
+  <data name="ShortcutPreviousEffect" xml:space="preserve"><value>上一个效果</value></data>
+  <data name="ShortcutNextEffect" xml:space="preserve"><value>下一个效果</value></data>
+  <data name="ShortcutUnassigned" xml:space="preserve"><value>未设置</value></data>
+  <data name="ShortcutRecording" xml:space="preserve"><value>请按下组合键…</value></data>
+  <data name="ShortcutCancelHint" xml:space="preserve"><value>按 Esc 取消，按 Delete 清除。</value></data>
+  <data name="ShortcutInvalid" xml:space="preserve"><value>请按住 Ctrl、Alt、Shift 或 Win，再按字母、数字、方向键或功能键。F12 由系统保留。</value></data>
+  <data name="ShortcutPlayerConflict" xml:space="preserve"><value>这是 Sincerus 的默认快捷键，请换一组。</value></data>
+  <data name="ShortcutDuplicate" xml:space="preserve"><value>该组合已用于「{0}」，请换一组。</value></data>
+  <data name="ShortcutUnavailable" xml:space="preserve"><value>该组合被占用或不可用，请换一组。</value></data>
+  <data name="ShortcutConflict" xml:space="preserve"><value>部分快捷键未能启用。请更换标出的组合，或在释放占用后重试。</value></data>
+  <data name="ShortcutSaveFailed" xml:space="preserve"><value>快捷键设置未能保存，重启后可能丢失。请重试。</value></data>
   <data name="ManualReady" xml:space="preserve"><value>歌词已就绪 · 手动选择</value></data>
   <data name="DxrRestored" xml:space="preserve"><value>当前显卡不支持 DXR。请使用其他效果，光迹万象的参数会保留。</value></data>
   <data name="CapturePaused" xml:space="preserve"><value>窗口已暂停</value></data>
   <data name="CaptureUnused" xml:space="preserve"><value>此效果已关闭音频响应</value></data>
-  <data name="CaptureDemo" xml:space="preserve"><value>正在使用合成音频和示例歌词</value></data>
   <data name="CaptureRetrying" xml:space="preserve"><value>设备不可用，正在重新连接…</value></data>
   <data name="CaptureStarting" xml:space="preserve"><value>正在连接音频设备…</value></data>
   <data name="CaptureQuiet" xml:space="preserve"><value>已连接，等待声音</value></data>
@@ -814,9 +837,6 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="MediaChoice.Header" xml:space="preserve"><value>播放器来源</value></data>
   <data name="MediaChoice.Description" xml:space="preserve"><value>为所有窗口指定或忽略一个播放器，重启后恢复自动选择。</value></data>
   <data name="PickSource.Content" xml:space="preserve"><value>选择来源</value></data>
-  <data name="DemoCard.Header" xml:space="preserve"><value>离线演示</value></data>
-  <data name="DemoCard.Description" xml:space="preserve"><value>所有窗口使用合成频谱和示例歌词，不播放声音。也可在托盘中退出。</value></data>
-  <data name="DemoSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>离线演示</value></data>
   <data name="OnlineLyricsEnabled.Header" xml:space="preserve"><value>在线匹配歌词</value></data>
   <data name="OnlineLyricsEnabled.Description" xml:space="preserve"><value>将曲名、艺术家等信息发送给 QQ 音乐、酷狗、网易云或 LRCLIB。关闭后此窗口仅使用本地来源。</value></data>
   <data name="ShowLyricsTranslation.Header" xml:space="preserve"><value>显示译文</value></data>
@@ -848,7 +868,7 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="FindSetting.PlaceholderText" xml:space="preserve"><value>搜索设置分类、歌词、画质…</value></data>
   <data name="FindSetting.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>搜索设置</value></data>
   <data name="SearchEffects" xml:space="preserve"><value>场景 · 可视化效果</value></data>
-  <data name="SearchAudio" xml:space="preserve"><value>音频 · 音量 · 播放器 · 演示</value></data>
+  <data name="SearchAudio" xml:space="preserve"><value>音频 · 音量 · 播放器</value></data>
   <data name="SearchSubtitle" xml:space="preserve"><value>字幕 · 字体 · 字号</value></data>
   <data name="SearchLyrics" xml:space="preserve"><value>歌词 · 翻译 · 偏移 · 匹配</value></data>
   <data name="SearchAppearance" xml:space="preserve"><value>外观 · 材质 · 透明度 · 模糊</value></data>
@@ -882,8 +902,7 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="WelcomeSonic.Text" xml:space="preserve"><value>音域回响 · 音乐地形</value></data>
   <data name="WelcomeFolia.Text" xml:space="preserve"><value>辞曲新境 · 动态歌词</value></data>
   <data name="WelcomeRayscape.Text" xml:space="preserve"><value>光迹万象 · 需支持 DXR</value></data>
-  <data name="WelcomeDemo.Content" xml:space="preserve"><value>没有播放音乐？用模拟节拍和示例歌词体验</value></data>
-  <data name="WelcomeTips.Text" xml:space="preserve"><value>播放音乐后，映律会跟随系统输出。移到窗口顶部或按 Ctrl+, 打开设置，Ctrl+←/→ 切换效果，F 全屏，Esc 退出全屏。壁纸和演示可从系统托盘关闭。</value></data>
+  <data name="WelcomeTips.Text" xml:space="preserve"><value>播放音乐后，映律会跟随系统输出。移到窗口顶部或按 Ctrl+, 打开设置，Ctrl+←/→ 切换效果，F 全屏，Esc 退出全屏。可从系统托盘关闭壁纸模式或设置全局快捷键。</value></data>
   <data name="WelcomeGuide.Content" xml:space="preserve"><value>查看使用指南</value></data>
   <data name="SearchPresets" xml:space="preserve"><value>预设 · 收藏 · 导入 · 导出 · 复制</value></data>
   <data name="ScenePresets.Header" xml:space="preserve"><value>场景预设</value></data>

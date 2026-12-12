@@ -39,6 +39,11 @@
                         <FontIcon Glyph="&#xE7F4;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem x:Name="ShortcutsItem" x:Uid="SettingsNavigationShortcuts">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE92E;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItemSeparator />
                 <NavigationViewItemHeader x:Uid="SettingsNavigationWindowGroup" />
             </NavigationView.MenuItems>

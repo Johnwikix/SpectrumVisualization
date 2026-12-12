@@ -2,6 +2,13 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-12 独立配置全局快捷键，精简托盘菜单
+
+- `SettingsWindow`、`ShortcutsPage`、`ShortcutsViewModel` 新增全局快捷键页，支持录制、清除、重置、冲突提示和重试。总开关默认关闭，暂停和壁纸预设为 Ctrl+Alt+Shift+P / W，避开 Sincerus 的 13 组默认键。
+- `VisualizerWindowManager`、`ShortcutSettings`、`SettingManager` 按动作注册和注销，配置单独保存在 Windows/shortcuts.json。改键失败保留原组合，单项冲突不影响其他功能。
+- `NotifyIconControl` 补齐暂停、节能和快捷键图标，直接进入快捷键设置，并在对应菜单项旁显示已生效的组合。
+- `WelcomeDialog`、`WindowSettingsPage`、`SpectrumAnalyzer`、`MediaInfoService`、`FoliaPlaybackService` 移除离线演示及合成音频与示例媒体切换，保留独立的开发预览。
+
 ## 2026-12-12 精简音频状态、歌词缓存和字幕设置
 
 - `SpectrumAnalyzer`、`WindowSettingsPage`、`SettingViewModel` 用双声道原始音量驱动左端固定的电平条，音频卡滚出视口后降频，播放器名称移至「播放器来源」。

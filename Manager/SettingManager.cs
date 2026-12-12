@@ -30,6 +30,21 @@ internal sealed class SettingManager
         _sessionPath = Path.Combine(_profilesDirectory, "session.json");
     }
 
+    private string ShortcutsPath => Path.Combine(_profilesDirectory, "shortcuts.json");
+
+    internal Task<ShortcutSettings> LoadShortcutsAsync() => Enqueue(() =>
+    {
+        try { return ReadWithBackup(ShortcutsPath, SettingsJsonContext.Default.ShortcutSettings) ?? new ShortcutSettings(); }
+        catch (Exception ex) when (IsStorageFailure(ex))
+        {
+            AppLog.Caught(ex, "Loading global shortcuts");
+            return new ShortcutSettings();
+        }
+    });
+
+    internal Task<bool> SaveShortcutsAsync(ShortcutSettings settings) =>
+        Enqueue(() => TryWrite(() => WriteAtomic(ShortcutsPath, settings, SettingsJsonContext.Default.ShortcutSettings)));
+
     internal Task<IReadOnlyList<StoredWindowSettings>> LoadWindowsAsync() => Enqueue(LoadWindows);
 
     internal Task<StoredWindowSettings?> LastRemovedAsync() => Enqueue<StoredWindowSettings?>(() =>

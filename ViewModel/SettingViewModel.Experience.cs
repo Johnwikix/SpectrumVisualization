@@ -37,8 +37,6 @@ public partial class SettingViewModel
     public string AudioStatus { get => _audioStatus; private set => SetProperty(ref _audioStatus, value); }
     public string PlayerName { get => _playerName; private set => SetProperty(ref _playerName, value); }
     public string StartupStatus { get => _startupStatus; private set => SetProperty(ref _startupStatus, value); }
-    public bool Demo => _analyzer.Demo;
-    private bool _displayedDemo;
     public Microsoft.UI.Xaml.Visibility NotApplied(bool active) => active
         ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
 
@@ -137,11 +135,10 @@ public partial class SettingViewModel
         if (_disposed) return;
         bool paused = _owner.IsPaused;
         bool off = AudioUnused;
-        bool demo = Demo;
-        string key = paused ? "CapturePaused" : off ? "CaptureUnused" : demo ? "CaptureDemo" :
+        string key = paused ? "CapturePaused" : off ? "CaptureUnused" :
             _analyzer.Reconnecting ? "CaptureRetrying" : SampleRate == 0 ? "CaptureStarting" :
             _analyzer.ReadMeterLevel() > 0 ? "CaptureActive" : "CaptureQuiet";
-        string device = paused || off || demo ? "" : _analyzer.DeviceName;
+        string device = paused || off ? "" : _analyzer.DeviceName;
         if (_captureStatusKey != key || _displayedDevice != device)
         {
             _captureStatusKey = key;
@@ -150,21 +147,11 @@ public partial class SettingViewModel
             AudioStatus = device.Length == 0 ? status : $"{status} · {device}";
         }
 
-        string? player = demo ? null : App.MediaInfoService.CurrentSourceAppId ?? "";
+        string player = App.MediaInfoService.CurrentSourceAppId ?? "";
         if (_displayedPlayer != player)
         {
             _displayedPlayer = player;
-            PlayerName = player switch
-            {
-                null => "",
-                "" => _strings.GetString("NoMedia"),
-                _ => DisplayPlayer(player)
-            };
-        }
-        if (_displayedDemo != demo)
-        {
-            _displayedDemo = demo;
-            OnPropertyChanged(nameof(Demo));
+            PlayerName = player.Length == 0 ? _strings.GetString("NoMedia") : DisplayPlayer(player);
         }
     }
 
@@ -182,9 +169,6 @@ public partial class SettingViewModel
 
     [RelayCommand]
     private void ReconnectAudio() => _analyzer.Reconnect();
-
-    [RelayCommand]
-    private void ToggleDemo() => _owner.WindowsManager.SetDemo(!Demo);
 
     internal string? DeviceId => _analyzer.DeviceId;
     internal void SelectDevice(string? id) => _analyzer.SelectDevice(id);

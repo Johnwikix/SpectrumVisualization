@@ -57,8 +57,7 @@ namespace WinExSpectrumTest.Services
         public sealed record TrackSnapshot(string? Title, string? Artist, string? Album, string? SourceAppId, IRandomAccessStreamReference? Thumbnail);
         private static readonly TrackSnapshot EmptyTrack = new(null, null, null, null, null);
         private TrackSnapshot _currentTrack = EmptyTrack;
-        private volatile TrackSnapshot? _demoTrack;
-        public TrackSnapshot CurrentTrack => _demoTrack ?? Volatile.Read(ref _currentTrack);
+        public TrackSnapshot CurrentTrack => Volatile.Read(ref _currentTrack);
         public string? CurrentTitle => CurrentTrack.Title;
         public string? CurrentArtist => CurrentTrack.Artist;
         public string? CurrentAlbum => CurrentTrack.Album;
@@ -81,23 +80,9 @@ namespace WinExSpectrumTest.Services
 
         private bool _playing;
         private TimeSpan _position, _duration;
-        public bool IsPlaying => _demoTrack != null || _playing;
-        public TimeSpan Position => _demoTrack != null ? TimeSpan.Zero : _position;
-        public TimeSpan Duration => _demoTrack != null ? TimeSpan.FromSeconds(64) : _duration;
-
-        // Keep observing the real player so leaving demo never requires a new track change.
-        internal void SetDemo(bool enabled)
-        {
-            lock (_snapshotGate)
-            {
-                if (_stopping || enabled == (_demoTrack != null)) return;
-                _demoTrack = enabled ? new("LightRhymes", "Demo", null, null, null) : null;
-                var track = CurrentTrack;
-                MediaTextChanged?.Invoke(track.Title, track.Artist, track.Thumbnail);
-                PlaybackChanged?.Invoke(IsPlaying);
-                TimelineChanged?.Invoke(Position, Duration);
-            }
-        }
+        public bool IsPlaying => _playing;
+        public TimeSpan Position => _position;
+        public TimeSpan Duration => _duration;
 
         public Task InitializeAsync()
         {
@@ -490,7 +475,6 @@ namespace WinExSpectrumTest.Services
             }
             bool trackChanged = track != null && track != _currentTrack;
             if (trackChanged) Volatile.Write(ref _currentTrack, track!);
-            if (_demoTrack != null) return playingChanged;
             if (trackChanged && track != null) MediaTextChanged?.Invoke(track.Title, track.Artist, track.Thumbnail);
             if (clockChanged) PlaybackClockChanged?.Invoke();
             if (playingChanged) PlaybackChanged?.Invoke(IsPlaying);
@@ -524,7 +508,6 @@ namespace WinExSpectrumTest.Services
                 _session = null;
                 _manager = null;
                 Volatile.Write(ref _currentTrack, EmptyTrack);
-                _demoTrack = null;
                 _playing = false;
                 _position = _duration = TimeSpan.Zero;
                 Volatile.Write(ref _clock, MediaPlaybackClock.Empty);

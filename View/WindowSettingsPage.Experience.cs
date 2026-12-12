@@ -77,12 +77,6 @@ public sealed partial class WindowSettingsPage
         vm.RefreshAudio();
     }
 
-    private void DemoToggled(object sender, RoutedEventArgs args)
-    {
-        if (sender is ToggleSwitch toggle && toggle.IsLoaded && ViewModel is { } vm && toggle.IsOn != vm.Demo)
-            vm.ToggleDemoCommand.Execute(null);
-    }
-
     private void NavigateTo(int index, string? name)
     {
         SectionSelector.SelectedItem = SectionSelector.Items[index];

@@ -184,10 +184,6 @@
                                 <Button x:Uid="PickSource" Click="ChooseSource" />
                             </StackPanel>
                         </controls:SettingsCard>
-                        <controls:SettingsCard x:Uid="DemoCard">
-                            <ToggleSwitch x:Uid="DemoSwitch" IsOn="{x:Bind ViewModel.Demo, Mode=OneWay}"
-                                Toggled="DemoToggled" />
-                        </controls:SettingsCard>
                         <TextBlock
                             x:Uid="GeneralSubtitleSection"
                             Margin="0,20,0,10"

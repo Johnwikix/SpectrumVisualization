@@ -88,7 +88,8 @@
 
 ### Settings and diagnostics
 
-- Choose your first scene and online lyrics preference at first launch. A silent demo is available from General and the tray. The tray also offers pause, energy saving and optional global shortcuts.
+- Choose your first scene and online lyrics preference at first launch. Use the tray to pause or resume all windows and toggle energy saver.
+- Open **Global shortcuts** from the tray or the Settings sidebar. Shortcuts are off by default. Once enabled, **Ctrl+Alt+Shift+P** pauses or resumes all windows and **Ctrl+Alt+Shift+W** toggles wallpaper mode for the last active window. You can change or clear these combinations and assign shortcuts for energy saver, opening Settings and switching effects.
 - Hover at the top of a widget to reveal controls. Press **Ctrl+,** for settings, **Ctrl+←/→** to switch effects, **L** to lock, **F** to toggle full screen or **Esc** to exit full screen. Use the tray to unlock a widget or leave wallpaper mode.
 - **General → Scene presets** lets you save, import, export and apply a scene to another window. Under **Manage windows → More**, duplicate the selection or restore the last removed window as a widget.
 - **About** links to the [website](https://johnwikix.github.io/sincerus-lightrhymes/lightrhymes), [user guide](https://johnwikix.github.io/sincerus-lightrhymes/guide/lightrhymes) and [FAQ](https://johnwikix.github.io/sincerus-lightrhymes/faq/lightrhymes). Refresh your Store license here or buy the app to support development if you don’t already own it.

@@ -3,7 +3,9 @@ using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Windows.System.Power;
+using WinExSpectrumTest.Model;
 using WinExSpectrumTest.Service;
+using WinExSpectrumTest.ViewModel;
 using WinUIEx.Messaging;
 using WinRT.Interop;
 
@@ -18,7 +20,7 @@ internal sealed partial class VisualizerWindowManager
     private long _lastSignal = Environment.TickCount64;
     internal bool Paused { get; private set; }
     internal bool EcoMode { get; private set; }
-    internal bool Hotkeys { get; private set; }
+    internal ShortcutsViewModel Shortcuts { get; private set; } = null!;
 
     [LibraryImport("wtsapi32.dll")]
     private static partial int WTSRegisterSessionNotification(nint window, uint flags);
@@ -29,11 +31,13 @@ internal sealed partial class VisualizerWindowManager
     [LibraryImport("user32.dll")]
     private static partial int UnregisterHotKey(nint window, int id);
 
-    private void StartPolicies(Window host)
+    private void StartPolicies(Window host, ShortcutSettings shortcuts)
     {
         _host = WindowNative.GetWindowHandle(host);
         _monitor = new WindowMessageMonitor(host);
         _monitor.WindowMessageReceived += OnHostMessage;
+        Shortcuts = new ShortcutsViewModel(shortcuts, RegisterShortcut, UnregisterShortcut, DataJsonService.SaveShortcutsAsync);
+        if (Shortcuts.HasWarning) ShowTrayWarning("LightRhymes", Shortcuts.Warning);
         if (WTSRegisterSessionNotification(_host, 0) == 0) AppLog.Info("Session notifications unavailable.");
         _policyTimer = _dispatcher.CreateTimer();
         _policyTimer.Interval = TimeSpan.FromSeconds(1);
@@ -50,25 +54,40 @@ internal sealed partial class VisualizerWindowManager
             _locked = id == 7;
             ApplyPolicies();
         }
-        else if (args.Message.MessageId == 0x0312 && Hotkeys)
+        else if (args.Message.MessageId == 0x0312 && Shortcuts.Resolve(id) is { } action)
         {
-            if (id == 1) SetPaused(!Paused);
-            if (id == 2 && ActiveWindow is { } window) window.ViewModel.ToggleWallpaperModeCommand.Execute(null);
+            try { InvokeShortcut(action); }
+            catch (Exception error) { AppLog.Caught(error, "Invoking global shortcut"); }
         }
     }
 
-    internal void SetHotkeys(bool enabled)
+    private bool RegisterShortcut(int id, ShortcutChord chord)
     {
-        if (enabled == Hotkeys) return;
-        if (enabled && RegisterHotKey(_host, 1, 0x4003, 'P') != 0 && RegisterHotKey(_host, 2, 0x4003, 'W') != 0)
+        const uint noRepeat = 0x4000;
+        return RegisterHotKey(_host, id, chord.Modifiers | noRepeat, (uint)chord.Key) != 0;
+    }
+
+    private void UnregisterShortcut(int id)
+    {
+        if (UnregisterHotKey(_host, id) == 0) AppLog.Info($"Could not unregister shortcut {id}.");
+    }
+
+    private void InvokeShortcut(ShortcutAction action)
+    {
+        switch (action)
         {
-            Hotkeys = true;
-            return;
+            case ShortcutAction.PauseAll: SetPaused(!Paused); return;
+            case ShortcutAction.EcoMode: SetEco(!EcoMode); return;
+            case ShortcutAction.Settings: ShowWindowManagement(); return;
         }
-        UnregisterHotKey(_host, 1);
-        UnregisterHotKey(_host, 2);
-        Hotkeys = false;
-        if (enabled) ShowTrayWarning("LightRhymes", new Microsoft.Windows.ApplicationModel.Resources.ResourceLoader().GetString("ShortcutConflict"));
+        if (ActiveWindow is not { } window || !IsOpen(window)) return;
+        var vm = window.ViewModel;
+        switch (action)
+        {
+            case ShortcutAction.Wallpaper: vm.ToggleWallpaperModeCommand.Execute(null); break;
+            case ShortcutAction.PreviousEffect: vm.PreviousEffectCommand.Execute(null); break;
+            case ShortcutAction.NextEffect: vm.NextEffectCommand.Execute(null); break;
+        }
     }
 
     internal void SetPaused(bool value)
@@ -82,17 +101,6 @@ internal sealed partial class VisualizerWindowManager
     {
         EcoMode = value;
         ApplyPolicies();
-    }
-
-    internal void SetDemo(bool value)
-    {
-        if (App.IsExiting || _analyzer.Demo == value) return;
-        _analyzer.SetDemo(value);
-        // Never send a synthetic title to a real lyrics provider.
-        if (!value) App.MediaInfoService.SetDemo(false);
-        foreach (var window in _windows) window.FoliaPlayback.SetDemo(value);
-        if (value) App.MediaInfoService.SetDemo(true);
-        foreach (var window in _windows) window.ViewModel.RefreshAudio();
         _tray?.RefreshPolicies();
     }
 
@@ -120,7 +128,6 @@ internal sealed partial class VisualizerWindowManager
                 settings.ReduceWhenSilent && now - _lastSignal > 15000;
             window.ApplyPolicy(paused, reduce, settings.PauseWhenCovered);
             changed |= wasPaused != window.IsPaused;
-            if (!window.IsPaused && _analyzer.Demo) window.FoliaPlayback.RestartDemo();
         }
         if (changed) RefreshMachiLocation();
     }
@@ -129,7 +136,6 @@ internal sealed partial class VisualizerWindowManager
     {
         _policyTimer?.Stop();
         if (_policyTimer != null) _policyTimer.Tick -= PolicyTick;
-        SetHotkeys(false);
         WTSUnRegisterSessionNotification(_host);
         if (_monitor != null) _monitor.WindowMessageReceived -= OnHostMessage;
         _monitor?.Dispose();

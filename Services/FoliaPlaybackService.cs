@@ -34,7 +34,6 @@ internal sealed class FoliaPlaybackService
     private IRandomAccessStreamReference? _thumbnail;
     private long _coverVersion;
     private bool _active, _stopped;
-    private bool _demo;
     private bool _awaitingWelcome;
 
     internal void FinishWelcome()
@@ -44,24 +43,6 @@ internal sealed class FoliaPlaybackService
     }
 
     private CancellationTokenSource? _choicesRequest;
-    internal bool Demo => _demo;
-    internal void SetDemo(bool enabled)
-    {
-        if (_demo == enabled) return;
-        bool active = IsActive;
-        bool cover = _decodeCoverEnabled;
-        SetActive(false);
-        _demo = enabled;
-        ReleaseSong();
-        if (active) SetActive(true, cover);
-    }
-
-    internal void RestartDemo()
-    {
-        if (_demo && IsActive && State.Clock.Now >= 64)
-            State.SetClock(new(0, 64, true, Stopwatch.GetTimestamp()));
-    }
-
     internal void CancelChoices()
     {
         lock (_gate) _choicesRequest?.Cancel();
@@ -81,7 +62,7 @@ internal sealed class FoliaPlaybackService
     {
         get
         {
-            lock (_gate) return !_active || _demo || State.Song.Title.Length == 0 ? "" : _songKey;
+            lock (_gate) return !_active || State.Song.Title.Length == 0 ? "" : _songKey;
         }
     }
 
@@ -174,7 +155,6 @@ internal sealed class FoliaPlaybackService
     private LyricsPlaybackStatus _status = LyricsPlaybackStatus.Waiting;
     internal FoliaPlaybackState State { get; } = new();
     internal LyricsPlaybackStatus Status { get { lock (_gate) return _status; } }
-    internal bool IsActive { get { lock (_gate) return _active && !_stopped; } }
     internal event Action? Changed;
     internal static bool PreviewEnabled => Environment.GetEnvironmentVariable("SPECTRUM_FOLIA_PREVIEW") == "1";
 
@@ -202,7 +182,7 @@ internal sealed class FoliaPlaybackService
                 _decodeCoverEnabled = nextDecodeCover;
                 if (nextDecodeCover)
                 {
-                    if (!_demo && !_awaitingWelcome && !PreviewEnabled && State.Song.Title.Length != 0 && State.Song.CoverWidth == 0)
+                    if (!_awaitingWelcome && !PreviewEnabled && State.Song.Title.Length != 0 && State.Song.CoverWidth == 0)
                         RequestCover(_media.CurrentTrack.Thumbnail, _version);
                 }
                 else
@@ -216,11 +196,9 @@ internal sealed class FoliaPlaybackService
             _decodeCoverEnabled = nextDecodeCover;
             if (active)
             {
-                if (PreviewEnabled || _demo)
+                if (PreviewEnabled)
                 {
-                    var preview = FoliaSong.Preview();
-                    if (_demo) preview = preview with { Title = "LightRhymes", Artist = "Demo" };
-                    State.Publish(preview, new(_demo ? 2 : 17.6, 64, _demo, Stopwatch.GetTimestamp()));
+                    State.Publish(FoliaSong.Preview(), new(17.6, 64, false, Stopwatch.GetTimestamp()));
                     _status = LyricsPlaybackStatus.ReadyPreview;
                 }
                 else
@@ -274,8 +252,8 @@ internal sealed class FoliaPlaybackService
         });
     }
 
-    // Pausing keeps the song. Drop it only when the effect no longer needs playback
-    // or the source changes. SetActive has already invalidated outstanding work.
+    // Pausing keeps the song. Drop it only when the effect no longer needs playback.
+    // SetActive has already invalidated outstanding work.
     internal void ReleaseSong()
     {
         lock (_gate)
@@ -317,7 +295,7 @@ internal sealed class FoliaPlaybackService
     {
         lock (_gate)
         {
-            if (!_active || _stopped || PreviewEnabled || _demo || _awaitingWelcome) return;
+            if (!_active || _stopped || PreviewEnabled || _awaitingWelcome) return;
             var snapshot = _media.CurrentTrack;
             var identity = (snapshot.Title, snapshot.Artist, snapshot.Album, snapshot.SourceAppId);
             if (!retry && _trackKey.Length != 0 && _trackIdentity == identity)

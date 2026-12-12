@@ -206,9 +206,7 @@ namespace WinExSpectrumTest.Audio
         private bool _disposed;
         private int _sampleRate;
         private volatile string? _deviceId;
-        private volatile bool _demo;
         internal string? DeviceId => _deviceId;
-        internal bool Demo => _demo;
         private volatile string _deviceName = "";
         private volatile bool _reconnecting;
         internal string DeviceName => _deviceName;
@@ -232,12 +230,6 @@ namespace WinExSpectrumTest.Audio
             Reconnect();
         }
 
-        internal void SetDemo(bool enabled)
-        {
-            _demo = enabled;
-            Reconnect();
-        }
-
         internal void Reconnect()
         {
             lock (_captureGate) _captureRun?.Stop.TrySetResult();
@@ -245,7 +237,7 @@ namespace WinExSpectrumTest.Audio
 
         private void OnDefaultChanged(object sender, Windows.Media.Devices.DefaultAudioRenderDeviceChangedEventArgs args)
         {
-            if (_deviceId is null && !_demo) Reconnect();
+            if (_deviceId is null) Reconnect();
         }
 
         // The settings meter uses stereo RMS before FFT gain. Rise immediately, then
@@ -281,27 +273,6 @@ namespace WinExSpectrumTest.Audio
             float peak = 0;
             foreach (float band in frame.Bands) peak = Math.Max(peak, band);
             return Math.Clamp(peak, 0, 1);
-        }
-
-        // Demo has the same single producer and lease lifetime as a real capture. No playback device.
-        private async Task RunDemoAsync(CaptureRun run)
-        {
-            var buffer = new float[960];
-            long sample = 0;
-            SetSampleRate(48000);
-            using var tick = new PeriodicTimer(TimeSpan.FromMilliseconds(20));
-            while (!run.Stop.Task.IsCompleted && await tick.WaitForNextTickAsync().ConfigureAwait(false))
-            {
-                for (int i = 0; i < buffer.Length; i++, sample++)
-                {
-                    float t = (sample % 384000) / 48000f;
-                    float beat = MathF.Exp(-10 * (t % .5f));
-                    buffer[i] = .55f * beat * MathF.Sin(MathF.Tau * 80 * t)
-                        + .18f * MathF.Sin(MathF.Tau * (220 + 55 * (int)(t * 2)) * t)
-                        + .08f * MathF.Sin(MathF.Tau * (880 + 160 * t) * t);
-                }
-                ProcessSamples(buffer, 1, 48000, run.Stop.Task);
-            }
         }
 
         /// <summary>Overall gain applied to raw FFT magnitudes (user "sensitivity").</summary>
@@ -363,11 +334,6 @@ namespace WinExSpectrumTest.Audio
             {
                 ResetCaptureAnalysis();
                 _reconnecting = false;
-                if (_demo)
-                {
-                    await RunDemoAsync(run).ConfigureAwait(false);
-                    return;
-                }
                 try
                 {
                     Windows.Media.Devices.MediaDevice.DefaultAudioRenderDeviceChanged += OnDefaultChanged;

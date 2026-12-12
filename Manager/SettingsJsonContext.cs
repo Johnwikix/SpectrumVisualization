@@ -11,6 +11,7 @@ namespace WinExSpectrumTest.Manager
     [JsonSerializable(typeof(SaveSetting))]
     [JsonSerializable(typeof(Service.ScenePreset))]
     [JsonSerializable(typeof(WindowSession))]
+    [JsonSerializable(typeof(ShortcutSettings))]
     [JsonSerializable(typeof(FoliaThemeSettings))]
     [JsonSerializable(typeof(Services.Lyrics.OriginalSoundPreferences))]
     [JsonSerializable(typeof(Services.Lyrics.LyricsContent))]

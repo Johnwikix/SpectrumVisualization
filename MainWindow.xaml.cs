@@ -301,7 +301,6 @@ namespace WinExSpectrumTest
                 ViewModel.OnlineLyricsEnabled = dialog.UseOnlineLyrics;
                 if (result != Microsoft.UI.Xaml.Controls.ContentDialogResult.None)
                 {
-                    if (dialog.UseDemo) _windows.SetDemo(true);
                     if (dialog.Effect == "folia") ViewModel.FoliaLyricMode = "diorama";
                     if (dialog.Effect == "rayscape") ViewModel.FoliaMachiScene = "cruise";
                     ViewModel.VisualEffect = dialog.Effect;
