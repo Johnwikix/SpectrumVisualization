@@ -92,7 +92,8 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         public MachiSpectrumLevels Spectrum;
         public Vector4 MoonDirection, MoonRadiance;
         public ShadowSource ShadowLight;
-        public uint DirectionalNrd;
+        public uint DirectionalNrd, RestirMode, Padding;
+        public Vector2 PreviousRayJitter;
     }
 
     private int _width, _height;
@@ -123,7 +124,9 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
     private readonly ID3D12RootSignature _resolveRoot;
     private readonly ID3D12PipelineState _resolve, _resolveRaw, _resolveScale;
     private ID3D12Resource? _resolveInput;
-    private ID3D12Resource? _primaryHits;
+    private ID3D12Resource? _primaryHits, _reservoirs;
+    private bool _reservoirsValid;
+    private float _reservoirLightScale;
     private readonly ID3D12Resource _constantBuffer;
     private DispatchRaysDescription _dispatch;
     private byte* _mapped;
@@ -176,7 +179,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             {
                 RootSignature = _resolveRoot,
                 ComputeShader = ShaderCompiler.Compile(resolveShader, entry, "cs_6_0")
-            }, "Machi/Resolve/root-v8/celestial-v2/" + entry));
+            }, "Machi/Resolve/root-v9/celestial-v2/" + entry));
             _constantBuffer = Buffer(FrameSlots * 2 * ConstantsStride);
             _mapped = _constantBuffer.Map<byte>(0);
             ReplaceScene(vertices, indices, signPixels, signWidth, signHeight, staticIndexCount, actors, lights, dynamicLights);
@@ -307,6 +310,20 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
                     if (DenoiserAvailable) InitializeShadows();
                 }
             }
+            if (!DenoisingDisabled && _reservoirs == null && DenoiserAvailable)
+            {
+                // Two disjoint frame regions, one 48-byte RestirRecord per 2x2 tile.
+                ulong tiles = ((ulong)width + 1) / 2 * (((ulong)height + 1) / 2);
+                try
+                {
+                    _reservoirs = CreateBuffer(tiles * 2 * 48, HeapType.Default, Write, ResourceFlags.AllowUnorderedAccess);
+                }
+                catch (SharpGen.Runtime.SharpGenException error) when (error.HResult == unchecked((int)0x8007000E))
+                {
+                    // The classic estimator needs no reservoir storage.
+                    Service.AppLog.Caught(error);
+                }
+            }
             _sizeReady = true;
         }
         catch
@@ -357,6 +374,9 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         DisposeRayReconstruction();
         DisposeSuperResolution();
         ReleaseDenoisers();
+        _reservoirs?.Dispose();
+        _reservoirs = null;
+        _reservoirsValid = false;
         _primaryHits?.Dispose();
         _primaryHits = null;
         _resolveInput?.Dispose();
@@ -534,6 +554,8 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             || _previousSpectrumEnabled != frame.SpectrumEnabled
             || requestRayReconstruction != wasRayReconstruction
             || requestSuperResolution && SuperResolutionActive != _superResolutionMode;
+        bool resample = useNrd && !requestRayReconstruction && _reservoirs != null && frame.SamplesPerPixel is >= 1 and <= 3;
+        bool reuseReservoirs = !reset && _reservoirsValid && MathF.Abs(frame.Artificial - _reservoirLightScale) < .1f;
         if (reset) _jitterIndex = 0;
         var temporal = requestRayReconstruction || requestSuperResolution
             ? TemporalReconstruction.Sample(_renderSize, _jitterIndex, reset) : new TemporalFrame(0, 0, reset);
@@ -573,6 +595,8 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             MoonDirection = new(moon, 0),
             MoonRadiance = new(frame.MoonRadiance, frame.SteadyBoardDiffuseLimit),
             DirectionalNrd = DirectionalNrd ? 1u : 0u,
+            RestirMode = !resample ? 0u : reuseReservoirs ? 2u : 1u,
+            PreviousRayJitter = _previousJitter,
             ShadowLight = useNrd && !requestRayReconstruction ? SelectShadow(frame) : ShadowSource.None
         };
 
@@ -587,7 +611,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             _outputs[frameSlot] = output.NativePointer;
         }
         *(Constants*)(_mapped + offset) = constants;
-        RecordTrace(list, frameSlot, offset, guides, constants.ShadowLight, constants.SamplesPerPixel);
+        RecordTrace(list, frameSlot, offset, guides, constants.ShadowLight, constants.SamplesPerPixel, resample);
 
         SuperResolutionActive = ReconstructionMode.Off;
         RayReconstructionActive = requestRayReconstruction && TryRayReconstruction(list, camera, output, temporal, frame.DeltaSeconds, timing);
@@ -643,6 +667,8 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
                 if (_nrdBound[slot]) BindResolveInputs(slot);
             ReleaseDenoisers();
         }
+        _reservoirsValid = resample;
+        _reservoirLightScale = frame.Artificial;
         _historyValid = true;
         _previousSamplesPerPixel = frame.SamplesPerPixel;
         _previousMaxBounces = frame.MaxBounces;
@@ -654,7 +680,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
     }
 
     private void RecordTrace(ID3D12GraphicsCommandList4 list, int frameSlot, int offset,
-        TraceGuides guides, ShadowSource shadow, uint samplesPerPixel)
+        TraceGuides guides, ShadowSource shadow, uint samplesPerPixel, bool resample = false)
     {
         var tracePipeline = _tracePipeline!;
         TransitionTraceSignals(list, Read, Write, guides, shadow);
@@ -670,6 +696,9 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         list.SetComputeRootShaderResourceView(7, _emitters.GPUVirtualAddress);
         list.SetComputeRootShaderResourceView(8, _emitterPdf.GPUVirtualAddress);
         list.SetComputeRootShaderResourceView(9, _analyticLights.GPUVirtualAddress + (ulong)(frameSlot * _analyticSlotBytes));
+        if (resample) list.ResourceBarrierUnorderedAccessView(_reservoirs!);
+        // The lib_6_3 ray generator shares this root argument even when reuse is disabled.
+        list.SetComputeRootUnorderedAccessView(11, (_reservoirs ?? _tlasScratch).GPUVirtualAddress);
         if (tracePipeline.InlineTrace is { } inline)
         {
             uint x = (uint)(_width + 7) / 8, y = (uint)(_height + 7) / 8;
@@ -678,9 +707,10 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             list.SetPipelineState(inline[0]);
             list.Dispatch(x, y, 1);
             list.ResourceBarrierUnorderedAccessView(_primaryHits);
-            for (int i = 1; i < inline.Length; i++)
+            for (int i = 1; i < MachiDxrShaders.ResampledPass; i++)
             {
-                list.SetPipelineState(inline[i]);
+                int pass = resample && i == MachiDxrShaders.SolidPass ? MachiDxrShaders.ResampledPass : i;
+                list.SetPipelineState(inline[pass]);
                 // ShadeOptical covers a 4x4 tile with four consecutive lanes per pixel at high spp.
                 if (i == MachiDxrShaders.OpticalPass && samplesPerPixel >= 4)
                     list.Dispatch(((uint)_width + 3) / 4, ((uint)_height + 3) / 4, 1);

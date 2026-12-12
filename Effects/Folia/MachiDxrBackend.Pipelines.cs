@@ -38,7 +38,8 @@ internal sealed unsafe partial class MachiDxrBackend
                         Root(RootParameterType.ShaderResourceView, 6),
                         Root(RootParameterType.ShaderResourceView, 7),
                         Root(RootParameterType.ShaderResourceView, 8),
-                        Root(RootParameterType.UnorderedAccessView, TraceOutputs)
+                        Root(RootParameterType.UnorderedAccessView, TraceOutputs),
+                        Root(RootParameterType.UnorderedAccessView, TraceOutputs + 1)
                     ],
                     [new StaticSamplerDescription(0, Filter.MinMagMipLinear, TextureAddressMode.Clamp, TextureAddressMode.Clamp,
                         TextureAddressMode.Clamp, 0, 1, ComparisonFunction.Never, StaticBorderColor.TransparentBlack,
@@ -95,7 +96,7 @@ internal sealed unsafe partial class MachiDxrBackend
                         RootSignature = TraceRoot,
                         ComputeShader = ShaderCompiler.Compile(MachiDxrShaders.InlineTrace, pass, "cs_6_5")
                     };
-                    passes[i] = GpuPipelineCache.CreateBackgroundCompute(device, description, "Machi/Trace/root-v8/sea-v3/celestial-v2/spectrum-display-v4/buoy-light-v1/board-radiance-v2/" + pass, cacheGeneration);
+                    passes[i] = GpuPipelineCache.CreateBackgroundCompute(device, description, "Machi/Trace/root-v9/restir-v1/sea-v3/celestial-v2/spectrum-display-v4/buoy-light-v1/board-radiance-v2/" + pass, cacheGeneration);
                 });
                 _owned.AddRange(passes);
                 complete = true;

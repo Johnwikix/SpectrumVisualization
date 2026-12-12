@@ -27,6 +27,8 @@ cbuffer Camera : register(b0)
     float SteadyBoardDiffuseLimit;
     uint ShadowLight; // 0 = combined lighting, 1 = sun, 2 = moon
     uint DirectionalNrd;
+    uint RestirMode; // 0 = classic path tracing, 1 = seed reservoirs, 2 = reuse history
+    float2 PreviousRayJitter;
 }
 
 // MachiDxrBackend.TraceGuides also controls which UAVs are allocated and transitioned.

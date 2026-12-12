@@ -2,6 +2,11 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-12 为町景 DXR 路径追踪引入 ReSTIR DI 和 GI
+
+- `MachiTrace.hlsl`、`MachiRestir.hlsl` 在 NRD 的 1–3 spp 模式下，针对静态不透明表面重采样发光三角形和漫反射间接光路径，复用时检查几何、遮挡与历史有效性。
+- `MachiDxrBackend`、`MachiDxrShaders`、`MachiDxrCamera.hlsl` 增加双帧采样历史、重投影和独立低采样入口。4 spp 及以上、光线重建和关闭降噪时沿用原采样路径。
+
 ## 2026-12-12 减轻町景低采样运镜时的光照闪烁
 
 - `Native/Reconstruction/Nrd.cpp` 在 1–3 spp 运镜时继续稳定漫反射，根据镜头转速分别限制镜面反射和玻璃路径的历史长度。静止画面和 4 spp 及以上沿用原设置。

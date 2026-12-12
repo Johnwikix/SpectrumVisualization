@@ -1309,10 +1309,11 @@ void DirectCelestialLighting(Surface s, float3 view, float2 sample, bool accumul
     DirectCelestialLighting(s, view, sample, accumulateMoments, dFactor, sFactor, d, r, momentD, momentS, 0, unused);
 }
 
-void DirectEmitters(Surface s, float3 view, float3 lightSample, bool separated, float primarySpecularRate,
-    bool allAnalytic, out float3 d, out float3 r, out float3 l, uint emitterSamples = 1)
+void EvaluateEmitter(Surface s, float3 view, float3 lightSample, bool separated, float primarySpecularRate,
+    bool allAnalytic, out float3 d, out float3 r, out float3 l, uint emitterSamples, bool testVisibility, out float lightDistance)
 {
     d = r = l = 0;
+    lightDistance = 0;
     float cosine;
     float analyticChance = allAnalytic ? 0 : AnalyticLightControl.y;
     if (lightSample.x < analyticChance)
@@ -1344,7 +1345,8 @@ void DirectEmitters(Surface s, float3 view, float3 lightSample, bool separated, 
     if (!any(ds + rs > 0)) return;
     // A direct connection to an area light has no intervening dielectric.
     // The BSDF path samples refraction and receives full weight after a delta event.
-    if (Occluded(Offset(s, l), l, distance - Epsilon * 7)) return;
+    lightDistance = distance;
+    if (testVisibility && Occluded(Offset(s, l), l, distance - Epsilon * 7)) return;
     float lightPdf = (1 - analyticChance) * emitter.areaPdf * distance * distance / lightCosine;
     float3 contribution = light.emission * (cosine / max(lightPdf, 1e-6));
     if (separated)
@@ -1361,6 +1363,14 @@ void DirectEmitters(Surface s, float3 view, float3 lightSample, bool separated, 
         d += ds * contribution * weight;
         r += rs * contribution * weight;
     }
+}
+
+void DirectEmitters(Surface s, float3 view, float3 lightSample, bool separated, float primarySpecularRate,
+    bool allAnalytic, out float3 d, out float3 r, out float3 l, uint emitterSamples = 1)
+{
+    float unusedDistance;
+    EvaluateEmitter(s, view, lightSample, separated, primarySpecularRate, allAnalytic,
+        d, r, l, emitterSamples, true, unusedDistance);
 }
 
 bool Scatter(Surface s, float3 samples, inout float3 direction, inout float3 throughput, out float bsdfPdf)
@@ -1394,9 +1404,11 @@ bool Scatter(Surface s, float3 samples, inout float3 direction, inout float3 thr
     return true;
 }
 
-Plane Follow(float3 origin, float3 direction, float3 throughput, float bsdfPdf,
-    uint3 path, uint stream, uint remaining, uint firstLightSamples, bool oceanReflect = false)
+Plane FollowPath(float3 origin, float3 direction, float3 throughput, float bsdfPdf,
+    uint3 path, uint stream, uint remaining, uint firstLightSamples, bool oceanReflect,
+    bool splitIndirect, out float3 firstEmission, out float3 connectionNormal)
 {
+    firstEmission = connectionNormal = 0;
     Plane result = (Plane)0;
     result.roughness = 1;
     result.normal = -direction;
@@ -1444,6 +1456,16 @@ Plane Follow(float3 origin, float3 direction, float3 throughput, float bsdfPdf,
             result.color += throughput * OceanVolumeRadiance(s, -direction);
         // At the budget boundary the last ray may still see a light or the sky.
         if (step == remaining) break;
+        // The light hit at this vertex belongs to direct MIS. Only the remaining
+        // incoming radiance can be reconnected to another diffuse receiver.
+        if (splitIndirect && step == 0 && hit.instance == 0 && !IsOpticalMaterial(s.material)
+            && s.material != OceanMaterial && s.roughness >= .45 && s.metal < .5 && s.wetCoverage < .1)
+        {
+            firstEmission = result.color;
+            connectionNormal = s.face;
+            result.color = 0;
+            throughput = 1;
+        }
         bool isOptical = s.material == 1 || s.material == 18;
         if (!isOptical)
         {
@@ -1468,6 +1490,14 @@ Plane Follow(float3 origin, float3 direction, float3 throughput, float bsdfPdf,
     result.color = min(max(result.color, 0), 320);
     return result;
 }
+Plane Follow(float3 origin, float3 direction, float3 throughput, float bsdfPdf,
+    uint3 path, uint stream, uint remaining, uint firstLightSamples, bool oceanReflect = false)
+{
+    float3 unusedEmission, unusedNormal;
+    return FollowPath(origin, direction, throughput, bsdfPdf, path, stream, remaining, firstLightSamples,
+        oceanReflect, false, unusedEmission, unusedNormal);
+}
+
 Plane FollowOptical(float3 origin, float3 direction, float3 throughput, uint3 path, uint stream, bool inWater = false)
 {
     Plane result = (Plane)0;
@@ -1661,12 +1691,18 @@ void TracePrimary(uint2 pixel : SV_DispatchThreadID)
 }
 #endif
 
-void ShadeScene(uint2 pixel, uint group, uint sampleLane = 0, uint sampleStride = 1)
+#include "MachiRestir.hlsl"
+
+void ShadeScene(uint2 pixel, uint group, uint sampleLane = 0, uint sampleStride = 1, bool resample = false)
 {
 #if MACHI_INLINE_TRACE
     if (any(pixel >= (uint2)SizeJitter.xy)) return;
     uint4 packed = PrimaryHits[pixel.y * (uint)SizeJitter.x + pixel.x];
-    if ((packed.y >> 24) != group) return;
+    if ((packed.y >> 24) != group)
+    {
+        if (resample) StoreReservoirs(pixel, (RestirRecord)0);
+        return;
+    }
     Hit hit = { 0, packed.x, asfloat(packed.zw), packed.y & 0xffffff };
 #endif
     float3 origin, primary;
@@ -1678,6 +1714,7 @@ void ShadeScene(uint2 pixel, uint group, uint sampleLane = 0, uint sampleStride 
     bool needsGeometryGuides = writeDenoiser || writeRayReconstruction;
     bool writeMotion = writeDenoiser || TraceGuideMode == RawMotionGuides;
 
+    RestirRecord reservoirs = (RestirRecord)0;
     uint firstSample = (uint)SunDirectionFrame.w * SamplesPerPixel;
     float inverseSpp = rcp((float)SamplesPerPixel);
     float skyY = (pixel.y + .5) / SizeJitter.y;
@@ -1924,6 +1961,8 @@ void ShadeScene(uint2 pixel, uint group, uint sampleLane = 0, uint sampleStride 
             bool wetRoad = s.wetCoverage > .02;
             float specularRate = clamp(SpecularProbability(s, view), .25, .75);
             deterministic += TotalAnalyticLighting(s, view);
+            bool reuse = resample && hit.instance == 0;
+            if (reuse) InitializeReceiver(s, reservoirs);
             if (writeDenoiser) NRD_MaterialFactors(s.n, view, rawAlbedo, rawSpecular, roughness, dFactor, sFactor);
             float3 momentD = 0, momentS = 0;
             uint diffuseRays = 0, specularRays = 0;
@@ -1934,7 +1973,11 @@ void ShadeScene(uint2 pixel, uint group, uint sampleLane = 0, uint sampleStride 
                 uint3 path = uint3(pixel, firstSample + i);
                 float3 sampleD, sampleS, celestialD, celestialS, celestialMomentD, celestialMomentS;
                 float3 lightDirection, hlD, hlS, hlMomentD, hlMomentS;
-                DirectEmitters(s, view, PathSample(path, 0, 3), true, wetRoad ? -1 : specularRate, true, sampleD, sampleS, lightDirection);
+                bool reuseSample = reuse && i == 0;
+                if (reuseSample && Lighting.x > 0)
+                    ResampleDirect(s, view, path, wetRoad ? -1 : specularRate, reservoirs, sampleD, sampleS, lightDirection);
+                else
+                    DirectEmitters(s, view, PathSample(path, 0, 3), true, wetRoad ? -1 : specularRate, true, sampleD, sampleS, lightDirection);
                 DirectCelestialLighting(s, view, PathSample(path, 0, 4).xy, writeMoments, dFactor, sFactor,
                     celestialD, celestialS, celestialMomentD, celestialMomentS, ShadowLight, shadow);
                 DirectHeadlights(s, view, path, 0, writeMoments, dFactor, sFactor, hlD, hlS, hlMomentD, hlMomentS);
@@ -1960,7 +2003,13 @@ void ShadeScene(uint2 pixel, uint group, uint sampleLane = 0, uint sampleStride 
                     if (pdf <= 0) continue;
                     float3 value = specular ? sampledSpecular : sampledDiffuse;
                     float3 weight = value * saturate(dot(s.n, direction)) / pdf;
-                    Plane sample = Follow(Offset(s, direction), direction, weight, pdf, path, specular ? 4 : 3, MaxBounces - 1, 1);
+                    bool reuseDiffuse = reuseSample && !specular && MaxBounces > 1;
+                    float3 firstEmission, connectionNormal;
+                    Plane sample = FollowPath(Offset(s, direction), direction, weight, pdf, path, specular ? 4 : 3,
+                        MaxBounces - 1, 1, false, reuseDiffuse, firstEmission, connectionNormal);
+                    if (reuseDiffuse)
+                        ResampleIndirect(s, view, path, probability, weight, firstEmission, connectionNormal,
+                            reservoirs, sample, direction);
                     if (specular)
                     {
                         sampleS += sample.color;
@@ -2039,6 +2088,7 @@ void ShadeScene(uint2 pixel, uint group, uint sampleLane = 0, uint sampleStride 
         }
     }
 
+    if (resample) StoreReservoirs(pixel, reservoirs);
     bool validR = false, validT = false;
     float reflectedZ = 0, transmittedZ = 0;
     float2 reflectionMotion = 0, transmissionMotion = 0;
@@ -2138,6 +2188,8 @@ void ShadeScene(uint2 pixel, uint group, uint sampleLane = 0, uint sampleStride 
 #if MACHI_INLINE_TRACE
 [numthreads(8, 8, 1)]
 void ShadeSolid(uint2 pixel : SV_DispatchThreadID) { ShadeScene(pixel, SolidGroup); }
+[numthreads(8, 8, 1)]
+void ShadeResampled(uint2 pixel : SV_DispatchThreadID) { ShadeScene(pixel, SolidGroup, 0, 1, true); }
 // Use linear quads. Four contiguous lanes read the same primary hit and
 // bounds, so even at image edges all four participate in the reduction.
 [numthreads(64, 1, 1)]
@@ -2152,5 +2204,5 @@ void ShadeOptical(uint2 tile : SV_GroupID, uint index : SV_GroupIndex)
 void ShadeOcean(uint2 pixel : SV_DispatchThreadID) { ShadeScene(pixel, OceanGroup); }
 #else
 [shader("raygeneration")]
-void RayGen() { ShadeScene(DispatchRaysIndex().xy, AllGroups); }
+void RayGen() { ShadeScene(DispatchRaysIndex().xy, AllGroups, 0, 1, RestirMode != 0); }
 #endif

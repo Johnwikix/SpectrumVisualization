@@ -20,7 +20,8 @@ internal static class MachiDxrShaders
     private static readonly Lazy<string> ResolveSource = new(() => ExpandSharedIncludes(FoliaShaderLibrary.Load("MachiResolve")));
     internal static string Trace => TraceSource.Value;
     internal static string InlineTrace => InlineTraceSource.Value;
-    internal static readonly string[] InlinePasses = ["TracePrimary", "ShadeSolid", "ShadeOptical", "ShadeOcean"];
+    internal static readonly string[] InlinePasses = ["TracePrimary", "ShadeSolid", "ShadeOptical", "ShadeOcean", "ShadeResampled"];
+    internal const int SolidPass = 1, ResampledPass = 4;
     internal const int OpticalPass = 2;
     internal static string Resolve => ResolveSource.Value;
 
@@ -38,7 +39,9 @@ internal static class MachiDxrShaders
         string source = FoliaShaderLibrary.Load("MachiTrace");
         ValidateTraceBindings(source);
         string microfacet = Resource("RTXPT", "Microfacet").Replace("#include \"BxDFConfig.hlsli\"", Resource("RTXPT", "BxDFConfig"));
-        return ExpandSharedIncludes(source).Replace("#include \"Microfacet.hlsli\"", microfacet)
+        return ExpandSharedIncludes(source)
+            .Replace("#include \"MachiRestir.hlsl\"", FoliaShaderLibrary.Load("MachiRestir"))
+            .Replace("#include \"Microfacet.hlsli\"", microfacet)
             .Replace("#include \"NoiseAndSequences.hlsli\"", Resource("RTXPT", "NoiseAndSequences"));
     }
 
