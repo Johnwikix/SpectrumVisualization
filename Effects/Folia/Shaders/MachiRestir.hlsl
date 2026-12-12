@@ -98,7 +98,7 @@ float ReservoirWeight(Reservoir reservoir)
     return reservoir.sum / max(reservoir.target * reservoir.count, 1e-20);
 }
 
-void ResampleDirect(Surface s, float3 view, uint3 path, float specularRate, inout RestirRecord output,
+void ResampleDirect(Surface s, float3 view, uint3 path, bool temporal, float specularRate, inout RestirRecord output,
     out float3 d, out float3 r, out float3 direction)
 {
     d = r = direction = 0;
@@ -106,15 +106,26 @@ void ResampleDirect(Surface s, float3 view, uint3 path, float specularRate, inou
     Reservoir di = (Reservoir)0;
     float3 selected = 0;
     float4 random = float4(0, PathSample(path, 0, 18));
+#if MACHI_INLINE_TRACE
+    // Each stratum already contains a point on the emitter, so three Sobol
+    // dimensions suffice to select the three fresh light candidates.
+    float3 columns = PathSample(path, 0, 3);
+#endif
     // Retain the original light/BSDF MIS partition. Each proposal already
     // includes its area PDF. Only the selected light needs a shadow ray.
     [loop]
-    for (uint i = 0; i < 4; ++i)
+    for (uint i = 0; i < (temporal ? 4 : 2); ++i)
     {
         float3 candidate;
         float weight = 1;
         if (i < 3)
+        {
+#if MACHI_INLINE_TRACE
+            candidate = float3(columns[i], 0, 0);
+#else
             candidate = PathSample(path, 0, i == 0 ? 3 : 20 + i);
+#endif
+        }
         else
         {
             // Store the local RIS estimate before merging the previous frame.
@@ -133,7 +144,7 @@ void ResampleDirect(Surface s, float3 view, uint3 path, float specularRate, inou
         {
             float3 cd, cr, l;
             float t;
-            EvaluateEmitter(s, view, candidate, true, specularRate, true, cd, cr, l, 1, false, t);
+            EvaluateEmitter(s, view, candidate, true, specularRate, true, cd, cr, l, 1, false, t, true, i == 3);
             if (StreamCandidate(di, _NRD_Luminance(cd + cr), weight, 1, random[i]))
             {
                 selected = candidate;

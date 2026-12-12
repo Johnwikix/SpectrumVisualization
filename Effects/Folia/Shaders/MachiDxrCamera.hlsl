@@ -28,6 +28,7 @@ cbuffer Camera : register(b0)
     uint ShadowLight; // 0 = combined lighting, 1 = sun, 2 = moon
     uint DirectionalNrd;
     uint RestirMode; // 0 = classic path tracing, 1 = seed reservoirs, 2 = reuse history
+    uint LightSampleCount; // Samples per frame in the tail of PrimaryHits, zero when unused.
     float2 PreviousRayJitter;
 }
 

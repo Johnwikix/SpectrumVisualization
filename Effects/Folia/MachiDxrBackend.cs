@@ -92,7 +92,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         public MachiSpectrumLevels Spectrum;
         public Vector4 MoonDirection, MoonRadiance;
         public ShadowSource ShadowLight;
-        public uint DirectionalNrd, RestirMode, Padding;
+        public uint DirectionalNrd, RestirMode, LightSampleCount;
         public Vector2 PreviousRayJitter;
     }
 
@@ -125,6 +125,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
     private readonly ID3D12PipelineState _resolve, _resolveRaw, _resolveScale;
     private ID3D12Resource? _resolveInput;
     private ID3D12Resource? _primaryHits, _reservoirs;
+    private uint _lightSampleCount;
     private bool _reservoirsValid;
     private float _reservoirLightScale;
     private readonly ID3D12Resource _constantBuffer;
@@ -179,7 +180,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             {
                 RootSignature = _resolveRoot,
                 ComputeShader = ShaderCompiler.Compile(resolveShader, entry, "cs_6_0")
-            }, "Machi/Resolve/root-v9/celestial-v2/" + entry));
+            }, "Machi/Resolve/root-v10/celestial-v2/" + entry));
             _constantBuffer = Buffer(FrameSlots * 2 * ConstantsStride);
             _mapped = _constantBuffer.Map<byte>(0);
             ReplaceScene(vertices, indices, signPixels, signWidth, signHeight, staticIndexCount, actors, lights, dynamicLights);
@@ -208,8 +209,15 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         _tracePipeline = pipeline;
     }
 
-    private ID3D12Resource CreatePrimaryHits() =>
-        CreateBuffer(checked((ulong)_width * (uint)_height * 16), HeapType.Default, Write, ResourceFlags.AllowUnorderedAccess);
+    private ID3D12Resource CreatePrimaryHits()
+    {
+        // TracePrimary writes one hit per pixel, then two sets of 3 uint4s per
+        // light sample. Each thread prepares at most one point in the tail.
+        ulong pixels = (ulong)_width * (uint)_height;
+        _lightSampleCount = DenoisingDisabled ? 0 : (uint)Math.Min(32768UL, pixels / 2);
+        ulong bytes = checked(pixels * 16 + 2 * _lightSampleCount * 48);
+        return CreateBuffer(bytes, HeapType.Default, Write, ResourceFlags.AllowUnorderedAccess);
+    }
 
     /// <summary>Recreates screen-space resources after the caller drains the queue. Scene acceleration structures survive.</summary>
     internal void Resize(int width, int height) =>
@@ -379,6 +387,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
         _reservoirsValid = false;
         _primaryHits?.Dispose();
         _primaryHits = null;
+        _lightSampleCount = 0;
         _resolveInput?.Dispose();
         _resolveInput = null;
         foreach (var signal in _signals) signal?.Dispose();
@@ -554,7 +563,8 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             || _previousSpectrumEnabled != frame.SpectrumEnabled
             || requestRayReconstruction != wasRayReconstruction
             || requestSuperResolution && SuperResolutionActive != _superResolutionMode;
-        bool resample = useNrd && !requestRayReconstruction && _reservoirs != null && frame.SamplesPerPixel is >= 1 and <= 3;
+        bool resample = useNrd && !requestRayReconstruction && _reservoirs != null && frame.SamplesPerPixel is >= 1 and <= 3
+            && (_primaryHits == null || _lightSampleCount != 0);
         bool reuseReservoirs = !reset && _reservoirsValid && MathF.Abs(frame.Artificial - _reservoirLightScale) < .1f;
         if (reset) _jitterIndex = 0;
         var temporal = requestRayReconstruction || requestSuperResolution
@@ -596,6 +606,7 @@ internal sealed unsafe partial class MachiDxrBackend : IDisposable
             MoonRadiance = new(frame.MoonRadiance, frame.SteadyBoardDiffuseLimit),
             DirectionalNrd = DirectionalNrd ? 1u : 0u,
             RestirMode = !resample ? 0u : reuseReservoirs ? 2u : 1u,
+            LightSampleCount = resample ? _lightSampleCount : 0,
             PreviousRayJitter = _previousJitter,
             ShadowLight = useNrd && !requestRayReconstruction ? SelectShadow(frame) : ShadowSource.None
         };

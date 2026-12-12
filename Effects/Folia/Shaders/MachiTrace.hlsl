@@ -83,7 +83,7 @@ static const float3 OceanBodyColor = float3(0.008, 0.051, 0.083);
 static const float Pi = 3.141592653589793;
 static const float Epsilon = .001;
 static const uint OpticalLightSamples = 4;
-static const uint SolidGroup = 0, OpticalGroup = 1, OceanGroup = 2, AllGroups = 3;
+static const uint SolidGroup = 0, OpticalGroup = 1, OceanGroup = 2, AllGroups = 3, EmitterGroup = 4;
 static const uint GlassMaterial = 1, OceanMaterial = 17, PoolMaterial = 18;
 
 bool IsOpticalMaterial(uint material)
@@ -613,7 +613,9 @@ Surface Evaluate(Hit hit, float3 rayOrigin, uint group = AllGroups)
     s.previousP = mul(float4(localPosition, 1), instance.previous).xyz;
     float3 crossNormal = cross(b.positionMaterial.xyz - a.positionMaterial.xyz, c.positionMaterial.xyz - a.positionMaterial.xyz);
     s.face = normalize(mul(float4(crossNormal, 0), instance.current).xyz);
-    bool frontFace = dot(s.face, direction) < 0;
+    // Presampled lights have no receiver yet. Keep the winding normal and
+    // front-side radiance until the actual connection is evaluated.
+    bool frontFace = group == EmitterGroup || dot(s.face, direction) < 0;
     if (!frontFace) s.face = -s.face;
     float3 localNormal = a.normalU.xyz * weights.x + b.normalU.xyz * weights.y + c.normalU.xyz * weights.z;
     s.n = normalize(mul(float4(localNormal, 0), instance.current).xyz);
@@ -1309,8 +1311,44 @@ void DirectCelestialLighting(Surface s, float3 view, float2 sample, bool accumul
     DirectCelestialLighting(s, view, sample, accumulateMoments, dFactor, sFactor, d, r, momentD, momentS, 0, unused);
 }
 
+#if MACHI_INLINE_TRACE
+RWStructuredBuffer<uint4> PrimaryHits : register(u30);
+
+uint LightAddress(uint index)
+{
+    uint2 size = (uint2)SizeJitter.xy;
+    return size.x * size.y + 3 * index;
+}
+
+// ReSTIR DI only persists fresh candidates. Regenerate their sample coordinates
+// from the previous seed using current geometry, sign textures and lighting.
+void PresampleEmitter(uint index)
+{
+    bool previous = index >= LightSampleCount;
+    if (previous && RestirMode != 2) return;
+    uint slot = previous ? index - LightSampleCount : index;
+    uint frame = ((uint)SunDirectionFrame.w - (uint)previous) & 65535;
+    float3 random = PathSample(uint3(slot, 0, frame), 0, 24);
+    float column = min((slot + random.x) / LightSampleCount, asfloat(0x3f7fffffu));
+    SceneEmitter emitter = SelectEmitter(column);
+    float radial = sqrt(random.y);
+    Hit hit = {0, emitter.primitive, radial * float2(1 - random.z, random.z), emitter.instance};
+    Surface light = Evaluate(hit, 0, EmitterGroup);
+    // Match the frontFace tests on emission in Evaluate. A receiver behind
+    // a two-sided emitter can still sample it with the absolute cosine.
+    uint m = light.material;
+    bool oneSided = m == 2 || m == 11 || m == 12 || m == CruiseWindowMaterial
+        || m == KowloonWindowMaterial || m == SpectrumDisplayMaterial;
+    uint address = LightAddress(index);
+    PrimaryHits[address] = asuint(float4(light.p, emitter.areaPdf));
+    PrimaryHits[address + 1] = asuint(float4(light.face, (float)oneSided));
+    PrimaryHits[address + 2] = asuint(float4(Instances[emitter.instance].visible ? light.emission : 0, 0));
+}
+#endif
+
 void EvaluateEmitter(Surface s, float3 view, float3 lightSample, bool separated, float primarySpecularRate,
-    bool allAnalytic, out float3 d, out float3 r, out float3 l, uint emitterSamples, bool testVisibility, out float lightDistance)
+    bool allAnalytic, out float3 d, out float3 r, out float3 l, uint emitterSamples, bool testVisibility, out float lightDistance,
+    bool presampled, bool previous = false)
 {
     d = r = l = 0;
     lightDistance = 0;
@@ -1328,17 +1366,41 @@ void EvaluateEmitter(Surface s, float3 view, float3 lightSample, bool separated,
     }
     if (Lighting.x == 0) return;
 
-    SceneEmitter emitter = SelectEmitter((lightSample.x - analyticChance) / max(1 - analyticChance, 1e-6));
-    if (!Instances[emitter.instance].visible) return;
-    float radial = sqrt(lightSample.y);
-    Hit lightHit = {0, emitter.primitive, radial * float2(1 - lightSample.z, lightSample.z), emitter.instance};
-    Surface light = Evaluate(lightHit, s.p);
-    float3 delta = light.p - s.p;
+    float column = (lightSample.x - analyticChance) / max(1 - analyticChance, 1e-6);
+    float areaPdf;
+    float3 position, face, emission;
+#if MACHI_INLINE_TRACE
+    if (presampled)
+    {
+        uint slot = min((uint)(column * LightSampleCount), LightSampleCount - 1);
+        uint address = LightAddress(slot + (previous ? LightSampleCount : 0));
+        float4 pointPdf = asfloat(PrimaryHits[address]);
+        float4 normal = asfloat(PrimaryHits[address + 1]);
+        position = pointPdf.xyz;
+        areaPdf = pointPdf.w;
+        face = normal.xyz;
+        if (normal.w != 0 && dot(face, position - s.p) >= 0) return;
+        emission = asfloat(PrimaryHits[address + 2].xyz);
+    }
+    else
+#endif
+    {
+        SceneEmitter emitter = SelectEmitter(column);
+        if (!Instances[emitter.instance].visible) return;
+        float radial = sqrt(lightSample.y);
+        Hit lightHit = {0, emitter.primitive, radial * float2(1 - lightSample.z, lightSample.z), emitter.instance};
+        Surface light = Evaluate(lightHit, s.p);
+        position = light.p;
+        areaPdf = emitter.areaPdf;
+        face = light.face;
+        emission = light.emission;
+    }
+    float3 delta = position - s.p;
     float distance = length(delta);
     l = delta / max(distance, 1e-6);
     cosine = dot(s.n, l);
-    float lightCosine = abs(dot(light.face, -l));
-    if (cosine <= 0 || lightCosine <= 0 || distance < Epsilon * 8 || !any(light.emission > 0)) return;
+    float lightCosine = abs(dot(face, -l));
+    if (cosine <= 0 || lightCosine <= 0 || distance < Epsilon * 8 || !any(emission > 0)) return;
 
     float3 ds, rs;
     float2 conditionalPdf = EvaluateBsdf(s, view, l, ds, rs);
@@ -1347,8 +1409,8 @@ void EvaluateEmitter(Surface s, float3 view, float3 lightSample, bool separated,
     // The BSDF path samples refraction and receives full weight after a delta event.
     lightDistance = distance;
     if (testVisibility && Occluded(Offset(s, l), l, distance - Epsilon * 7)) return;
-    float lightPdf = (1 - analyticChance) * emitter.areaPdf * distance * distance / lightCosine;
-    float3 contribution = light.emission * (cosine / max(lightPdf, 1e-6));
+    float lightPdf = (1 - analyticChance) * areaPdf * distance * distance / lightCosine;
+    float3 contribution = emission * (cosine / max(lightPdf, 1e-6));
     if (separated)
     {
         float diffuseRate = primarySpecularRate < 0 ? 1 : 1 - primarySpecularRate;
@@ -1366,11 +1428,11 @@ void EvaluateEmitter(Surface s, float3 view, float3 lightSample, bool separated,
 }
 
 void DirectEmitters(Surface s, float3 view, float3 lightSample, bool separated, float primarySpecularRate,
-    bool allAnalytic, out float3 d, out float3 r, out float3 l, uint emitterSamples = 1)
+    bool allAnalytic, out float3 d, out float3 r, out float3 l, uint emitterSamples = 1, bool presampled = false)
 {
     float unusedDistance;
     EvaluateEmitter(s, view, lightSample, separated, primarySpecularRate, allAnalytic,
-        d, r, l, emitterSamples, true, unusedDistance);
+        d, r, l, emitterSamples, true, unusedDistance, presampled);
 }
 
 bool Scatter(Surface s, float3 samples, inout float3 direction, inout float3 throughput, out float bsdfPdf)
@@ -1406,7 +1468,7 @@ bool Scatter(Surface s, float3 samples, inout float3 direction, inout float3 thr
 
 Plane FollowPath(float3 origin, float3 direction, float3 throughput, float bsdfPdf,
     uint3 path, uint stream, uint remaining, uint firstLightSamples, bool oceanReflect,
-    bool splitIndirect, out float3 firstEmission, out float3 connectionNormal)
+    bool splitIndirect, out float3 firstEmission, out float3 connectionNormal, bool presampled = false)
 {
     firstEmission = connectionNormal = 0;
     Plane result = (Plane)0;
@@ -1470,7 +1532,7 @@ Plane FollowPath(float3 origin, float3 direction, float3 throughput, float bsdfP
         if (!isOptical)
         {
             float3 d, r, celestialD, celestialR, unusedDirection, unusedMomentD, unusedMomentS;
-            DirectEmitters(s, -direction, PathSample(path, vertex, 3), false, 0, false, d, r, unusedDirection);
+            DirectEmitters(s, -direction, PathSample(path, vertex, 3), false, 0, false, d, r, unusedDirection, 1, presampled);
             DirectCelestialLighting(s, -direction, PathSample(path, vertex, 4).xy, false, 1, 1,
                 celestialD, celestialR, unusedMomentD, unusedMomentS);
             result.color += throughput * (d + r + celestialD + celestialR);
@@ -1670,8 +1732,6 @@ Hit TracePrimarySurface(float3 origin, float3 direction, float limit)
 }
 
 #if MACHI_INLINE_TRACE
-RWStructuredBuffer<uint4> PrimaryHits : register(u30);
-
 [numthreads(8, 8, 1)]
 void TracePrimary(uint2 pixel : SV_DispatchThreadID)
 {
@@ -1687,7 +1747,9 @@ void TracePrimary(uint2 pixel : SV_DispatchThreadID)
         group = material == OceanMaterial ? OceanGroup : IsOpticalMaterial(material) ? OpticalGroup : SolidGroup;
     }
     // DXR instance IDs occupy the lower 24 bits. Each pixel belongs to exactly one shading dispatch.
-    PrimaryHits[pixel.y * (uint)SizeJitter.x + pixel.x] = uint4(hit.primitive, hit.instance | (group << 24), asuint(hit.bary));
+    uint index = pixel.y * (uint)SizeJitter.x + pixel.x;
+    PrimaryHits[index] = uint4(hit.primitive, hit.instance | (group << 24), asuint(hit.bary));
+    if (index < 2 * LightSampleCount && Lighting.x > 0) PresampleEmitter(index);
 }
 #endif
 
@@ -1974,10 +2036,18 @@ void ShadeScene(uint2 pixel, uint group, uint sampleLane = 0, uint sampleStride 
                 float3 sampleD, sampleS, celestialD, celestialS, celestialMomentD, celestialMomentS;
                 float3 lightDirection, hlD, hlS, hlMomentD, hlMomentS;
                 bool reuseSample = reuse && i == 0;
-                if (reuseSample && Lighting.x > 0)
-                    ResampleDirect(s, view, path, wetRoad ? -1 : specularRate, reservoirs, sampleD, sampleS, lightDirection);
+                // Additional samples can cheaply compare two fresh points in the
+                // inline table. Only the first sample reads and writes history.
+#if MACHI_INLINE_TRACE
+                bool resampleLight = reuse;
+#else
+                bool resampleLight = reuseSample;
+#endif
+                if (resampleLight && Lighting.x > 0)
+                    ResampleDirect(s, view, path, reuseSample, wetRoad ? -1 : specularRate,
+                        reservoirs, sampleD, sampleS, lightDirection);
                 else
-                    DirectEmitters(s, view, PathSample(path, 0, 3), true, wetRoad ? -1 : specularRate, true, sampleD, sampleS, lightDirection);
+                    DirectEmitters(s, view, PathSample(path, 0, 3), true, wetRoad ? -1 : specularRate, true, sampleD, sampleS, lightDirection, 1, resample);
                 DirectCelestialLighting(s, view, PathSample(path, 0, 4).xy, writeMoments, dFactor, sFactor,
                     celestialD, celestialS, celestialMomentD, celestialMomentS, ShadowLight, shadow);
                 DirectHeadlights(s, view, path, 0, writeMoments, dFactor, sFactor, hlD, hlS, hlMomentD, hlMomentS);
@@ -2006,7 +2076,7 @@ void ShadeScene(uint2 pixel, uint group, uint sampleLane = 0, uint sampleStride 
                     bool reuseDiffuse = reuseSample && !specular && MaxBounces > 1;
                     float3 firstEmission, connectionNormal;
                     Plane sample = FollowPath(Offset(s, direction), direction, weight, pdf, path, specular ? 4 : 3,
-                        MaxBounces - 1, 1, false, reuseDiffuse, firstEmission, connectionNormal);
+                        MaxBounces - 1, 1, false, reuseDiffuse, firstEmission, connectionNormal, resample);
                     if (reuseDiffuse)
                         ResampleIndirect(s, view, path, probability, weight, firstEmission, connectionNormal,
                             reservoirs, sample, direction);

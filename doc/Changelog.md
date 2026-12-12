@@ -2,6 +2,11 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-12 降低町景 ReSTIR 的发光面采样开销
+
+- `MachiTrace.hlsl`、`MachiRestir.hlsl` 在 DXR 1.1 内联追踪的主射线阶段预采样发光三角形，供 1–3 spp 直接光和间接光复用，逐像素保留材质响应与遮挡测试。
+- `MachiDxrBackend`、`MachiDxrCamera.hlsl` 在主命中缓冲尾部预留最多 3 MiB，沿用已有调度与同步。4 spp 及以上、光线重建、关闭降噪和 DispatchRays 兼容路径保留原采样方式。
+
 ## 2026-12-12 为町景 DXR 路径追踪引入 ReSTIR DI 和 GI
 
 - `MachiTrace.hlsl`、`MachiRestir.hlsl` 在 NRD 的 1–3 spp 模式下，针对静态不透明表面重采样发光三角形和漫反射间接光路径，复用时检查几何、遮挡与历史有效性。
