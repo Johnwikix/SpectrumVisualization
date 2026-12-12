@@ -199,7 +199,7 @@
     <value>效果页面</value>
   </data>
   <data name="EffectPageSelect.Header" xml:space="preserve">
-    <value>选择效果页</value>
+    <value>当前效果</value>
   </data>
   <data name="SonicTheme.Header" xml:space="preserve">
     <value>颜色主题</value>
@@ -258,8 +258,8 @@
   <data name="WindowMoveError" xml:space="preserve"><value>无法将此窗口移到所选显示器。</value></data>
   <data name="WindowCreateError" xml:space="preserve"><value>无法创建可视化窗口。</value></data>
   <data name="WindowCloseError" xml:space="preserve"><value>无法关闭此可视化窗口。</value></data>
-  <data name="WindowCloseDialogTitle" xml:space="preserve"><value>关闭此可视化窗口？</value></data>
-  <data name="WindowCloseDialogConfirm" xml:space="preserve"><value>关闭窗口</value></data>
+  <data name="WindowCloseDialogTitle" xml:space="preserve"><value>从启动列表中移除此窗口？</value></data>
+  <data name="WindowCloseDialogConfirm" xml:space="preserve"><value>移除窗口</value></data>
   <data name="TrayCreateWindowItem.Text" xml:space="preserve"><value>新建窗口</value></data>
   <data name="TrayCreateWindow" xml:space="preserve"><value>新建窗口</value></data>
   <data name="TrayShowWindow" xml:space="preserve"><value>显示窗口</value></data>
@@ -295,7 +295,7 @@
     <value>壁纸模式不可用</value>
   </data>
   <data name="WallpaperErrorMessage" xml:space="preserve">
-    <value>暂时无法切换壁纸模式。请稍后从托盘重试。</value>
+    <value>无法连接桌面。请打开窗口管理检查显示器或重试。</value>
   </data>
   <data name="AuroraEffectName" xml:space="preserve"><value>极光之环</value></data>
   <data name="SonicEffectName" xml:space="preserve"><value>音域回响</value></data>
@@ -360,7 +360,7 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="ResetSettings.Description" xml:space="preserve"><value>恢复此窗口的默认可视化设置并关闭壁纸模式。</value></data>
   <data name="ResetSettingsButton.Content" xml:space="preserve"><value>重置</value></data>
   <data name="ResetSettingsDialogTitle" xml:space="preserve"><value>重置“{0}”的设置？</value></data>
-  <data name="ResetSettingsDialogMessage" xml:space="preserve"><value>恢复默认可视化设置，保留窗口名称、位置和首选显示器。</value></data>
+  <data name="ResetSettingsDialogMessage" xml:space="preserve"><value>恢复当前窗口的默认设置并退出壁纸模式。保留名称、位置、首选显示器、联网匹配偏好和本曲校正。</value></data>
   <data name="ResetSettingsDialogConfirm" xml:space="preserve"><value>重置</value></data>
   <data name="ResetSettingsDialogCancel" xml:space="preserve"><value>取消</value></data>
   <data name="GpuSettingsScope.Text" xml:space="preserve"><value>GPU 画质适用于直接使用交换链绘制的效果，包括音域回响、辞曲新境与光迹万象。光迹万象可在专属设置中覆盖抗锯齿、DLSS 模型预设和渲染比例。</value></data>
@@ -390,7 +390,7 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="FoliaFontWeight.Header" xml:space="preserve"><value>字重</value></data>
   <data name="FoliaFontWeight.Description" xml:space="preserve"><value>100 为细，900 为黑。</value></data>
   <data name="FoliaLyricsSource.Header" xml:space="preserve"><value>歌曲歌词</value></data>
-  <data name="FoliaLyricsSource.Description" xml:space="preserve"><value>按 Sincerus 溯音的设置读取歌词，必要时查找 LightRhymes 映律缓存或在线匹配。</value></data>
+  <data name="FoliaLyricsSource.Description" xml:space="preserve"><value>优先使用导入的歌词和溯音提供的歌词，再按下面的选项查找。</value></data>
   <data name="FoliaRetry.Content" xml:space="preserve"><value>重新匹配</value></data>
   <data name="FoliaStatuswaiting" xml:space="preserve"><value>等待当前播放歌曲；请让播放器公开系统媒体信息。</value></data>
   <data name="FoliaStatusloading" xml:space="preserve"><value>正在按歌曲信息查找歌词…</value></data>
@@ -705,10 +705,10 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="WindowManagementBackground.Header" xml:space="preserve"><value>后台运行</value></data>
   <data name="WindowManagementBackground.Description" xml:space="preserve"><value>点击小组件的关闭按钮时，将其隐藏到托盘。</value></data>
   <data name="WindowManagementBackgroundToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>后台运行</value></data>
-  <data name="WindowManagementClose.Header" xml:space="preserve"><value>关闭窗口</value></data>
+  <data name="WindowManagementClose.Header" xml:space="preserve"><value>移除窗口</value></data>
   <data name="WindowManagementClose.Description" xml:space="preserve"><value>至少打开两个可视化窗口时可用。</value></data>
-  <data name="WindowManagementCloseButton.Content" xml:space="preserve"><value>关闭窗口</value></data>
-  <data name="WindowManagementCloseConfirm" xml:space="preserve"><value>「{0}」将关闭，并从启动会话中移除。</value></data>
+  <data name="WindowManagementCloseButton.Content" xml:space="preserve"><value>移除窗口</value></data>
+  <data name="WindowManagementCloseConfirm" xml:space="preserve"><value>「{0}」将关闭并从启动列表移除，可在窗口管理中恢复。</value></data>
   <data name="WindowManagementShow" xml:space="preserve"><value>显示小组件</value></data>
   <data name="WindowManagementHide" xml:space="preserve"><value>隐藏小组件</value></data>
   <data name="WindowManagementUseWidget" xml:space="preserve"><value>切换到小组件</value></data>
@@ -724,4 +724,216 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="WindowManagementVisibilityError" xml:space="preserve"><value>无法更改小组件的显示状态。</value></data>
   <data name="WindowManagementWallpaperError" xml:space="preserve"><value>无法切换壁纸模式。</value></data>
   <data name="WindowManagementLockError" xml:space="preserve"><value>无法更改小组件的锁定状态。</value></data>
+  <data name="AboutSupport.Header" xml:space="preserve"><value>支持映律</value></data>
+  <data name="AboutSupport.Description" xml:space="preserve"><value>免费试用不限时，包含全部功能。购买仅用于支持持续开发，画质、功能和更新保持一致。</value></data>
+  <data name="BuyApp.Content" xml:space="preserve"><value>购买并支持</value></data>
+  <data name="CheckLicense.Content" xml:space="preserve"><value>刷新许可</value></data>
+  <data name="LicenseChecking" xml:space="preserve"><value>正在检查 Microsoft Store 许可…</value></data>
+  <data name="LicenseOwned" xml:space="preserve"><value>已拥有完整许可，感谢支持！</value></data>
+  <data name="LicenseTrial" xml:space="preserve"><value>可继续免费使用全部功能。</value></data>
+  <data name="LicenseUnknown" xml:space="preserve"><value>暂时无法确认商店许可。全部功能仍可用，已购买请尝试刷新许可。</value></data>
+  <data name="PurchaseComplete" xml:space="preserve"><value>商店已确认购买。许可同步可能需要一点时间。</value></data>
+  <data name="PurchaseCancelled" xml:space="preserve"><value>未完成购买，可继续免费使用。</value></data>
+  <data name="PurchaseFailed" xml:space="preserve"><value>购买未完成。请检查商店登录和网络连接后重试。</value></data>
+  <data name="AboutHome.Header" xml:space="preserve"><value>映律官网</value></data>
+  <data name="AboutGuide.Header" xml:space="preserve"><value>使用指南</value></data>
+  <data name="AboutFaq.Header" xml:space="preserve"><value>常见问题</value></data>
+  <data name="AboutFeedback.Header" xml:space="preserve"><value>反馈问题（GitHub）</value></data>
+  <data name="VisitLink.Content" xml:space="preserve"><value>打开 ↗</value></data>
+  <data name="AboutDiagnostics.Header" xml:space="preserve"><value>诊断摘要</value></data>
+  <data name="AboutDiagnostics.Description" xml:space="preserve"><value>仅复制版本、系统、效果与渲染和采集状态，不包含歌曲、路径或坐标。</value></data>
+  <data name="CopyDiagnostics.Content" xml:space="preserve"><value>复制摘要</value></data>
+  <data name="DiagnosticsCopied" xml:space="preserve"><value>已复制诊断摘要。</value></data>
+  <data name="DiagnosticsFailed" xml:space="preserve"><value>无法复制到剪贴板，请重试。</value></data>
+  <data name="AboutPrivacy.Header" xml:space="preserve"><value>隐私说明</value></data>
+  <data name="AboutPrivacy.Description" xml:space="preserve"><value>音频在本机分析。在线匹配会将曲名、艺人等信息交给歌词服务。可在每个窗口的「通用」中关闭在线匹配、缓存和精准定位。</value></data>
+  <data name="CustomMint.Content" xml:space="preserve"><value>薄荷</value></data>
+  <data name="CustomCopper.Content" xml:space="preserve"><value>锻铜</value></data>
+  <data name="CustomCherry.Content" xml:space="preserve"><value>樱</value></data>
+  <data name="CustomLavender.Content" xml:space="preserve"><value>薰衣草</value></data>
+  <data name="CustomTeal.Content" xml:space="preserve"><value>幽青</value></data>
+  <data name="CustomMono.Content" xml:space="preserve"><value>水墨</value></data>
+  <data name="CustomNeon.Content" xml:space="preserve"><value>幻紫</value></data>
+  <data name="CustomCoral.Content" xml:space="preserve"><value>霞粉</value></data>
+  <data name="CustomCrimson.Content" xml:space="preserve"><value>赤焰</value></data>
+  <data name="CustomEmber.Content" xml:space="preserve"><value>余烬</value></data>
+  <data name="CustomGolden.Content" xml:space="preserve"><value>流金</value></data>
+  <data name="CustomForest.Content" xml:space="preserve"><value>碧翠</value></data>
+  <data name="CustomArctic.Content" xml:space="preserve"><value>冰蓝</value></data>
+  <data name="CustomOcean.Content" xml:space="preserve"><value>沧蓝</value></data>
+  <data name="CustomNocturnal.Content" xml:space="preserve"><value>霁紫</value></data>
+  <data name="CustomZoom.Content" xml:space="preserve"><value>缩放</value></data>
+  <data name="CustomFlip.Content" xml:space="preserve"><value>翻转</value></data>
+  <data name="CustomMotionBlur.Content" xml:space="preserve"><value>运动模糊</value></data>
+  <data name="CustomElastic.Content" xml:space="preserve"><value>弹性</value></data>
+  <data name="CustomBlur.Content" xml:space="preserve"><value>模糊</value></data>
+  <data name="CustomWipe.Content" xml:space="preserve"><value>擦除</value></data>
+  <data name="CustomCharacterFade.Content" xml:space="preserve"><value>逐字淡入淡出</value></data>
+  <data name="CustomCharacterScale.Content" xml:space="preserve"><value>逐字缩放</value></data>
+  <data name="CustomFade.Content" xml:space="preserve"><value>关闭（原有淡入）</value></data>
+  <data name="CustomTrackAnimationPicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>SMTC 文字切换动画</value></data>
+  <data name="CustomTrackAnimation.Header" xml:space="preserve"><value>SMTC 文字切换动画</value></data>
+  <data name="CustomTrackAnimation.Description" xml:space="preserve"><value>歌曲标题与艺术家切换时使用，保留文字阴影</value></data>
+  <data name="CustomCircle.Header" xml:space="preserve"><value>圆形频谱与歌曲信息</value></data>
+  <data name="CustomStraight.Header" xml:space="preserve"><value>直线</value></data>
+  <data name="CustomCoverPulseToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>封面随音频律动</value></data>
+  <data name="CustomCoverPulse.Header" xml:space="preserve"><value>封面随音频律动</value></data>
+  <data name="CustomOpacity.Text" xml:space="preserve"><value>不透明度</value></data>
+  <data name="CustomCustomAcrylic.Content" xml:space="preserve"><value>自定义亚克力</value></data>
+  <data name="CustomClearAcrylic.Content" xml:space="preserve"><value>透明亚克力</value></data>
+  <data name="CustomAcrylic.Content" xml:space="preserve"><value>亚克力</value></data>
+  <data name="CustomMica.Content" xml:space="preserve"><value>云母</value></data>
+  <data name="CustomTransparent.Content" xml:space="preserve"><value>透明</value></data>
+  <data name="MoreButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>更多窗口操作</value></data>
+  <data name="CompactWallpaper.Text" xml:space="preserve"><value>设为壁纸</value></data>
+  <data name="CompactFull.Text" xml:space="preserve"><value>切换全屏</value></data>
+  <data name="CompactMin.Text" xml:space="preserve"><value>最小化</value></data>
+  <data name="CompactMax.Text" xml:space="preserve"><value>最大化或还原</value></data>
+  <data name="ReplaceWallpaperTitle" xml:space="preserve"><value>替换当前壁纸？</value></data>
+  <data name="ReplaceWallpaperText" xml:space="preserve"><value>{0} 正在使用「{1}」。继续后，原壁纸会恢复为小组件。也可以取消并在窗口管理中选择其他显示器。</value></data>
+  <data name="ReplaceWallpaper" xml:space="preserve"><value>替换壁纸</value></data>
+  <data name="WallpaperHint" xml:space="preserve"><value>壁纸已启用。单击托盘图标打开设置，右键可切换回小组件。</value></data>
+  <data name="HiddenHint" xml:space="preserve"><value>窗口已隐藏。单击托盘图标恢复，右键可管理窗口或退出。</value></data>
+  <data name="PauseAll.Text" xml:space="preserve"><value>暂停全部</value></data>
+  <data name="EcoMode.Text" xml:space="preserve"><value>节能模式（最高 30 帧/秒）</value></data>
+  <data name="DemoMode.Text" xml:space="preserve"><value>离线演示（所有窗口）</value></data>
+  <data name="GlobalKeys.Text" xml:space="preserve"><value>全局快捷键 · Ctrl+Alt+P 暂停 / Ctrl+Alt+W 壁纸</value></data>
+  <data name="ShortcutConflict" xml:space="preserve"><value>快捷键已被占用，未启用全局快捷键。</value></data>
+  <data name="ManualReady" xml:space="preserve"><value>歌词已就绪 · 手动选择</value></data>
+  <data name="DxrRestored" xml:space="preserve"><value>当前显卡不支持 DXR。请使用其他效果，光迹万象的参数会保留。</value></data>
+  <data name="CapturePaused" xml:space="preserve"><value>窗口已暂停</value></data>
+  <data name="CaptureUnused" xml:space="preserve"><value>此效果已关闭音频响应</value></data>
+  <data name="CaptureDemo" xml:space="preserve"><value>正在使用合成音频和示例歌词</value></data>
+  <data name="CaptureRetrying" xml:space="preserve"><value>设备不可用，正在重新连接…</value></data>
+  <data name="CaptureStarting" xml:space="preserve"><value>正在连接音频设备…</value></data>
+  <data name="CaptureQuiet" xml:space="preserve"><value>已连接，等待声音</value></data>
+  <data name="CaptureActive" xml:space="preserve"><value>正在采集</value></data>
+  <data name="NoMedia" xml:space="preserve"><value>等待播放器提供歌曲信息</value></data>
+  <data name="StartupOn" xml:space="preserve"><value>已开启</value></data>
+  <data name="StartupOff" xml:space="preserve"><value>已关闭</value></data>
+  <data name="StartupManaged" xml:space="preserve"><value>请在 Windows 启动应用设置中管理</value></data>
+  <data name="StartupUnavailable" xml:space="preserve"><value>仅适用于已安装的应用包</value></data>
+  <data name="CaptureCard.Header" xml:space="preserve"><value>音频状态</value></data>
+  <data name="CaptureCard.Description" xml:space="preserve"><value>所有窗口共用音频输出设备，重启后跟随系统默认设备。</value></data>
+  <data name="ChooseOutput.Content" xml:space="preserve"><value>输出设备</value></data>
+  <data name="Reconnect.Content" xml:space="preserve"><value>重新连接</value></data>
+  <data name="MediaChoice.Header" xml:space="preserve"><value>播放器来源</value></data>
+  <data name="MediaChoice.Description" xml:space="preserve"><value>为所有窗口指定或忽略一个播放器，重启后恢复自动选择。</value></data>
+  <data name="PickSource.Content" xml:space="preserve"><value>选择来源</value></data>
+  <data name="DemoCard.Header" xml:space="preserve"><value>离线演示</value></data>
+  <data name="DemoCard.Description" xml:space="preserve"><value>所有窗口使用合成频谱和示例歌词，不播放声音。也可在托盘中退出。</value></data>
+  <data name="DemoSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>离线演示</value></data>
+  <data name="OnlineLyricsEnabled.Header" xml:space="preserve"><value>在线匹配歌词</value></data>
+  <data name="OnlineLyricsEnabled.Description" xml:space="preserve"><value>将曲名、艺术家等信息发送给 QQ 音乐、酷狗、网易云或 LRCLIB。关闭后此窗口仅使用本地来源。</value></data>
+  <data name="ShowLyricsTranslation.Header" xml:space="preserve"><value>显示译文</value></data>
+  <data name="OffsetCard.Header" xml:space="preserve"><value>本曲歌词偏移（秒）</value></data>
+  <data name="OffsetCard.Description" xml:space="preserve"><value>正数延后显示，负数提前。按窗口和歌曲保存。</value></data>
+  <data name="MatchCard.Header" xml:space="preserve"><value>本曲歌词</value></data>
+  <data name="MatchCard.Description" xml:space="preserve"><value>可按来源选择或导入文本歌词（LRC、QRC、TTML、KRC）。仅覆盖此窗口中本曲的匹配结果。</value></data>
+  <data name="PickLyrics.Content" xml:space="preserve"><value>选择结果</value></data>
+  <data name="ImportLyrics.Content" xml:space="preserve"><value>导入</value></data>
+  <data name="AutomaticLyrics.Content" xml:space="preserve"><value>恢复自动</value></data>
+  <data name="CacheActions.Header" xml:space="preserve"><value>管理歌词缓存</value></data>
+  <data name="OpenCache.Content" xml:space="preserve"><value>打开目录</value></data>
+  <data name="ClearCache.Content" xml:space="preserve"><value>清除缓存</value></data>
+  <data name="QualityPreset.Header" xml:space="preserve"><value>画质预设</value></data>
+  <data name="QualityPreset.Description" xml:space="preserve"><value>调整帧率上限、渲染比例和光追采样。选择自定义可保留当前数值继续细调。</value></data>
+  <data name="QualityEco.Content" xml:space="preserve"><value>节能</value></data>
+  <data name="QualityBalanced.Content" xml:space="preserve"><value>均衡</value></data>
+  <data name="QualityHigh.Content" xml:space="preserve"><value>高画质</value></data>
+  <data name="QualityCustom.Content" xml:space="preserve"><value>自定义</value></data>
+  <data name="ReduceWhenSilent.Header" xml:space="preserve"><value>静音 15 秒后限制到 30 帧/秒</value></data>
+  <data name="ReduceOnBattery.Header" xml:space="preserve"><value>使用电池时限制到 30 帧/秒</value></data>
+  <data name="PauseWhenCovered.Header" xml:space="preserve"><value>同屏其他应用全屏时暂停小组件</value></data>
+  <data name="AdvancedRendering.Header" xml:space="preserve"><value>高级渲染设置</value></data>
+  <data name="StartupCard.Header" xml:space="preserve"><value>登录 Windows 时启动映律</value></data>
+  <data name="ChangeStartup.Content" xml:space="preserve"><value>更改启动状态</value></data>
+  <data name="AppliedEffect.Header" xml:space="preserve"><value>当前效果</value></data>
+  <data name="ApplyEffect.Content" xml:space="preserve"><value>切换到此效果</value></data>
+  <data name="UsingEffect.Text" xml:space="preserve"><value>✓ 正在使用</value></data>
+  <data name="EnableSubtitles.Content" xml:space="preserve"><value>底部字幕已关闭 · 前往通用设置</value></data>
+  <data name="FindSetting.PlaceholderText" xml:space="preserve"><value>搜索设置分类、歌词、画质…</value></data>
+  <data name="FindSetting.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>搜索设置</value></data>
+  <data name="SearchEffects" xml:space="preserve"><value>场景 · 可视化效果</value></data>
+  <data name="SearchAudio" xml:space="preserve"><value>音频 · 音量 · 播放器 · 演示</value></data>
+  <data name="SearchSubtitle" xml:space="preserve"><value>字幕 · 字体 · 字号</value></data>
+  <data name="SearchLyrics" xml:space="preserve"><value>歌词 · 翻译 · 偏移 · 匹配</value></data>
+  <data name="SearchAppearance" xml:space="preserve"><value>外观 · 材质 · 透明度 · 模糊</value></data>
+  <data name="SearchQuality" xml:space="preserve"><value>画质 · 帧率 · 垂直同步 · 节能</value></data>
+  <data name="SearchHdr" xml:space="preserve"><value>HDR · 白点 · 亮度</value></data>
+  <data name="SearchAdvanced" xml:space="preserve"><value>高级 · 启动 · 日志 · 着色器 · 重置</value></data>
+  <data name="ApplyChoice" xml:space="preserve"><value>确定</value></data>
+  <data name="ActionFailed" xml:space="preserve"><value>未能完成操作</value></data>
+  <data name="ActionRetry" xml:space="preserve"><value>请检查设备状态或文件内容后重试。</value></data>
+  <data name="SystemDefault" xml:space="preserve"><value>跟随系统默认输出</value></data>
+  <data name="OutputTitle" xml:space="preserve"><value>选择音频输出设备</value></data>
+  <data name="SourceTitle" xml:space="preserve"><value>选择播放器</value></data>
+  <data name="SourceAuto" xml:space="preserve"><value>自动选择</value></data>
+  <data name="PinSource" xml:space="preserve"><value>固定 · </value></data>
+  <data name="IgnoreSource" xml:space="preserve"><value>忽略 · </value></data>
+  <data name="MatchTitle" xml:space="preserve"><value>选择本曲歌词</value></data>
+  <data name="NoMatches" xml:space="preserve"><value>没有可用结果，请检查网络、歌曲信息或播放器的在线匹配设置。</value></data>
+  <data name="ResetTrack" xml:space="preserve"><value>清除此窗口中本曲的手动歌词并恢复自动匹配？</value></data>
+  <data name="ClearTitle" xml:space="preserve"><value>清除歌词缓存</value></data>
+  <data name="ClearText" xml:space="preserve"><value>清除下列目录中映律保存的网络歌词？使用同一目录的窗口也会受影响。</value></data>
+  <data name="ClearedCount" xml:space="preserve"><value>已清除 {0} 条缓存。</value></data>
+  <data name="WindowActions.Content" xml:space="preserve"><value>更多</value></data>
+  <data name="DuplicateWindow.Text" xml:space="preserve"><value>复制所选窗口为小组件</value></data>
+  <data name="RestoreWindow.Text" xml:space="preserve"><value>恢复上次移除的窗口为小组件</value></data>
+  <data name="WindowRestoreError" xml:space="preserve"><value>没有可恢复的窗口，或无法读取之前保存的配置。</value></data>
+  <data name="WelcomeDialog.Title" xml:space="preserve"><value>选择你的第一个场景</value></data>
+  <data name="WelcomeDialog.PrimaryButtonText" xml:space="preserve"><value>用作小组件</value></data>
+  <data name="WelcomeDialog.SecondaryButtonText" xml:space="preserve"><value>设为壁纸</value></data>
+  <data name="WelcomeDialog.CloseButtonText" xml:space="preserve"><value>跳过</value></data>
+  <data name="WelcomeAurora.Text" xml:space="preserve"><value>极光之环 · 环形频谱</value></data>
+  <data name="WelcomeSonic.Text" xml:space="preserve"><value>音域回响 · 音乐地形</value></data>
+  <data name="WelcomeFolia.Text" xml:space="preserve"><value>辞曲新境 · 动态歌词</value></data>
+  <data name="WelcomeRayscape.Text" xml:space="preserve"><value>光迹万象 · 需支持 DXR</value></data>
+  <data name="WelcomeDemo.Content" xml:space="preserve"><value>没有播放音乐？用模拟节拍和示例歌词体验</value></data>
+  <data name="WelcomeTips.Text" xml:space="preserve"><value>播放音乐后，映律会跟随系统输出。移到窗口顶部或按 Ctrl+, 打开设置，Ctrl+←/→ 切换效果，F 全屏，Esc 退出全屏。壁纸和演示可从系统托盘关闭。</value></data>
+  <data name="WelcomeGuide.Content" xml:space="preserve"><value>查看使用指南</value></data>
+  <data name="SearchPresets" xml:space="preserve"><value>预设 · 收藏 · 导入 · 导出 · 复制</value></data>
+  <data name="ScenePresets.Header" xml:space="preserve"><value>场景预设</value></data>
+  <data name="ScenePresets.Description" xml:space="preserve"><value>只替换所选效果的参数。可先收藏当前效果。</value></data>
+  <data name="BrowseScenes.Content" xml:space="preserve"><value>选择预设</value></data>
+  <data name="MyScenes.Header" xml:space="preserve"><value>我的预设</value></data>
+  <data name="SaveScene.Content" xml:space="preserve"><value>收藏当前效果</value></data>
+  <data name="Favorites.Content" xml:space="preserve"><value>我的收藏</value></data>
+  <data name="ShareScene.Header" xml:space="preserve"><value>预设文件</value></data>
+  <data name="ExportScene.Content" xml:space="preserve"><value>导出</value></data>
+  <data name="ImportScene.Content" xml:space="preserve"><value>导入</value></data>
+  <data name="CopyScene.Header" xml:space="preserve"><value>将当前效果应用到其他窗口</value></data>
+  <data name="ApplyToWindow.Content" xml:space="preserve"><value>选择窗口</value></data>
+  <data name="ResetScene.Header" xml:space="preserve"><value>仅恢复当前效果的默认参数</value></data>
+  <data name="ResetSceneButton.Content" xml:space="preserve"><value>恢复默认</value></data>
+  <data name="ResetSceneTitle" xml:space="preserve"><value>恢复此效果的默认参数？</value></data>
+  <data name="WindowChoice" xml:space="preserve"><value>选择要替换效果的窗口</value></data>
+  <data name="NoOtherWindow" xml:space="preserve"><value>请先从窗口管理或托盘新建一个窗口。</value></data>
+  <data name="SceneTitle" xml:space="preserve"><value>应用场景预设</value></data>
+  <data name="NameScene" xml:space="preserve"><value>为当前效果命名</value></data>
+  <data name="FavoriteTitle" xml:space="preserve"><value>我的收藏</value></data>
+  <data name="NoFavorites" xml:space="preserve"><value>暂无收藏。在喜欢的效果下点击「收藏当前效果」即可保存。</value></data>
+  <data name="RemoveScene" xml:space="preserve"><value>移除收藏</value></data>
+  <data name="BuiltInScene0" xml:space="preserve"><value>深夜电台 · 极光之环</value></data>
+  <data name="BuiltInScene1" xml:space="preserve"><value>极简桌面 · 音域回响</value></data>
+  <data name="BuiltInScene2" xml:space="preserve"><value>沉浸舞台 · 辞曲新境</value></data>
+  <data name="BuiltInScene3" xml:space="preserve"><value>黑白电影 · 辞曲新境</value></data>
+  <data name="BuiltInScene4" xml:space="preserve"><value>雨夜霓虹 · 光迹万象（DXR）</value></data>
+  <data name="BuiltInScene5" xml:space="preserve"><value>海上日落 · 光迹万象（DXR）</value></data>
+  <data name="WelcomeOnline.Text" xml:space="preserve"><value>允许将曲名、艺人和专辑发送给歌词服务以匹配歌词，可随时在「通用」中更改。</value></data>
+  <data name="NoSpectrum.Message" xml:space="preserve"><value>两种频谱都已关闭，封面和歌曲信息也会隐藏。</value></data>
+  <data name="RestoreSpectrum.Content" xml:space="preserve"><value>开启圆形频谱</value></data>
+  <data name="SearchCache" xml:space="preserve"><value>歌词缓存 · 目录 · 清理</value></data>
+  <data name="SearchLocation" xml:space="preserve"><value>隐私 · 精准定位 · 位置</value></data>
+  <data name="SearchTray" xml:space="preserve"><value>后台运行 · 托盘 · 关闭窗口</value></data>
+  <data name="SearchSpectrum" xml:space="preserve"><value>极光之环 · 直线与圆形频谱</value></data>
+  <data name="SearchRotation" xml:space="preserve"><value>极光之环 · 旋转 · 封面 · 脉冲</value></data>
+  <data name="SearchSonic" xml:space="preserve"><value>音域回响 · 主题 · 网格 · 涟漪 · 流星</value></data>
+  <data name="SearchFoliaTheme" xml:space="preserve"><value>辞曲新境 · 配色 · 主题</value></data>
+  <data name="SearchEnvironment" xml:space="preserve"><value>光迹万象 · 场景 · 时间 · 天气</value></data>
+  <data name="SearchBoard" xml:space="preserve"><value>光迹万象 · 招牌歌词 · 字体</value></data>
+  <data name="SearchCamera" xml:space="preserve"><value>光迹万象 · 镜头 · 焦距 · 景深 · 霓虹</value></data>
+  <data name="SearchDxr" xml:space="preserve"><value>光追 · DXR · 降噪 · 采样 · 反弹</value></data>
+  <data name="SearchRendering" xml:space="preserve"><value>抗锯齿 · 渲染比例 · DLSS · FSR · XeSS</value></data>
+  <data name="SearchFoliaMotion" xml:space="preserve"><value>辞曲新境 · 音频响应 · 镜头运动</value></data>
 </root>

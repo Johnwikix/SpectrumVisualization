@@ -35,7 +35,24 @@ public sealed partial class WindowManagementPage : UserControl
         WindowList.MaxHeight = Math.Min(248, args.NewSize.Height / 2);
     }
 
-    private async void OnCloseWindowClick(object sender, RoutedEventArgs args)
+    internal void ConfirmRemoval(MainWindow window)
+    {
+        foreach (var item in ViewModel.Windows)
+        {
+            if (item.Window != window) continue;
+            ViewModel.SelectedWindow = item;
+            if (XamlRoot != null) ShowRemovalDialog();
+            else DispatcherQueue.TryEnqueue(() =>
+            {
+                if (ViewModel.SelectedWindow == item) ShowRemovalDialog();
+            });
+            break;
+        }
+    }
+
+    private void OnCloseWindowClick(object sender, RoutedEventArgs args) => ShowRemovalDialog();
+
+    private async void ShowRemovalDialog()
     {
         if (_disconnected || _closeDialog is not null || !ViewModel.CanCloseSelectedWindow ||
             ViewModel.SelectedWindow is not { } item || XamlRoot is not { } root) return;

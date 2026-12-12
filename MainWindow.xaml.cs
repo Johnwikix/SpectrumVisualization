@@ -53,6 +53,7 @@ namespace WinExSpectrumTest
         private RectInt32? _panelScreenRectCache;
 
         public ViewModel.SettingViewModel ViewModel { get; }
+        internal VisualizerWindowManager WindowsManager => _windows;
         internal AppSettings Settings { get; }
         internal FoliaPlaybackService FoliaPlayback { get; }
         internal HdrStatus HdrStatus { get; } = new();
@@ -62,7 +63,7 @@ namespace WinExSpectrumTest
         internal bool CanShowFromTray => !Visible ||
             (_wallpaperHost is null && (!Settings.IsLocked || IsWidgetHidden || IsWidgetMinimized));
         internal event EventHandler? PresentationChanged;
-        internal bool NeedsMachiLocation => Settings.UsePreciseLocation && !_closing && !_hiddenToTray && (_wallpaperHost != null || !IsWidgetMinimized)
+        internal bool NeedsMachiLocation => !IsPaused && Settings.UsePreciseLocation && !_closing && !_hiddenToTray && (_wallpaperHost != null || !IsWidgetMinimized)
             && Settings.VisualEffect == RayscapeGpuEffect.EffectId && FoliaMachi.UsesAstronomicalTime(Settings.FoliaMachiTimeOfDay)
             && Reconstruction.Known && Reconstruction.Status.HardwareRaytracing;
 
@@ -111,7 +112,18 @@ namespace WinExSpectrumTest
             _appWindow.Closing += AppWindow_Closing;
             // music_player MainPage.SetTitleBarArea 同款：Loaded/SizeChanged 主动注册拖动区，
             // 只靠 AppWindow.Changed 被动刷新会在首帧 XamlRoot 未就绪时被跳过，导致拖动区缺失。
+            MinWidth = 280;
+            // VK_OEM_COMMA has no named member in Windows.System.VirtualKey.
+            var settingsKey = new KeyboardAccelerator
+            {
+                Key = (Windows.System.VirtualKey)0xBC,
+                Modifiers = Windows.System.VirtualKeyModifiers.Control
+            };
+            settingsKey.Invoked += OpenSettingsShortcut;
+            AppTitleBar.KeyboardAccelerators.Add(settingsKey);
             AppTitleBar.Loaded += AppTitleBar_Loaded;
+            LeftButtons.SizeChanged += AppTitleBar_SizeChanged;
+            RightButtons.SizeChanged += AppTitleBar_SizeChanged;
             AppTitleBar.SizeChanged += AppTitleBar_SizeChanged;
             // 首次激活时 AppWindow.TitleBar 才保证就绪（SizeChanged 可能早于它），补注册一次
             Activated += MainWindow_Activated;
@@ -269,6 +281,60 @@ namespace WinExSpectrumTest
         private void AppTitleBar_Loaded(object sender, RoutedEventArgs e)
         {
             UpdateDragRegion();
+            if (Settings.ShowWelcome) DispatcherQueue.TryEnqueue(ShowWelcome);
+            else if (!Settings.WallpaperEnabled && !Settings.IsLocked) RevealControls();
+            AppTitleBar.Loaded -= AppTitleBar_Loaded;
+        }
+
+        private View.WelcomeDialog? _welcome;
+        private DispatcherQueueTimer? _revealTimer;
+
+        private async void ShowWelcome()
+        {
+            if (_closing || App.IsExiting) return;
+            try
+            {
+                if (MyMainwindow.XamlRoot is not { } root) return;
+                var dialog = _welcome = new View.WelcomeDialog { XamlRoot = root };
+                var result = await dialog.ShowAsync();
+                if (_closing || App.IsExiting) return;
+                ViewModel.OnlineLyricsEnabled = dialog.UseOnlineLyrics;
+                if (result != Microsoft.UI.Xaml.Controls.ContentDialogResult.None)
+                {
+                    if (dialog.UseDemo) _windows.SetDemo(true);
+                    if (dialog.Effect == "folia") ViewModel.FoliaLyricMode = "diorama";
+                    if (dialog.Effect == "rayscape") ViewModel.FoliaMachiScene = "cruise";
+                    ViewModel.VisualEffect = dialog.Effect;
+                    if (result == Microsoft.UI.Xaml.Controls.ContentDialogResult.Secondary) SetWallpaperMode(true);
+                }
+            }
+            catch (Exception error) { AppLog.Caught(error, "Showing first-run scene choices"); }
+            finally
+            {
+                _welcome = null;
+                if (!_closing && !App.IsExiting)
+                {
+                    FoliaPlayback.FinishWelcome();
+                    if (!Settings.WallpaperEnabled && !Settings.IsLocked) RevealControls();
+                }
+            }
+        }
+
+        private void RevealControls()
+        {
+            AppTitleBar.Opacity = 1;
+            _revealTimer = DispatcherQueue.CreateTimer();
+            _revealTimer.Interval = TimeSpan.FromSeconds(4);
+            _revealTimer.IsRepeating = false;
+            _revealTimer.Tick += EndReveal;
+            _revealTimer.Start();
+        }
+
+        private void EndReveal(DispatcherQueueTimer sender, object args)
+        {
+            sender.Tick -= EndReveal;
+            _revealTimer = null;
+            if (!_closing && !_titleFocused && !_pointerInTitle && !Settings.IsLocked) AppTitleBar.Opacity = 0;
         }
 
         private void AppTitleBar_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -276,8 +342,43 @@ namespace WinExSpectrumTest
             UpdateDragRegion();
         }
 
+        private bool _pointerInTitle;
+        private bool _titleFocused;
+
+        private void TitleGotFocus(object sender, RoutedEventArgs args)
+        {
+            _titleFocused = args.OriginalSource is Microsoft.UI.Xaml.Controls.Control { FocusState: FocusState.Keyboard };
+            if (!Settings.IsLocked) AppTitleBar.Opacity = 1;
+        }
+
+        private void TitleLostFocus(object sender, RoutedEventArgs args)
+        {
+            _titleFocused = false;
+            if (!_pointerInTitle && !Settings.IsLocked) AppTitleBar.Opacity = 0;
+        }
+
+        private void ToggleFullShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+        {
+            ToggleFullScreen();
+            args.Handled = true;
+        }
+
+        private void ExitFullScreen(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+        {
+            if (!IsFullScreen) return;
+            ToggleFullScreen();
+            args.Handled = true;
+        }
+
+        private void OpenSettingsShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+        {
+            ShowSettings();
+            args.Handled = true;
+        }
+
         private void AppTitleBar_PointerEntered(object sender, PointerRoutedEventArgs e)
         {
+            _pointerInTitle = true;
             if (!Settings.IsLocked)
             {
                 AppTitleBar.Opacity = 1;
@@ -286,7 +387,8 @@ namespace WinExSpectrumTest
 
         private void AppTitleBar_PointerExited(object sender, PointerRoutedEventArgs e)
         {
-            if (!Settings.IsLocked)
+            _pointerInTitle = false;
+            if (!Settings.IsLocked && !_titleFocused)
             {
                 AppTitleBar.Opacity = 0;
             }
@@ -345,7 +447,7 @@ namespace WinExSpectrumTest
 
         public void ToggleFullScreen()
         {
-            if (_wallpaperHost != null || _changingWallpaper) return;
+            if (_wallpaperHost != null || Settings.WallpaperEnabled || _changingWallpaper || _closing) return;
             SetFullScreen(!IsFullScreen);
             RememberWindowPlacement();
         }
@@ -353,29 +455,28 @@ namespace WinExSpectrumTest
         private void UpdateMaximizeGlyph() => MainViewModel.IsMaximized =
             _appWindow.Presenter is OverlappedPresenter p && p.State == OverlappedPresenterState.Maximized;
 
-        /// <summary>整个 AppTitleBar 注册为系统拖动区（物理像素，music_player SetTitleBarArea 同款；
-        /// 区域内的 Button 仍可正常点击，拖动只作用于空白处）。TitleBar 未就绪时静默跳过，
-        /// 由 MainWindow_Activated 在首次激活后重试。</summary>
+        // Only empty space between the two button groups belongs to the OS.
         private void UpdateDragRegion()
         {
-            if (_changingWallpaper || _wallpaperHost != null) return;
-            if (AppTitleBar.ActualWidth <= 0 || Content?.XamlRoot is null) return;
-            if (_appWindow.TitleBar is null) return;
-            if (Settings.IsLocked)
+            if (_closing || _changingWallpaper || _wallpaperHost != null || AppTitleBar.ActualWidth <= 0 ||
+                Content?.XamlRoot is null || _appWindow.TitleBar is null) return;
+            bool compact = AppTitleBar.ActualWidth < 600;
+            SceneSwitcher.MinWidth = compact ? 0 : 180;
+            SceneLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            MoreButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+            WallpaperBtn.Visibility = FullScreenBtn.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            MinBtn.Visibility = MaxBtn.Visibility = compact || IsFullScreen ? Visibility.Collapsed : Visibility.Visible;
+            double scale = Content.XamlRoot.RasterizationScale;
+            int start = (int)Math.Ceiling(LeftButtons.ActualWidth * scale);
+            int end = (int)Math.Floor((AppTitleBar.ActualWidth - RightButtons.ActualWidth) * scale);
+            if (Settings.IsLocked || IsFullScreen || start >= end)
             {
                 _appWindow.TitleBar.SetDragRectangles([]);
                 _dragRegionRegistered = false;
                 return;
             }
-            double scale = Content.XamlRoot.RasterizationScale;
-            _appWindow.TitleBar.SetDragRectangles(
-            [
-                new RectInt32(
-                    0,
-                    0,
-                    (int)(AppTitleBar.ActualWidth * scale),
-                    (int)(AppTitleBar.ActualHeight * scale)),
-            ]);
+            _appWindow.TitleBar.SetDragRectangles([new RectInt32(start, 0, end - start,
+                (int)Math.Floor(AppTitleBar.ActualHeight * scale))]);
             _dragRegionRegistered = true;
         }
 
@@ -637,11 +738,28 @@ namespace WinExSpectrumTest
             MyCanvas.LoadEffect(id);
         }
 
+        private bool _policyPaused;
+        private WallpaperOcclusionDetector? _widgetCoverage;
+        internal bool IsPaused => MyCanvas.IsSuspended;
+        internal void ApplyPolicy(bool paused, bool reduce, bool checkFullscreen)
+        {
+            if (_closing) return;
+            if (!paused && checkFullscreen && !_hiddenToTray && _wallpaperHost is null)
+                paused = (_widgetCoverage ??= new(_hwnd)).IsForegroundFullscreen();
+            if (_policyPaused && !paused && _wallpaperHost is not null) UpdateWallpaperRendering();
+            _policyPaused = paused;
+            MyCanvas.ApplyPolicy(paused, reduce);
+        }
+
         internal Task StopRenderingAsync() => _canvasInitialized ? MyCanvas.StopAsync() : FoliaPlayback.StopAsync();
 
         internal void PrepareToClose()
         {
             _closing = true;
+            _revealTimer?.Stop();
+            if (_revealTimer is not null) _revealTimer.Tick -= EndReveal;
+            try { _welcome?.Hide(); }
+            catch (Exception error) { AppLog.Caught(error); }
             StopIdleTimer();
             if (_idleTimer is not null) _idleTimer.Tick -= OnIdleTimerTick;
             StopHoverTimer();
@@ -671,6 +789,8 @@ namespace WinExSpectrumTest
             _wallpaperBackdrop = null;
             if (AppTitleBar is not null)
             {
+                LeftButtons.SizeChanged -= AppTitleBar_SizeChanged;
+                RightButtons.SizeChanged -= AppTitleBar_SizeChanged;
                 AppTitleBar.Loaded -= AppTitleBar_Loaded;
                 AppTitleBar.SizeChanged -= AppTitleBar_SizeChanged;
             }
@@ -726,7 +846,11 @@ namespace WinExSpectrumTest
                 if (!SyncLockedPresentation()) SetAppStyle();
                 UpdateDragRegion();
             }
-            else UpdateSurfaceBackdrop(immediate: true);
+            else
+            {
+                UpdateDragRegion();
+                UpdateSurfaceBackdrop(immediate: true);
+            }
         }
     }
 }

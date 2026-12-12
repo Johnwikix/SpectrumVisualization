@@ -49,6 +49,10 @@ public sealed partial class CanvasPanel : UserControl
     private bool _loaded;
     private volatile bool _disposed;
     private volatile bool _suspended;
+    private bool _hostSuspended, _policySuspended, _reduceRate;
+    internal bool IsSuspended => _suspended;
+    private float EffectiveRate => _reduceRate && (_settings.RefreshRate == 0 || _settings.RefreshRate > 30)
+        ? 30 : _settings.RefreshRate;
     private volatile bool _drawAurora;
     private string _requestedId = EffectRegistry.DefaultEffectId;
     private string? _activeId;
@@ -100,6 +104,10 @@ public sealed partial class CanvasPanel : UserControl
         string requested = EffectRegistry.Resolve(id).Id;
         if (_settings.VisualEffect != requested)
         {
+            bool raytracing = requested == Effects.Rayscape.RayscapeGpuEffect.EffectId;
+            if (raytracing && _reconstruction.HardwareRaytracing == false) return;
+            _settings.PendingEffectFallback = raytracing && _reconstruction.HardwareRaytracing is null
+                ? _settings.VisualEffect : null;
             _settings.VisualEffect = requested;
             _ = DataJsonService.SaveSettingAsync(_settings);
         }
@@ -124,7 +132,7 @@ public sealed partial class CanvasPanel : UserControl
         string current = _settings.VisualEffect;
         int index = Math.Max(0, Array.FindIndex(catalog, item => item.Id == current));
         int step = direction < 0 ? -1 : 1;
-        bool skipRayscape = _reconstruction.Known && !_reconstruction.Status.HardwareRaytracing;
+        bool skipRayscape = _reconstruction.HardwareRaytracing == false;
         for (int offset = 1; offset <= catalog.Length; offset++)
         {
             string candidate = catalog[(index + step * offset % catalog.Length + catalog.Length) % catalog.Length].Id;
@@ -456,7 +464,7 @@ public sealed partial class CanvasPanel : UserControl
         int height = (int)Math.Clamp(Math.Ceiling(RenderHost.ActualHeight * dpi), 0, 16384);
         _gpu.Configure(_analyzer, _hwnd, new GpuRenderSettings(width, height,
             effect.Host == EffectHost.Gpu && CanRender,
-            _settings.HdrEnabled, _settings.HdrWhiteNits, _settings.HdrPeakNits, _settings.RefreshRate,
+            _settings.HdrEnabled, _settings.HdrWhiteNits, _settings.HdrPeakNits, EffectiveRate,
             effect, effect.GetSceneOptions(_settings, (float)dpi, _wallpaperBottomInsetPixels), _settings.VerticalSyncEnabled), dpi);
     }
 
@@ -512,6 +520,23 @@ public sealed partial class CanvasPanel : UserControl
 
     public void SetRenderingSuspended(bool suspended)
     {
+        _hostSuspended = suspended;
+        UpdateSuspension();
+    }
+
+    internal void ApplyPolicy(bool paused, bool reduce)
+    {
+        if (_disposed) return;
+        _policySuspended = paused;
+        UpdateSuspension();
+        if (_reduceRate == reduce) return;
+        _reduceRate = reduce;
+        ChangeRefreshRate();
+    }
+
+    private void UpdateSuspension()
+    {
+        bool suspended = _hostSuspended || _policySuspended;
         if (_disposed || _suspended == suspended) return;
         _suspended = suspended;
         ApplyActivity();
@@ -527,7 +552,7 @@ public sealed partial class CanvasPanel : UserControl
 
     private void ApplyAuroraRefreshRate(CanvasAnimatedControl canvas)
     {
-        float rate = _settings.RefreshRate;
+        float rate = EffectiveRate;
         canvas.IsFixedTimeStep = rate != 0;
         if (rate != 0) canvas.TargetElapsedTime = TimeSpan.FromSeconds(1d / rate);
     }

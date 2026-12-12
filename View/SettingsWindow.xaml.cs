@@ -36,6 +36,7 @@ public sealed partial class SettingsWindow : WindowEx
             _windows.WindowsChanged += OnWindowsChanged;
             AppWindow.Closing += OnClosing;
             Closed += OnClosed;
+            Activated += OnActivated;
         }
         catch
         {
@@ -70,6 +71,29 @@ public sealed partial class SettingsWindow : WindowEx
     internal void SelectWindow(MainWindow window)
     {
         if (CanEditWindow(window) && _windowItems.TryGetValue(window, out var item)) Navigate(item, window);
+    }
+
+    internal void ConfirmRemoval(MainWindow window)
+    {
+        SelectWindowManagement();
+        _managementPage?.ConfirmRemoval(window);
+    }
+
+    internal async System.Threading.Tasks.Task<bool> ConfirmWallpaperAsync(string display, string name)
+    {
+        if (PageHost.XamlRoot is null) await System.Threading.Tasks.Task.Yield();
+        if (_closed || PageHost.XamlRoot is null) return false;
+        var resources = new ResourceLoader();
+        var dialog = new ContentDialog
+        {
+            XamlRoot = PageHost.XamlRoot,
+            Title = resources.GetString("ReplaceWallpaperTitle"),
+            Content = string.Format(resources.GetString("ReplaceWallpaperText"), display, name),
+            PrimaryButtonText = resources.GetString("ReplaceWallpaper"),
+            CloseButtonText = resources.GetString("ResetSettingsDialogCancel"),
+            DefaultButton = ContentDialogButton.Close
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary && !_closed;
     }
 
     internal void SelectWindowManagement()
@@ -113,7 +137,7 @@ public sealed partial class SettingsWindow : WindowEx
         if (window is not null)
             page = _editor is { } editor && editor.Target == window ? editor : new WindowSettingsPage(this, window, _section);
         else if (item == AboutItem)
-            page = _aboutPage ??= new AboutPage();
+            page = _aboutPage ??= new AboutPage(_windows, this);
         else
             page = _managementPage ??= new WindowManagementPage(_windows, SelectWindow);
 
@@ -185,6 +209,13 @@ public sealed partial class SettingsWindow : WindowEx
             _windows.ShowTrayWarning(editor.Target.Title, new ResourceLoader().GetString("WindowSaveError"));
     }
 
+    private void OnActivated(object sender, WindowActivatedEventArgs args)
+    {
+        if (_closed || args.WindowActivationState == WindowActivationState.Deactivated) return;
+        if (PageHost.Content is AboutPage about) about.Refresh();
+        else if (_editor is { Section: "General", ViewModel: { } vm }) _ = vm.UpdateStartupAsync(false);
+    }
+
     private void OnClosed(object sender, WindowEventArgs args)
     {
         _closed = true;
@@ -196,6 +227,8 @@ public sealed partial class SettingsWindow : WindowEx
         try { _managementPage?.Disconnect(); }
         catch (Exception error) { AppLog.Caught(error, "Window management bindings shutdown"); }
         _editor = null;
+        Activated -= OnActivated;
+        _aboutPage?.Disconnect();
         _aboutPage = null;
         _managementPage = null;
         _windowItems.Clear();

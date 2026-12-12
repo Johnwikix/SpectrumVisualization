@@ -24,6 +24,7 @@ public sealed partial class NotifyIconControl : UserControl
     private readonly List<WindowMenu> _windowMenus = [];
     private readonly ResourceLoader _resources = new();
     private TrayMenuHost? _menuHost;
+    private readonly int _windowMenuStart;
     private bool _windowListInitialized;
     private bool _disposed;
 
@@ -31,6 +32,7 @@ public sealed partial class NotifyIconControl : UserControl
     {
         _windows = windows;
         InitializeComponent();
+        _windowMenuStart = TrayMenu.Items.IndexOf(WindowCommandsSeparator);
         NotifyIcon.ToolTipText = _resources.GetString("AppMainTitle");
         NotifyIcon.LeftClickCommand = ShowMainWindowCommand;
         SettingsItem.Command = ShowSettingsCommand;
@@ -46,9 +48,28 @@ public sealed partial class NotifyIconControl : UserControl
         NotifyIcon.ForceCreate(false);
     }
 
+    internal void RefreshPolicies()
+    {
+        PauseItem.IsChecked = _windows.Paused;
+        EcoItem.IsChecked = _windows.EcoMode;
+        DemoItem.IsChecked = _windows.ActiveWindow?.FoliaPlayback.Demo == true;
+        KeysItem.IsChecked = _windows.Hotkeys;
+    }
+
+    private void OnPause(object sender, RoutedEventArgs args) => _windows.SetPaused(PauseItem.IsChecked);
+    private void OnEco(object sender, RoutedEventArgs args) => _windows.SetEco(EcoItem.IsChecked);
+    private void OnDemo(object sender, RoutedEventArgs args) => _windows.SetDemo(DemoItem.IsChecked);
+    private void OnKeys(object sender, RoutedEventArgs args)
+    {
+        _windows.SetHotkeys(KeysItem.IsChecked);
+        RefreshPolicies();
+    }
+
     private void OnMenuOpening(object? sender, object args)
     {
-        if (_disposed || App.IsExiting || _windowListInitialized) return;
+        if (_disposed || App.IsExiting) return;
+        RefreshPolicies();
+        if (_windowListInitialized) return;
         UpdateWindowList();
         _windowListInitialized = true;
         _windows.WindowsChanged += OnWindowsChanged;
@@ -66,7 +87,7 @@ public sealed partial class NotifyIconControl : UserControl
             if (menu.Window is { } window && _windows.IsOpen(window)) continue;
             menu.Dispose();
             _windowMenus.RemoveAt(i);
-            TrayMenu.Items.RemoveAt(i);
+            TrayMenu.Items.RemoveAt(i + _windowMenuStart);
         }
 
         for (int i = 0; i < _windows.OpenWindows.Count; i++)
@@ -84,14 +105,14 @@ public sealed partial class NotifyIconControl : UserControl
                 if (previous != i)
                 {
                     _windowMenus.RemoveAt(previous);
-                    TrayMenu.Items.RemoveAt(previous);
+                    TrayMenu.Items.RemoveAt(previous + _windowMenuStart);
                 }
             }
 
             if (previous != i)
             {
                 _windowMenus.Insert(i, menu);
-                TrayMenu.Items.Insert(i, menu.Item);
+                TrayMenu.Items.Insert(i + _windowMenuStart, menu.Item);
             }
             menu.Item.Text = SettingViewModel.GetWindowLabel(window.Settings, _windows);
         }
@@ -103,7 +124,10 @@ public sealed partial class NotifyIconControl : UserControl
     {
         if (_disposed) return;
         _menuHost?.Hide();
-        if (_windows.ActiveWindow is { } window) _windows.ShowWindow(window);
+        if (_windows.OpenWindows.Count > 1 && _windows.ActiveWindow is not { CanShowFromTray: true })
+            _windows.ShowWindowManagement();
+        else
+            _windows.ShowFromActivation();
     }
 
     [RelayCommand]

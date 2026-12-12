@@ -158,6 +158,7 @@ namespace WinExSpectrumTest.ViewModel
             {
                 if (SetProperty(ref _isDrawPlainSpectrum, value))
                 {
+                    OnPropertyChanged(nameof(SpectrumHidden));
                     if (_isInitialized)
                     {
                         _settings.IsDrawPlainSpectrum = value;
@@ -173,6 +174,7 @@ namespace WinExSpectrumTest.ViewModel
             {
                 if (SetProperty(ref _isDrawRoundSpectrum, value))
                 {
+                    OnPropertyChanged(nameof(SpectrumHidden));
                     if (_isInitialized)
                     {
                         _settings.IsDrawRoundSpectrum = value;
@@ -406,12 +408,12 @@ namespace WinExSpectrumTest.ViewModel
                     if (_isInitialized)
                     {
                         _owner.SwitchToEffect(value);
-                        _settings.VisualEffect = value;
                     }
                     OnPropertyChanged(nameof(VisualEffectIndex));
                     // Sonic 参数区仅在 Sonic 页激活时展示，避免误导
                     OnPropertyChanged(nameof(SonicSectionVisibility));
                     NotifySceneSelection();
+                    NotifyActiveEffect();
                 }
             }
         }
@@ -551,6 +553,7 @@ namespace WinExSpectrumTest.ViewModel
                 _dispatcher.TryEnqueue(OnReconstructionChanged);
                 return;
             }
+            UpdateDxrSupport();
             OnPropertyChanged(nameof(MachiAvailable));
             OnPropertyChanged(nameof(MachiRendererStatus));
             OnPropertyChanged(nameof(GpuXeSSAvailable));
@@ -771,6 +774,16 @@ namespace WinExSpectrumTest.ViewModel
                 _settingsSaveTimer.Stop();
                 _settingsSaveTimer.Start();
             }
+            if (!_applyingQuality && name is (nameof(AppSettings.RefreshRate) or nameof(AppSettings.GpuQuality) or
+                nameof(AppSettings.FoliaMachiGpuQualityOverride) or nameof(AppSettings.FoliaMachiGpuQuality) or
+                nameof(AppSettings.FoliaMachiSamplesPerPixel) or nameof(AppSettings.FoliaMachiMaxBounces)))
+                OnPropertyChanged(nameof(QualityIndex));
+            if (name is nameof(AppSettings.OnlineLyricsEnabled) or nameof(AppSettings.ShowLyricsTranslation))
+            {
+                _owner.FoliaPlayback.RefreshOptions();
+                OnPropertyChanged(name);
+                return;
+            }
             if (name is nameof(AppSettings.LyricsCacheEnabled) or nameof(AppSettings.LyricsCacheFolder))
             {
                 NotifyLyricsSettings();
@@ -779,6 +792,7 @@ namespace WinExSpectrumTest.ViewModel
             if (name == nameof(AppSettings.BottomSubtitleEnabled))
             {
                 OnPropertyChanged(nameof(BottomSubtitleEnabled));
+                OnPropertyChanged(nameof(SubtitleOff));
                 return;
             }
             if (name == nameof(AppSettings.SubtitleFontFamily))
@@ -881,7 +895,23 @@ namespace WinExSpectrumTest.ViewModel
                 OnPropertyChanged(nameof(IsRunningBackend));
                 return;
             }
-            ReloadSettings();
+            // Two-way bindings have already committed their value. Reload the full editor only
+            // when applying an external snapshot, never on each slider tick.
+            if (name == nameof(AppSettings.VisualEffect))
+            {
+                bool initialized = _isInitialized;
+                _isInitialized = false;
+                VisualEffect = _settings.VisualEffect;
+                _isInitialized = initialized;
+                NotifySceneSelection();
+                NotifyGpuQuality();
+            }
+            else if (name == nameof(AppSettings.AppStyle))
+            {
+                BackdropType = _settings.AppStyle;
+                IsColorPickerVisible = BackdropType == "CustomAcrylicStyle";
+            }
+            else OnPropertyChanged(name);
         }
 
         private void NotifyGpuQuality()
@@ -1082,6 +1112,7 @@ namespace WinExSpectrumTest.ViewModel
             }
             bool saved = await DataJsonService.ResetSettingAsync(_settings);
             if (_disposed || App.IsExiting) return;
+            ReloadSettings();
             ShowSettingsError(saved ? null : "WindowSaveError");
             // Changed 事件只刷新绑定值与渲染参数；效果宿主切换和窗口材质/主题需按默认值补发。
             _owner.SwitchToEffect(_settings.VisualEffect);

@@ -23,10 +23,37 @@
                     <controls:SettingsCard ContentAlignment="Left">
                         <HyperlinkButton
                             Content="GitHub"
-                            NavigateUri="https://github.com/Johnwikix/LightRhymes.git" />
+                            NavigateUri="https://github.com/Johnwikix/LightRhymes" />
                     </controls:SettingsCard>
                 </controls:SettingsExpander.Items>
             </controls:SettingsExpander>
+            <controls:SettingsCard x:Uid="AboutSupport">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Uid="BuyApp" Style="{StaticResource AccentButtonStyle}"
+                            Visibility="{x:Bind ViewModel.ShowPurchase, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.PurchaseCommand}" />
+                    <Button x:Uid="CheckLicense" IsEnabled="{x:Bind ViewModel.Idle, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.RefreshCommand}" />
+                </StackPanel>
+            </controls:SettingsCard>
+            <TextBlock Text="{x:Bind ViewModel.LicenseText, Mode=OneWay}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock Text="{x:Bind ViewModel.Feedback, Mode=OneWay}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <controls:SettingsCard x:Uid="AboutHome">
+                <HyperlinkButton x:Uid="VisitLink" NavigateUri="https://johnwikix.github.io/sincerus-lightrhymes/lightrhymes" />
+            </controls:SettingsCard>
+            <controls:SettingsCard x:Uid="AboutGuide">
+                <HyperlinkButton x:Uid="VisitLink" NavigateUri="https://johnwikix.github.io/sincerus-lightrhymes/guide/lightrhymes" />
+            </controls:SettingsCard>
+            <controls:SettingsCard x:Uid="AboutFaq">
+                <HyperlinkButton x:Uid="VisitLink" NavigateUri="https://johnwikix.github.io/sincerus-lightrhymes/faq/lightrhymes" />
+            </controls:SettingsCard>
+            <controls:SettingsCard x:Uid="AboutFeedback">
+                <HyperlinkButton x:Uid="VisitLink" NavigateUri="https://github.com/Johnwikix/LightRhymes/issues" />
+            </controls:SettingsCard>
+            <controls:SettingsCard x:Uid="AboutDiagnostics">
+                <Button x:Uid="CopyDiagnostics" Command="{x:Bind ViewModel.CopyDiagnosticsCommand}" />
+            </controls:SettingsCard>
+            <controls:SettingsCard x:Uid="AboutPrivacy" />
             <TextBlock
                 x:Uid="MusicPlayer"
                 AutomationProperties.HeadingLevel="Level2"

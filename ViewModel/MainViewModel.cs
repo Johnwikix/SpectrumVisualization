@@ -41,7 +41,10 @@ public partial class MainViewModel : ObservableObject
         get => _isFullScreen;
         internal set
         {
-            if (SetProperty(ref _isFullScreen, value)) OnPropertyChanged(nameof(FullScreenGlyph));
+            if (!SetProperty(ref _isFullScreen, value)) return;
+            OnPropertyChanged(nameof(FullScreenGlyph));
+            MinimizeCommand.NotifyCanExecuteChanged();
+            ToggleMaximizeCommand.NotifyCanExecuteChanged();
         }
     }
 
@@ -78,10 +81,12 @@ public partial class MainViewModel : ObservableObject
         _owner.Settings.Changed -= OnSettingsChanged;
     }
 
-    [RelayCommand]
+    private bool CanUseWindowControls => !IsFullScreen;
+
+    [RelayCommand(CanExecute = nameof(CanUseWindowControls))]
     private void Minimize() => _owner.MinimizeWindow();
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanUseWindowControls))]
     private void ToggleMaximize() => _owner.ToggleMaximize();
 
     [RelayCommand]

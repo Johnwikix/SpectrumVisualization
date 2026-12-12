@@ -27,7 +27,7 @@ public sealed partial class MainWindow
         if (App.IsExiting || _closing || _changingWallpaper || enabled == Settings.WallpaperEnabled) return;
         if (enabled && GetWallpaperTarget() is { } target && !_windows.CanUseWallpaperDisplay(this, target))
         {
-            ShowWallpaperError();
+            _windows.ResolveWallpaperConflict(this, target);
             return;
         }
 
@@ -46,7 +46,10 @@ public sealed partial class MainWindow
         RememberWindowPlacement();
         _windows.SaveWindowSettings(this);
         if (!Settings.WallpaperEnabled) _windows.OnWallpaperDisabled();
+        else if (enabled && _wallpaperHost is not null) _windows.ShowTrayHint(true);
     }
+
+    internal VisualizerDisplay? WallpaperTarget => GetWallpaperTarget();
 
     private VisualizerDisplay? GetWallpaperTarget()
     {
@@ -245,11 +248,15 @@ public sealed partial class MainWindow
 
     private void WallpaperVisibilityTimer_Tick(DispatcherQueueTimer sender, object args)
     {
-        if (!_closing && !_changingWallpaper) UpdateWallpaperRendering();
+        if (!_closing && !_changingWallpaper && !_policyPaused) UpdateWallpaperRendering();
     }
 
-    private void UpdateWallpaperRendering() => MyCanvas.SetRenderingSuspended(_wallpaperHost is not null &&
-        _wallpaperOcclusion?.IsFullyCovered() == true);
+    private void UpdateWallpaperRendering()
+    {
+        bool suspended = IsPaused;
+        MyCanvas.SetRenderingSuspended(_wallpaperHost is not null && _wallpaperOcclusion?.IsFullyCovered() == true);
+        if (suspended != IsPaused) _windows.RefreshMachiLocation();
+    }
 
     private void UpdateWallpaperBottomInset(VisualizerDisplay? display)
     {
@@ -266,8 +273,11 @@ public sealed partial class MainWindow
         {
             _wallpaperHost.Refresh(display.Bounds);
             UpdateWallpaperBottomInset(display);
-            UpdateSurfaceBackdrop(immediate: true);
-            UpdateWallpaperRendering();
+            if (!_policyPaused)
+            {
+                UpdateSurfaceBackdrop(immediate: true);
+                UpdateWallpaperRendering();
+            }
         }
         catch (Exception error)
         {

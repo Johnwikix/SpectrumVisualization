@@ -199,7 +199,7 @@
     <value>Effect Pages</value>
   </data>
   <data name="EffectPageSelect.Header" xml:space="preserve">
-    <value>Active Effect Page</value>
+    <value>Current effect</value>
   </data>
   <data name="SonicTheme.Header" xml:space="preserve">
     <value>Color Theme</value>
@@ -258,8 +258,8 @@
   <data name="WindowMoveError" xml:space="preserve"><value>This window could not move to the selected display.</value></data>
   <data name="WindowCreateError" xml:space="preserve"><value>Could not create a visualizer window.</value></data>
   <data name="WindowCloseError" xml:space="preserve"><value>Could not close this visualizer window.</value></data>
-  <data name="WindowCloseDialogTitle" xml:space="preserve"><value>Close this visualizer?</value></data>
-  <data name="WindowCloseDialogConfirm" xml:space="preserve"><value>Close window</value></data>
+  <data name="WindowCloseDialogTitle" xml:space="preserve"><value>Remove window from startup?</value></data>
+  <data name="WindowCloseDialogConfirm" xml:space="preserve"><value>Remove window</value></data>
   <data name="TrayCreateWindowItem.Text" xml:space="preserve"><value>New window</value></data>
   <data name="TrayCreateWindow" xml:space="preserve"><value>New window</value></data>
   <data name="TrayShowWindow" xml:space="preserve"><value>Show window</value></data>
@@ -295,7 +295,7 @@
     <value>Wallpaper mode unavailable</value>
   </data>
   <data name="WallpaperErrorMessage" xml:space="preserve">
-    <value>Could not switch wallpaper mode. Try again from the tray later.</value>
+    <value>Could not connect to the desktop. Check your display or retry in Manage windows.</value>
   </data>
   <data name="AuroraEffectName" xml:space="preserve"><value>Aurora Ring</value></data>
   <data name="SonicEffectName" xml:space="preserve"><value>Sonic Topography</value></data>
@@ -360,7 +360,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="ResetSettings.Description" xml:space="preserve"><value>Restore visualizer settings for this window and turn off its wallpaper mode.</value></data>
   <data name="ResetSettingsButton.Content" xml:space="preserve"><value>Reset</value></data>
   <data name="ResetSettingsDialogTitle" xml:space="preserve"><value>Reset settings for {0}?</value></data>
-  <data name="ResetSettingsDialogMessage" xml:space="preserve"><value>Restore default visualizer settings while keeping the window name, position, and preferred display.</value></data>
+  <data name="ResetSettingsDialogMessage" xml:space="preserve"><value>Restore this window’s defaults and leave wallpaper mode. Keep its name, position, preferred display, online matching preference and track corrections.</value></data>
   <data name="ResetSettingsDialogConfirm" xml:space="preserve"><value>Reset</value></data>
   <data name="ResetSettingsDialogCancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="GpuSettingsScope.Text" xml:space="preserve"><value>GPU quality applies to effects drawn directly to the swap chain, including Sonic Topography, Folia, and Rayscape. Rayscape can override anti-aliasing, the DLSS model preset, and render scale in its own settings.</value></data>
@@ -390,7 +390,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaFontWeight.Header" xml:space="preserve"><value>Font weight</value></data>
   <data name="FoliaFontWeight.Description" xml:space="preserve"><value>100 is thin; 900 is black.</value></data>
   <data name="FoliaLyricsSource.Header" xml:space="preserve"><value>Song lyrics</value></data>
-  <data name="FoliaLyricsSource.Description" xml:space="preserve"><value>Read lyrics using Sincerus settings, with LightRhymes cache and online matching as fallbacks.</value></data>
+  <data name="FoliaLyricsSource.Description" xml:space="preserve"><value>Imported lyrics and lyrics from Sincerus take priority. Other sources use the options below.</value></data>
   <data name="FoliaRetry.Content" xml:space="preserve"><value>Match again</value></data>
   <data name="FoliaStatuswaiting" xml:space="preserve"><value>Waiting for a song. Enable system media information in your player.</value></data>
   <data name="FoliaStatusloading" xml:space="preserve"><value>Finding matching lyrics…</value></data>
@@ -705,10 +705,10 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="WindowManagementBackground.Header" xml:space="preserve"><value>Run in background</value></data>
   <data name="WindowManagementBackground.Description" xml:space="preserve"><value>Hide the widget in the tray when its close button is pressed.</value></data>
   <data name="WindowManagementBackgroundToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Run in background</value></data>
-  <data name="WindowManagementClose.Header" xml:space="preserve"><value>Close window</value></data>
+  <data name="WindowManagementClose.Header" xml:space="preserve"><value>Remove window</value></data>
   <data name="WindowManagementClose.Description" xml:space="preserve"><value>Available when at least two visualizer windows are open.</value></data>
-  <data name="WindowManagementCloseButton.Content" xml:space="preserve"><value>Close window</value></data>
-  <data name="WindowManagementCloseConfirm" xml:space="preserve"><value>“{0}” will close and be removed from the startup session.</value></data>
+  <data name="WindowManagementCloseButton.Content" xml:space="preserve"><value>Remove window</value></data>
+  <data name="WindowManagementCloseConfirm" xml:space="preserve"><value>“{0}” will close and be removed from startup. You can restore it in Manage windows.</value></data>
   <data name="WindowManagementShow" xml:space="preserve"><value>Show widget</value></data>
   <data name="WindowManagementHide" xml:space="preserve"><value>Hide widget</value></data>
   <data name="WindowManagementUseWidget" xml:space="preserve"><value>Switch to widget</value></data>
@@ -724,4 +724,216 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="WindowManagementVisibilityError" xml:space="preserve"><value>Could not change widget visibility.</value></data>
   <data name="WindowManagementWallpaperError" xml:space="preserve"><value>Could not change wallpaper mode.</value></data>
   <data name="WindowManagementLockError" xml:space="preserve"><value>Could not change widget lock.</value></data>
+  <data name="AboutSupport.Header" xml:space="preserve"><value>Support LightRhymes</value></data>
+  <data name="AboutSupport.Description" xml:space="preserve"><value>The unlimited free trial includes all features. Buying supports development. Quality, features and updates are identical.</value></data>
+  <data name="BuyApp.Content" xml:space="preserve"><value>Buy to support</value></data>
+  <data name="CheckLicense.Content" xml:space="preserve"><value>Refresh license</value></data>
+  <data name="LicenseChecking" xml:space="preserve"><value>Checking your Microsoft Store license…</value></data>
+  <data name="LicenseOwned" xml:space="preserve"><value>Full license active. Thank you for your support!</value></data>
+  <data name="LicenseTrial" xml:space="preserve"><value>You can keep using all features for free.</value></data>
+  <data name="LicenseUnknown" xml:space="preserve"><value>Store license unavailable. All features remain available. If you already purchased, refresh your license.</value></data>
+  <data name="PurchaseComplete" xml:space="preserve"><value>The Store confirmed ownership. License sync may take a moment.</value></data>
+  <data name="PurchaseCancelled" xml:space="preserve"><value>Purchase not completed. You can keep using the app for free.</value></data>
+  <data name="PurchaseFailed" xml:space="preserve"><value>Purchase failed. Check your Store sign-in and connection, then retry.</value></data>
+  <data name="AboutHome.Header" xml:space="preserve"><value>LightRhymes website</value></data>
+  <data name="AboutGuide.Header" xml:space="preserve"><value>User guide</value></data>
+  <data name="AboutFaq.Header" xml:space="preserve"><value>Frequently asked questions</value></data>
+  <data name="AboutFeedback.Header" xml:space="preserve"><value>Report an issue on GitHub</value></data>
+  <data name="VisitLink.Content" xml:space="preserve"><value>Open ↗</value></data>
+  <data name="AboutDiagnostics.Header" xml:space="preserve"><value>Diagnostics summary</value></data>
+  <data name="AboutDiagnostics.Description" xml:space="preserve"><value>Copies versions, effects, render and capture status. Excludes tracks, paths and coordinates.</value></data>
+  <data name="CopyDiagnostics.Content" xml:space="preserve"><value>Copy summary</value></data>
+  <data name="DiagnosticsCopied" xml:space="preserve"><value>Diagnostics copied.</value></data>
+  <data name="DiagnosticsFailed" xml:space="preserve"><value>Could not copy. Try again.</value></data>
+  <data name="AboutPrivacy.Header" xml:space="preserve"><value>Privacy</value></data>
+  <data name="AboutPrivacy.Description" xml:space="preserve"><value>Audio is analyzed locally. Online matching sends song details such as title and artist to lyrics providers. Manage matching, caching and precise location in General for each window.</value></data>
+  <data name="CustomMint.Content" xml:space="preserve"><value>Fresh mint</value></data>
+  <data name="CustomCopper.Content" xml:space="preserve"><value>Copper forge</value></data>
+  <data name="CustomCherry.Content" xml:space="preserve"><value>Cherry blossom</value></data>
+  <data name="CustomLavender.Content" xml:space="preserve"><value>Lavender dream</value></data>
+  <data name="CustomTeal.Content" xml:space="preserve"><value>Teal depths</value></data>
+  <data name="CustomMono.Content" xml:space="preserve"><value>Monochrome</value></data>
+  <data name="CustomNeon.Content" xml:space="preserve"><value>Neon Tokyo</value></data>
+  <data name="CustomCoral.Content" xml:space="preserve"><value>Coral mirage</value></data>
+  <data name="CustomCrimson.Content" xml:space="preserve"><value>Crimson sunset</value></data>
+  <data name="CustomEmber.Content" xml:space="preserve"><value>Ember fire</value></data>
+  <data name="CustomGolden.Content" xml:space="preserve"><value>Golden hour</value></data>
+  <data name="CustomForest.Content" xml:space="preserve"><value>Cyber forest</value></data>
+  <data name="CustomArctic.Content" xml:space="preserve"><value>Arctic aurora</value></data>
+  <data name="CustomOcean.Content" xml:space="preserve"><value>Deep ocean</value></data>
+  <data name="CustomNocturnal.Content" xml:space="preserve"><value>Nocturnal</value></data>
+  <data name="CustomZoom.Content" xml:space="preserve"><value>Zoom</value></data>
+  <data name="CustomFlip.Content" xml:space="preserve"><value>Flip</value></data>
+  <data name="CustomMotionBlur.Content" xml:space="preserve"><value>Motion blur</value></data>
+  <data name="CustomElastic.Content" xml:space="preserve"><value>Bounce</value></data>
+  <data name="CustomBlur.Content" xml:space="preserve"><value>Blur</value></data>
+  <data name="CustomWipe.Content" xml:space="preserve"><value>Wipe</value></data>
+  <data name="CustomCharacterFade.Content" xml:space="preserve"><value>Character fade</value></data>
+  <data name="CustomCharacterScale.Content" xml:space="preserve"><value>Character scale</value></data>
+  <data name="CustomFade.Content" xml:space="preserve"><value>Default fade</value></data>
+  <data name="CustomTrackAnimationPicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Track text animation</value></data>
+  <data name="CustomTrackAnimation.Header" xml:space="preserve"><value>Track text animation</value></data>
+  <data name="CustomTrackAnimation.Description" xml:space="preserve"><value>Animate title and artist changes while retaining text shadows.</value></data>
+  <data name="CustomCircle.Header" xml:space="preserve"><value>Circular spectrum and track info</value></data>
+  <data name="CustomStraight.Header" xml:space="preserve"><value>Linear spectrum</value></data>
+  <data name="CustomCoverPulseToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Pulse cover to music</value></data>
+  <data name="CustomCoverPulse.Header" xml:space="preserve"><value>Pulse cover to music</value></data>
+  <data name="CustomOpacity.Text" xml:space="preserve"><value>Opacity</value></data>
+  <data name="CustomCustomAcrylic.Content" xml:space="preserve"><value>Custom acrylic</value></data>
+  <data name="CustomClearAcrylic.Content" xml:space="preserve"><value>Transparent acrylic</value></data>
+  <data name="CustomAcrylic.Content" xml:space="preserve"><value>Acrylic</value></data>
+  <data name="CustomMica.Content" xml:space="preserve"><value>Mica</value></data>
+  <data name="CustomTransparent.Content" xml:space="preserve"><value>Transparent</value></data>
+  <data name="MoreButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>More window actions</value></data>
+  <data name="CompactWallpaper.Text" xml:space="preserve"><value>Use as wallpaper</value></data>
+  <data name="CompactFull.Text" xml:space="preserve"><value>Toggle full screen</value></data>
+  <data name="CompactMin.Text" xml:space="preserve"><value>Minimize</value></data>
+  <data name="CompactMax.Text" xml:space="preserve"><value>Maximize or restore</value></data>
+  <data name="ReplaceWallpaperTitle" xml:space="preserve"><value>Replace wallpaper?</value></data>
+  <data name="ReplaceWallpaperText" xml:space="preserve"><value>{0} is using “{1}”. Replacing it restores that wallpaper as a widget. You can also cancel and choose another display in Manage windows.</value></data>
+  <data name="ReplaceWallpaper" xml:space="preserve"><value>Replace wallpaper</value></data>
+  <data name="WallpaperHint" xml:space="preserve"><value>Wallpaper enabled. Click the tray icon for settings or right-click to restore the widget.</value></data>
+  <data name="HiddenHint" xml:space="preserve"><value>Window hidden. Click the tray icon to restore or right-click to manage windows or exit.</value></data>
+  <data name="PauseAll.Text" xml:space="preserve"><value>Pause all</value></data>
+  <data name="EcoMode.Text" xml:space="preserve"><value>Save power (30 FPS limit)</value></data>
+  <data name="DemoMode.Text" xml:space="preserve"><value>Offline demo (all windows)</value></data>
+  <data name="GlobalKeys.Text" xml:space="preserve"><value>Hotkeys · Ctrl+Alt+P pause / Ctrl+Alt+W wallpaper</value></data>
+  <data name="ShortcutConflict" xml:space="preserve"><value>Shortcut unavailable. Global shortcuts are off.</value></data>
+  <data name="ManualReady" xml:space="preserve"><value>Lyrics ready · Manual selection</value></data>
+  <data name="DxrRestored" xml:space="preserve"><value>DXR is unavailable. Use another effect. Your Rayscape settings are preserved.</value></data>
+  <data name="CapturePaused" xml:space="preserve"><value>Window paused</value></data>
+  <data name="CaptureUnused" xml:space="preserve"><value>Audio response off for this effect</value></data>
+  <data name="CaptureDemo" xml:space="preserve"><value>Using synthetic input and sample lyrics</value></data>
+  <data name="CaptureRetrying" xml:space="preserve"><value>Device unavailable. Reconnecting…</value></data>
+  <data name="CaptureStarting" xml:space="preserve"><value>Connecting to audio device…</value></data>
+  <data name="CaptureQuiet" xml:space="preserve"><value>Connected. Waiting for audio</value></data>
+  <data name="CaptureActive" xml:space="preserve"><value>Capturing</value></data>
+  <data name="NoMedia" xml:space="preserve"><value>Waiting for player metadata</value></data>
+  <data name="StartupOn" xml:space="preserve"><value>Enabled</value></data>
+  <data name="StartupOff" xml:space="preserve"><value>Disabled</value></data>
+  <data name="StartupManaged" xml:space="preserve"><value>Managed by Windows startup settings</value></data>
+  <data name="StartupUnavailable" xml:space="preserve"><value>Requires an installed app package</value></data>
+  <data name="CaptureCard.Header" xml:space="preserve"><value>Audio status</value></data>
+  <data name="CaptureCard.Description" xml:space="preserve"><value>All windows share the output device. The system default is used after restart.</value></data>
+  <data name="ChooseOutput.Content" xml:space="preserve"><value>Output device</value></data>
+  <data name="Reconnect.Content" xml:space="preserve"><value>Reconnect</value></data>
+  <data name="MediaChoice.Header" xml:space="preserve"><value>Media source</value></data>
+  <data name="MediaChoice.Description" xml:space="preserve"><value>Pin or ignore one player for all windows until restart.</value></data>
+  <data name="PickSource.Content" xml:space="preserve"><value>Select source</value></data>
+  <data name="DemoCard.Header" xml:space="preserve"><value>Offline demo</value></data>
+  <data name="DemoCard.Description" xml:space="preserve"><value>Use simulated input and sample lyrics in all windows without playing sound. Exit from the tray.</value></data>
+  <data name="DemoSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Offline demo</value></data>
+  <data name="OnlineLyricsEnabled.Header" xml:space="preserve"><value>Match lyrics online</value></data>
+  <data name="OnlineLyricsEnabled.Description" xml:space="preserve"><value>Send track details such as title and artist to QQ Music, Kugou, NetEase or LRCLIB. Turn off for local sources only in this window.</value></data>
+  <data name="ShowLyricsTranslation.Header" xml:space="preserve"><value>Show translations</value></data>
+  <data name="OffsetCard.Header" xml:space="preserve"><value>Timing for this track (seconds)</value></data>
+  <data name="OffsetCard.Description" xml:space="preserve"><value>Positive delays lyrics. Negative advances them. Saved by track and window.</value></data>
+  <data name="MatchCard.Header" xml:space="preserve"><value>Lyrics for this track</value></data>
+  <data name="MatchCard.Description" xml:space="preserve"><value>Pick a source or import text lyrics (LRC, QRC, TTML, KRC). The choice applies only to this track in this window.</value></data>
+  <data name="PickLyrics.Content" xml:space="preserve"><value>Choose match</value></data>
+  <data name="ImportLyrics.Content" xml:space="preserve"><value>Import</value></data>
+  <data name="AutomaticLyrics.Content" xml:space="preserve"><value>Use automatic</value></data>
+  <data name="CacheActions.Header" xml:space="preserve"><value>Manage lyrics cache</value></data>
+  <data name="OpenCache.Content" xml:space="preserve"><value>Open folder</value></data>
+  <data name="ClearCache.Content" xml:space="preserve"><value>Clear cache</value></data>
+  <data name="QualityPreset.Header" xml:space="preserve"><value>Quality preset</value></data>
+  <data name="QualityPreset.Description" xml:space="preserve"><value>Sets the frame limit, scale and ray tracing samples. Custom keeps current values for tuning.</value></data>
+  <data name="QualityEco.Content" xml:space="preserve"><value>Power saver</value></data>
+  <data name="QualityBalanced.Content" xml:space="preserve"><value>Balanced</value></data>
+  <data name="QualityHigh.Content" xml:space="preserve"><value>High quality</value></data>
+  <data name="QualityCustom.Content" xml:space="preserve"><value>Custom</value></data>
+  <data name="ReduceWhenSilent.Header" xml:space="preserve"><value>Limit to 30 FPS after 15 seconds of silence</value></data>
+  <data name="ReduceOnBattery.Header" xml:space="preserve"><value>Limit to 30 FPS on battery</value></data>
+  <data name="PauseWhenCovered.Header" xml:space="preserve"><value>Pause widget when another app fills the screen</value></data>
+  <data name="AdvancedRendering.Header" xml:space="preserve"><value>Advanced rendering</value></data>
+  <data name="StartupCard.Header" xml:space="preserve"><value>Start LightRhymes at sign-in</value></data>
+  <data name="ChangeStartup.Content" xml:space="preserve"><value>Toggle startup</value></data>
+  <data name="AppliedEffect.Header" xml:space="preserve"><value>Current effect</value></data>
+  <data name="ApplyEffect.Content" xml:space="preserve"><value>Use this effect</value></data>
+  <data name="UsingEffect.Text" xml:space="preserve"><value>✓ Active</value></data>
+  <data name="EnableSubtitles.Content" xml:space="preserve"><value>Bottom subtitles off · Go to General</value></data>
+  <data name="FindSetting.PlaceholderText" xml:space="preserve"><value>Find settings, lyrics, quality…</value></data>
+  <data name="FindSetting.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Find settings</value></data>
+  <data name="SearchEffects" xml:space="preserve"><value>Scene · Visual effect</value></data>
+  <data name="SearchAudio" xml:space="preserve"><value>Audio · Volume · Player · Demo</value></data>
+  <data name="SearchSubtitle" xml:space="preserve"><value>Subtitles · Font · Size</value></data>
+  <data name="SearchLyrics" xml:space="preserve"><value>Lyrics · Offset · Cache · Match</value></data>
+  <data name="SearchAppearance" xml:space="preserve"><value>Appearance · Material · Opacity · Blur</value></data>
+  <data name="SearchQuality" xml:space="preserve"><value>Quality · Frame rate · VSync · Power</value></data>
+  <data name="SearchHdr" xml:space="preserve"><value>HDR · White point · Brightness</value></data>
+  <data name="SearchAdvanced" xml:space="preserve"><value>Advanced · Startup · Logs · Shaders · Reset</value></data>
+  <data name="ApplyChoice" xml:space="preserve"><value>Confirm</value></data>
+  <data name="ActionFailed" xml:space="preserve"><value>Operation failed</value></data>
+  <data name="ActionRetry" xml:space="preserve"><value>Check the device or file and try again.</value></data>
+  <data name="SystemDefault" xml:space="preserve"><value>Use system default</value></data>
+  <data name="OutputTitle" xml:space="preserve"><value>Choose audio output</value></data>
+  <data name="SourceTitle" xml:space="preserve"><value>Choose player</value></data>
+  <data name="SourceAuto" xml:space="preserve"><value>Automatic</value></data>
+  <data name="PinSource" xml:space="preserve"><value>Pin · </value></data>
+  <data name="IgnoreSource" xml:space="preserve"><value>Ignore · </value></data>
+  <data name="MatchTitle" xml:space="preserve"><value>Choose lyrics for this track</value></data>
+  <data name="NoMatches" xml:space="preserve"><value>No results. Check the network, track details and player settings.</value></data>
+  <data name="ResetTrack" xml:space="preserve"><value>Remove this track’s manual selection for this window and use automatic matching?</value></data>
+  <data name="ClearTitle" xml:space="preserve"><value>Clear lyrics cache</value></data>
+  <data name="ClearText" xml:space="preserve"><value>Clear LightRhymes network lyrics in this folder? This also affects other windows sharing it.</value></data>
+  <data name="ClearedCount" xml:space="preserve"><value>Cleared {0} entries.</value></data>
+  <data name="WindowActions.Content" xml:space="preserve"><value>More</value></data>
+  <data name="DuplicateWindow.Text" xml:space="preserve"><value>Duplicate selected window as widget</value></data>
+  <data name="RestoreWindow.Text" xml:space="preserve"><value>Restore last removed window as widget</value></data>
+  <data name="WindowRestoreError" xml:space="preserve"><value>No removed window is available or its settings could not be restored.</value></data>
+  <data name="WelcomeDialog.Title" xml:space="preserve"><value>Choose your first scene</value></data>
+  <data name="WelcomeDialog.PrimaryButtonText" xml:space="preserve"><value>Use widget</value></data>
+  <data name="WelcomeDialog.SecondaryButtonText" xml:space="preserve"><value>Set wallpaper</value></data>
+  <data name="WelcomeDialog.CloseButtonText" xml:space="preserve"><value>Skip</value></data>
+  <data name="WelcomeAurora.Text" xml:space="preserve"><value>Aurora Ring · Spectrum</value></data>
+  <data name="WelcomeSonic.Text" xml:space="preserve"><value>Sonic · Sound terrain</value></data>
+  <data name="WelcomeFolia.Text" xml:space="preserve"><value>Folia · Live lyrics</value></data>
+  <data name="WelcomeRayscape.Text" xml:space="preserve"><value>Rayscape · Requires DXR</value></data>
+  <data name="WelcomeDemo.Content" xml:space="preserve"><value>Try demo beats and lyrics without playing music</value></data>
+  <data name="WelcomeTips.Text" xml:space="preserve"><value>Play music to animate the scene. Hover at the top or press Ctrl+, for settings. Ctrl+←/→ changes effects. F enters full screen and Esc exits it. Turn off wallpaper or demo from the system tray.</value></data>
+  <data name="WelcomeGuide.Content" xml:space="preserve"><value>Open the user guide</value></data>
+  <data name="SearchPresets" xml:space="preserve"><value>Presets · Favorites · Import · Export · Copy</value></data>
+  <data name="ScenePresets.Header" xml:space="preserve"><value>Scene presets</value></data>
+  <data name="ScenePresets.Description" xml:space="preserve"><value>Only the selected effect’s settings change. Save your current look first if needed.</value></data>
+  <data name="BrowseScenes.Content" xml:space="preserve"><value>Browse presets</value></data>
+  <data name="MyScenes.Header" xml:space="preserve"><value>My presets</value></data>
+  <data name="SaveScene.Content" xml:space="preserve"><value>Save current</value></data>
+  <data name="Favorites.Content" xml:space="preserve"><value>Favorites</value></data>
+  <data name="ShareScene.Header" xml:space="preserve"><value>Preset file</value></data>
+  <data name="ExportScene.Content" xml:space="preserve"><value>Export</value></data>
+  <data name="ImportScene.Content" xml:space="preserve"><value>Import</value></data>
+  <data name="CopyScene.Header" xml:space="preserve"><value>Apply current effect to another window</value></data>
+  <data name="ApplyToWindow.Content" xml:space="preserve"><value>Select window</value></data>
+  <data name="ResetScene.Header" xml:space="preserve"><value>Reset only the current effect</value></data>
+  <data name="ResetSceneButton.Content" xml:space="preserve"><value>Reset</value></data>
+  <data name="ResetSceneTitle" xml:space="preserve"><value>Reset this effect to defaults?</value></data>
+  <data name="WindowChoice" xml:space="preserve"><value>Choose the window to update</value></data>
+  <data name="NoOtherWindow" xml:space="preserve"><value>Create another window from window management or the tray first.</value></data>
+  <data name="SceneTitle" xml:space="preserve"><value>Apply a scene preset</value></data>
+  <data name="NameScene" xml:space="preserve"><value>Name this preset</value></data>
+  <data name="FavoriteTitle" xml:space="preserve"><value>Favorites</value></data>
+  <data name="NoFavorites" xml:space="preserve"><value>No favorites yet. Choose Save current to add your first preset.</value></data>
+  <data name="RemoveScene" xml:space="preserve"><value>Remove favorite</value></data>
+  <data name="BuiltInScene0" xml:space="preserve"><value>Late night radio · Aurora Ring</value></data>
+  <data name="BuiltInScene1" xml:space="preserve"><value>Minimal desktop · Sonic</value></data>
+  <data name="BuiltInScene2" xml:space="preserve"><value>Immersive stage · Folia</value></data>
+  <data name="BuiltInScene3" xml:space="preserve"><value>Monochrome cinema · Folia</value></data>
+  <data name="BuiltInScene4" xml:space="preserve"><value>Rainy neon · Rayscape (DXR)</value></data>
+  <data name="BuiltInScene5" xml:space="preserve"><value>Sunset at sea · Rayscape (DXR)</value></data>
+  <data name="WelcomeOnline.Text" xml:space="preserve"><value>Send song title, artist and album to lyrics providers for matching. You can change this in General.</value></data>
+  <data name="NoSpectrum.Message" xml:space="preserve"><value>Both spectrum styles are off. The cover and track details are hidden too.</value></data>
+  <data name="RestoreSpectrum.Content" xml:space="preserve"><value>Show the ring</value></data>
+  <data name="SearchCache" xml:space="preserve"><value>Lyrics cache · Folder · Clear</value></data>
+  <data name="SearchLocation" xml:space="preserve"><value>Privacy · Precise location</value></data>
+  <data name="SearchTray" xml:space="preserve"><value>Background · Tray · Close window</value></data>
+  <data name="SearchSpectrum" xml:space="preserve"><value>Aurora Ring · Linear and circular spectrum</value></data>
+  <data name="SearchRotation" xml:space="preserve"><value>Aurora Ring · Rotation · Cover pulse</value></data>
+  <data name="SearchSonic" xml:space="preserve"><value>Sonic · Theme · Grid · Ripples · Meteors</value></data>
+  <data name="SearchFoliaTheme" xml:space="preserve"><value>Folia · Colors · Theme</value></data>
+  <data name="SearchEnvironment" xml:space="preserve"><value>Rayscape · Scene · Time of day · Weather</value></data>
+  <data name="SearchBoard" xml:space="preserve"><value>Rayscape · Board lyrics · Font</value></data>
+  <data name="SearchCamera" xml:space="preserve"><value>Rayscape · Camera · Focus · Depth of field · Neon</value></data>
+  <data name="SearchDxr" xml:space="preserve"><value>Ray tracing · DXR · Denoiser · Sampling · Bounces</value></data>
+  <data name="SearchRendering" xml:space="preserve"><value>Anti-aliasing · Render scale · DLSS · FSR · XeSS</value></data>
+  <data name="SearchFoliaMotion" xml:space="preserve"><value>Folia · Audio response · Camera motion</value></data>
 </root>

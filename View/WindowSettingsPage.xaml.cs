@@ -33,6 +33,7 @@ public sealed partial class WindowSettingsPage : UserControl
         }
         SectionSelector.SelectedItem = selected;
         Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
         SectionSelector.SelectionChanged += OnSectionSelectionChanged;
     }
 
@@ -45,12 +46,14 @@ public sealed partial class WindowSettingsPage : UserControl
     {
         Loaded -= OnLoaded;
         ShowSelectedSection();
+        BeginMonitoring();
     }
 
     private void OnSectionSelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         CommitPendingInput();
         ShowSelectedSection();
+        BeginMonitoring();
         _owner.RefreshMachiLocation();
     }
 
@@ -89,7 +92,10 @@ public sealed partial class WindowSettingsPage : UserControl
     internal void Disconnect()
     {
         Loaded -= OnLoaded;
+        Unloaded -= OnUnloaded;
+        StopMonitoring();
         SectionSelector.SelectionChanged -= OnSectionSelectionChanged;
+        Target.FoliaPlayback.CancelChoices();
         ViewModel = null;
         if (_dialog is { } dialog)
         {

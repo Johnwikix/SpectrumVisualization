@@ -39,6 +39,7 @@
     <Content Include="External\Folia\LICENSE;External\Folia\Paper-LICENSE.txt;External\Folia\Earcut-LICENSE.txt;External\Folia\Zilux2-LICENSE.txt;External\Folia\NOTICE.md;External\Folia\Machi\README.md;External\Lyricify.Lyrics.Helper\LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="doc\pic\aurora-ring.jpg;doc\pic\sonic-topography.jpg;doc\pic\folia-diorama.jpg;doc\pic\rayscape-cruise-night.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\SplashScreen.scale-200.png" />
     <EmbeddedResource Include="External\FXAA\Fxaa3_11.h" LogicalName="Spectrum.Fxaa3_11.h" />
     <Content Include="External\FXAA\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

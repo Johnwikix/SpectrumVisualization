@@ -24,6 +24,12 @@ namespace WinExSpectrumTest.Model
         internal MainWindowPlacement? MainWindowPlacement { get; set; }
 
         public FoliaThemeSettings FoliaTheme { get; set; } = FoliaThemeSettings.Default;
+        public System.Collections.Generic.Dictionary<string, int> SongOffsets { get; set; } = [];
+        public bool OnlineLyricsEnabled { get; set; } = true;
+        public bool ShowLyricsTranslation { get; set; } = true;
+        public bool ReduceWhenSilent { get; set; } = false;
+        public bool ReduceOnBattery { get; set; } = false;
+        public bool PauseWhenCovered { get; set; } = false;
         public bool LyricsCacheEnabled { get; set; } = true;
         public string LyricsCacheFolder { get; set; } = "";
         public bool BottomSubtitleEnabled { get; set; } = true;

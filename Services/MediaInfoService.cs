@@ -26,6 +26,26 @@ namespace WinExSpectrumTest.Services
         // 空枚举需连续两次（间隔 500ms）才认定"真的没有会话"——WinRT 在会话增删
         // 瞬间可能短暂返回空列表，单次就清空并解绑会让文字永久消失
         private int _emptyEnumerations;
+        private sealed record SourceChoice(string? Pinned, string? Ignored);
+        private volatile SourceChoice _choice = new(null, null);
+        private volatile string[] _sources = [];
+        private Task? _selection;
+        internal string[] Sources => _sources;
+        internal string? PinnedSource => _choice.Pinned;
+        internal string? IgnoredSource => _choice.Ignored;
+
+        internal void SelectSource(string? source, bool ignore = false)
+        {
+            lock (_snapshotGate)
+            {
+                if (_stopping) return;
+                _choice = ignore ? new(null, source) : new(source, null);
+                Interlocked.Exchange(ref _emptyEnumerations, 2);
+                var update = Task.Run(UpdateSessionAsync);
+                _selection = _selection is { IsCompleted: false } pending ? Task.WhenAll(pending, update) : update;
+            }
+        }
+
         private int _healthChecksStarted;
         private readonly CancellationTokenSource _lifetime = new();
         private Task? _initialization;
@@ -37,7 +57,8 @@ namespace WinExSpectrumTest.Services
         public sealed record TrackSnapshot(string? Title, string? Artist, string? Album, string? SourceAppId, IRandomAccessStreamReference? Thumbnail);
         private static readonly TrackSnapshot EmptyTrack = new(null, null, null, null, null);
         private TrackSnapshot _currentTrack = EmptyTrack;
-        public TrackSnapshot CurrentTrack => Volatile.Read(ref _currentTrack);
+        private volatile TrackSnapshot? _demoTrack;
+        public TrackSnapshot CurrentTrack => _demoTrack ?? Volatile.Read(ref _currentTrack);
         public string? CurrentTitle => CurrentTrack.Title;
         public string? CurrentArtist => CurrentTrack.Artist;
         public string? CurrentAlbum => CurrentTrack.Album;
@@ -58,9 +79,25 @@ namespace WinExSpectrumTest.Services
         public event Action<TimeSpan, TimeSpan>? TimelineChanged;
         internal event Action? PlaybackClockChanged;
 
-        public bool IsPlaying { get; private set; }
-        public TimeSpan Position { get; private set; }
-        public TimeSpan Duration { get; private set; }
+        private bool _playing;
+        private TimeSpan _position, _duration;
+        public bool IsPlaying => _demoTrack != null || _playing;
+        public TimeSpan Position => _demoTrack != null ? TimeSpan.Zero : _position;
+        public TimeSpan Duration => _demoTrack != null ? TimeSpan.FromSeconds(64) : _duration;
+
+        // Keep observing the real player so leaving demo never requires a new track change.
+        internal void SetDemo(bool enabled)
+        {
+            lock (_snapshotGate)
+            {
+                if (_stopping || enabled == (_demoTrack != null)) return;
+                _demoTrack = enabled ? new("LightRhymes", "Demo", null, null, null) : null;
+                var track = CurrentTrack;
+                MediaTextChanged?.Invoke(track.Title, track.Artist, track.Thumbnail);
+                PlaybackChanged?.Invoke(IsPlaying);
+                TimelineChanged?.Invoke(Position, Duration);
+            }
+        }
 
         public Task InitializeAsync()
         {
@@ -130,6 +167,24 @@ namespace WinExSpectrumTest.Services
                 if (_stopping || _manager == null) return;
 
                 var sessions = _manager.GetSessions();
+                var (pin, ignore) = _choice;
+                var ids = _sources;
+                bool changed = sessions.Count != ids.Length;
+                for (int i = 0; !changed && i < ids.Length; i++)
+                    changed = ids[i] != sessions[i].SourceAppUserModelId;
+                if (changed)
+                {
+                    ids = new string[sessions.Count];
+                    for (int i = 0; i < ids.Length; i++) ids[i] = sessions[i].SourceAppUserModelId;
+                    _sources = ids;
+                }
+                if (pin != null || ignore != null)
+                {
+                    var filtered = new System.Collections.Generic.List<GlobalSystemMediaTransportControlsSession>();
+                    for (int i = 0; i < ids.Length; i++)
+                        if (ids[i] != ignore && (pin == null || ids[i] == pin)) filtered.Add(sessions[i]);
+                    sessions = filtered;
+                }
                 if (sessions.Count == 0)
                 {
                     // 瞬态空枚举不清空（WinRT 在会话增删瞬间可能短暂返回空列表）：
@@ -221,7 +276,7 @@ namespace WinExSpectrumTest.Services
                 if (_session != null && selected.SourceAppUserModelId == _session.SourceAppUserModelId)
                 {
                     // A player can publish the artist or a provisional timeline before its title/duration.
-                    if (string.IsNullOrWhiteSpace(CurrentTitle))
+                    if (string.IsNullOrWhiteSpace(Volatile.Read(ref _currentTrack).Title))
                         await RequestMediaRefresh().ConfigureAwait(false);
                     else if (Clock.Duration <= 0)
                         RefreshPlaybackAndTimeline();
@@ -270,10 +325,10 @@ namespace WinExSpectrumTest.Services
             if (!IsCurrentSession(sender)) return;
             bool playbackChanged = RefreshPlaybackAndTimeline();
             // Some players report metadata on the first playback state change.
-            if (playbackChanged || string.IsNullOrEmpty(CurrentTitle) && string.IsNullOrEmpty(CurrentArtist))
+            if (playbackChanged || string.IsNullOrEmpty(_currentTrack.Title) && string.IsNullOrEmpty(_currentTrack.Artist))
                 _ = RequestMediaRefresh();
             // 当前会话停止/暂停而别的会话可能开始播放：重跑选择策略
-            if (!IsPlaying && playbackChanged) await UpdateSessionAsync().ConfigureAwait(false);
+            if (!_playing && playbackChanged) await UpdateSessionAsync().ConfigureAwait(false);
         }
 
         private void OnTimelinePropertiesChanged(GlobalSystemMediaTransportControlsSession sender, TimelinePropertiesChangedEventArgs args)
@@ -408,12 +463,12 @@ namespace WinExSpectrumTest.Services
             bool playingChanged = false, timelineChanged = false, clockChanged = false;
             if (timeline is { } clock)
             {
-                playingChanged = IsPlaying != clock.Playing;
-                bool newPosition = !_hasTimeline || Position != clock.Position || _timelineUpdated != clock.Updated;
+                playingChanged = _playing != clock.Playing;
+                bool newPosition = !_hasTimeline || _position != clock.Position || _timelineUpdated != clock.Updated;
                 double rate = clock.Rate == 0 ? 1 : clock.Rate;
                 // The position is always current. Renderers that need a coherent
                 // track can recognize a jump received while media properties are in flight.
-                timelineChanged = newPosition || Duration != clock.Duration || _clock.Rate != rate
+                timelineChanged = newPosition || _duration != clock.Duration || _clock.Rate != rate
                     || _clock.MediaPropertiesPendingSince != _mediaPropertiesPendingSince;
                 clockChanged = playingChanged || timelineChanged || _clock.Stopped != clock.Stopped;
                 if (clockChanged)
@@ -427,17 +482,16 @@ namespace WinExSpectrumTest.Services
                     Volatile.Write(ref _clock, new(Math.Max(0, position), Math.Max(0, clock.Duration.TotalSeconds),
                         clock.Playing, timestamp, rate, _mediaPropertiesPendingSince, clock.Stopped));
                 }
-                IsPlaying = clock.Playing;
+                _playing = clock.Playing;
                 _hasTimeline = true;
-                Position = clock.Position;
-                Duration = clock.Duration;
+                _position = clock.Position;
+                _duration = clock.Duration;
                 _timelineUpdated = clock.Updated;
             }
-            if (track != null && track != CurrentTrack)
-            {
-                Volatile.Write(ref _currentTrack, track);
-                MediaTextChanged?.Invoke(track.Title, track.Artist, track.Thumbnail);
-            }
+            bool trackChanged = track != null && track != _currentTrack;
+            if (trackChanged) Volatile.Write(ref _currentTrack, track!);
+            if (_demoTrack != null) return playingChanged;
+            if (trackChanged && track != null) MediaTextChanged?.Invoke(track.Title, track.Artist, track.Thumbnail);
             if (clockChanged) PlaybackClockChanged?.Invoke();
             if (playingChanged) PlaybackChanged?.Invoke(IsPlaying);
             if (timelineChanged) TimelineChanged?.Invoke(Position, Duration);
@@ -455,6 +509,7 @@ namespace WinExSpectrumTest.Services
             _lifetime.Cancel();
             if (_initialization != null) await _initialization;
             if (_watchdog != null) await _watchdog;
+            if (_selection != null) await _selection;
             if (mediaRefresh != null) await mediaRefresh;
             await _gate.WaitAsync();
             try
@@ -469,8 +524,9 @@ namespace WinExSpectrumTest.Services
                 _session = null;
                 _manager = null;
                 Volatile.Write(ref _currentTrack, EmptyTrack);
-                IsPlaying = false;
-                Position = Duration = TimeSpan.Zero;
+                _demoTrack = null;
+                _playing = false;
+                _position = _duration = TimeSpan.Zero;
                 Volatile.Write(ref _clock, MediaPlaybackClock.Empty);
             }
             finally { _gate.Release(); }

@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace WinExSpectrumTest.Helper;
 
 /// <summary>Full-screen or maximized work-area coverage check in physical screen coordinates.
-/// Used only in wallpaper mode, on the UI thread; it does not capture screen pixels.</summary>
+/// Checks window bounds on the UI thread without capturing screen pixels.</summary>
 internal sealed unsafe class WallpaperOcclusionDetector
 {
     private const int GwlExStyle = -20;
@@ -20,6 +20,16 @@ internal sealed unsafe class WallpaperOcclusionDetector
     {
         _wallpaperWindow = wallpaperWindow;
         _visitWindow = VisitWindow;
+    }
+
+    internal bool IsForegroundFullscreen()
+    {
+        var foreground = GetForegroundWindow();
+        if (foreground == _wallpaperWindow || foreground == 0 || IsDesktopClass(foreground)) return false;
+        var monitor = MonitorFromWindow(_wallpaperWindow, 0);
+        var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
+        return monitor != 0 && GetMonitorInfo(monitor, ref info) &&
+            GetWindowRect(foreground, out var bounds) && Covers(bounds, info.Monitor);
     }
 
     public bool IsFullyCovered()

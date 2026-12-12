@@ -7,6 +7,11 @@
 
     <UserControl.ContextFlyout>
         <MenuFlyout x:Name="TrayMenu" ShouldConstrainToRootBounds="False">
+            <ToggleMenuFlyoutItem x:Name="PauseItem" x:Uid="PauseAll" Click="OnPause" />
+            <ToggleMenuFlyoutItem x:Name="EcoItem" x:Uid="EcoMode" Click="OnEco" />
+            <ToggleMenuFlyoutItem x:Name="DemoItem" x:Uid="DemoMode" Click="OnDemo" />
+            <ToggleMenuFlyoutItem x:Name="KeysItem" x:Uid="GlobalKeys" Click="OnKeys" />
+            <MenuFlyoutSeparator />
             <MenuFlyoutSeparator x:Name="WindowCommandsSeparator" />
             <MenuFlyoutItem x:Name="CreateWindowItem" x:Uid="TrayCreateWindowItem">
                 <MenuFlyoutItem.Icon>

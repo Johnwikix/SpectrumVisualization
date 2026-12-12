@@ -4,8 +4,9 @@
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap rescap">
+  IgnorableNamespaces="uap rescap desktop">
 
   <Identity
     Name="SennpaiStudio.548925A91D69A"
@@ -41,11 +42,14 @@
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png"  Square71x71Logo="Assets\SmallTile.png" Square310x310Logo="Assets\LargeTile.png"/>
         <uap:SplashScreen Image="Assets\SplashScreen.png" />
       </uap:VisualElements>
-		<Extensions>
-		<uap:Extension Category="windows.protocol">
-			    <uap:Protocol Name="spectrumvisualization" />
-		    </uap:Extension>
-	    </Extensions>
+      <Extensions>
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="spectrumvisualization" />
+        </uap:Extension>
+        <desktop:Extension Category="windows.startupTask" Executable="Spectrum.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="LightRhymesStartup" Enabled="false" DisplayName="LightRhymes" />
+        </desktop:Extension>
+      </Extensions>
     </Application>
   </Applications>
 

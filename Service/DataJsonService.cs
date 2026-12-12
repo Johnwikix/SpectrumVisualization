@@ -19,7 +19,10 @@ namespace WinExSpectrumTest.Service
             var windows = new AppSettings[stored.Count];
             for (int i = 0; i < stored.Count; i++)
             {
-                var runtime = new AppSettings(stored[i].WindowId);
+                var runtime = new AppSettings(stored[i].WindowId)
+                {
+                    ShowWelcome = stored[i].IsFirstLaunch && Environment.GetEnvironmentVariable("SPECTRUM_FOLIA_PREVIEW") != "1"
+                };
                 ApplySettings(runtime, stored[i].Settings);
                 windows[i] = runtime;
             }
@@ -30,6 +33,8 @@ namespace WinExSpectrumTest.Service
         {
             var defaults = new SaveSetting
             {
+                OnlineLyricsEnabled = runtime.OnlineLyricsEnabled,
+                SongOffsets = runtime.SongOffsets,
                 WindowName = runtime.WindowName,
                 TargetDisplayId = runtime.TargetDisplayId,
                 MainWindowPlacement = runtime.MainWindowPlacement
@@ -44,143 +49,24 @@ namespace WinExSpectrumTest.Service
             runtime.WindowName = settings.WindowName;
             runtime.TargetDisplayId = settings.TargetDisplayId;
             runtime.MainWindowPlacement = settings.MainWindowPlacement;
-            runtime.FoliaTheme = settings.FoliaTheme;
+            runtime.SongOffsets = settings.SongOffsets;
+            runtime.OnlineLyricsEnabled = settings.OnlineLyricsEnabled;
+            runtime.ShowLyricsTranslation = settings.ShowLyricsTranslation;
+            runtime.ReduceWhenSilent = settings.ReduceWhenSilent;
+            runtime.ReduceOnBattery = settings.ReduceOnBattery;
+            runtime.PauseWhenCovered = settings.PauseWhenCovered;
             runtime.LyricsCacheEnabled = settings.LyricsCacheEnabled;
             runtime.LyricsCacheFolder = settings.LyricsCacheFolder;
             runtime.BottomSubtitleEnabled = settings.BottomSubtitleEnabled;
             runtime.SubtitleFontFamily = settings.SubtitleFontFamily;
             runtime.SubtitleFontSize = settings.SubtitleFontSize;
-            runtime.FoliaFumeGeometry = settings.FoliaFumeGeometry;
-            runtime.FoliaFumeGeometryOpacity = settings.FoliaFumeGeometryOpacity;
-            runtime.FoliaFumeGlow = settings.FoliaFumeGlow;
-            runtime.FoliaDioramaSoul = settings.FoliaDioramaSoul;
-            runtime.FoliaDioramaSoulActive = settings.FoliaDioramaSoulActive;
-            runtime.FoliaDioramaSoulStrength = settings.FoliaDioramaSoulStrength;
-            runtime.FoliaDioramaGlow = settings.FoliaDioramaGlow;
-            runtime.FoliaDioramaGlowStrength = settings.FoliaDioramaGlowStrength;
-            runtime.FoliaDioramaGradient = settings.FoliaDioramaGradient;
-            runtime.FoliaDioramaParticleScale = settings.FoliaDioramaParticleScale;
-            runtime.FoliaDioramaParticleGlow = settings.FoliaDioramaParticleGlow;
-            runtime.FoliaTemperaTransitions = settings.FoliaTemperaTransitions;
-            runtime.FoliaTemperaBlocks = settings.FoliaTemperaBlocks;
-            runtime.FoliaTemperaDecor = settings.FoliaTemperaDecor;
-            runtime.FoliaTemperaInversion = settings.FoliaTemperaInversion;
-            runtime.FoliaTemperaPostProcess = settings.FoliaTemperaPostProcess;
-            runtime.FoliaTemperaGrain = settings.FoliaTemperaGrain;
-            runtime.FoliaTemperaContrast = settings.FoliaTemperaContrast;
-            runtime.FoliaTemperaRgbShift = settings.FoliaTemperaRgbShift;
-            runtime.FoliaTemperaVignette = settings.FoliaTemperaVignette;
-            runtime.FoliaTemperaLens = settings.FoliaTemperaLens;
-            runtime.FoliaLumiereLight = settings.FoliaLumiereLight;
-            runtime.FoliaLumiereAudio = settings.FoliaLumiereAudio;
-            runtime.FoliaLumiereFog = settings.FoliaLumiereFog;
-            runtime.FoliaLumiereDarkField = settings.FoliaLumiereDarkField;
-            runtime.FoliaLumiereBloom = settings.FoliaLumiereBloom;
-            runtime.FoliaLumiereTextBloom = settings.FoliaLumiereTextBloom;
-            runtime.FoliaLumiereUnlitOpacity = settings.FoliaLumiereUnlitOpacity;
-            runtime.FoliaLumiereMotes = settings.FoliaLumiereMotes;
-            runtime.FoliaLumiereEcho = settings.FoliaLumiereEcho;
-            runtime.FoliaLumiereDecay = settings.FoliaLumiereDecay;
-            runtime.FoliaLumiereLineArt = settings.FoliaLumiereLineArt;
-            runtime.FoliaLumiereFrontBokeh = settings.FoliaLumiereFrontBokeh;
-            runtime.FoliaLumiereTrails = settings.FoliaLumiereTrails;
-            runtime.FoliaLumiereFrame = settings.FoliaLumiereFrame;
-            runtime.FoliaLumiereTextOnly = settings.FoliaLumiereTextOnly;
-            runtime.FoliaLumiereThemeMix = settings.FoliaLumiereThemeMix;
-            runtime.FoliaLatentMesh = settings.FoliaLatentMesh;
-            runtime.FoliaLatentDither = settings.FoliaLatentDither;
-            runtime.FoliaLatentBeat = settings.FoliaLatentBeat;
-            runtime.FoliaLatentMeshSpeed = settings.FoliaLatentMeshSpeed;
-            runtime.FoliaLatentMeshAudioSpeed = settings.FoliaLatentMeshAudioSpeed;
-            runtime.FoliaLatentDitherSpeed = settings.FoliaLatentDitherSpeed;
-            runtime.FoliaLatentDitherAudioSpeed = settings.FoliaLatentDitherAudioSpeed;
-            runtime.FoliaLatentSize = settings.FoliaLatentSize;
-            runtime.FoliaLatentOpacity = settings.FoliaLatentOpacity;
-            runtime.FoliaLatentDistortion = settings.FoliaLatentDistortion;
-            runtime.FoliaLatentSwirl = settings.FoliaLatentSwirl;
-            runtime.FoliaNomandSize = settings.FoliaNomandSize;
-            runtime.FoliaNomandSteps = settings.FoliaNomandSteps;
-            runtime.FoliaNomandOriginal = settings.FoliaNomandOriginal;
-            runtime.FoliaNomandInverted = settings.FoliaNomandInverted;
-            runtime.FoliaNomandGlassSize = settings.FoliaNomandGlassSize;
-            runtime.FoliaNomandGlassDistortion = settings.FoliaNomandGlassDistortion;
-            runtime.FoliaNomandGlassBlur = settings.FoliaNomandGlassBlur;
-            runtime.FoliaNomandPaperContrast = settings.FoliaNomandPaperContrast;
-            runtime.FoliaNomandPaperRoughness = settings.FoliaNomandPaperRoughness;
-            runtime.FoliaNomandPaperFiber = settings.FoliaNomandPaperFiber;
-            runtime.FoliaNomandDotSize = settings.FoliaNomandDotSize;
-            runtime.FoliaNomandDotRadius = settings.FoliaNomandDotRadius;
-            runtime.FoliaNomandDotContrast = settings.FoliaNomandDotContrast;
-            runtime.FoliaNomandDotOriginal = settings.FoliaNomandDotOriginal;
-            runtime.FoliaNomandDotInverted = settings.FoliaNomandDotInverted;
-            runtime.FoliaNomandLensSpread = settings.FoliaNomandLensSpread;
-            runtime.FoliaNomandLensBulge = settings.FoliaNomandLensBulge;
-            runtime.FoliaNomandLensDispersion = settings.FoliaNomandLensDispersion;
-            runtime.FoliaNomandOverlay = settings.FoliaNomandOverlay;
-            runtime.FoliaNomandOverlayOpacity = settings.FoliaNomandOverlayOpacity;
-            runtime.FoliaSonnetBackgroundMg = settings.FoliaSonnetBackgroundMg;
-            runtime.FoliaSonnetFixedGeometry = settings.FoliaSonnetFixedGeometry;
-            runtime.FoliaSonnetDecorations = settings.FoliaSonnetDecorations;
-            runtime.FoliaSonnetGuides = settings.FoliaSonnetGuides;
-            runtime.FoliaSonnetFrame = settings.FoliaSonnetFrame;
-            runtime.FoliaSonnetTransitions = settings.FoliaSonnetTransitions;
-            runtime.FoliaSonnetPostProcess = settings.FoliaSonnetPostProcess;
-            runtime.FoliaMachiTimeOfDay = settings.FoliaMachiTimeOfDay;
-            runtime.FoliaMachiWeather = settings.FoliaMachiWeather;
-            runtime.FoliaMachiScene = settings.FoliaMachiScene;
-            runtime.FoliaMachiMotion = settings.FoliaMachiMotion;
-            runtime.FoliaMachiFocalLengthMm = settings.FoliaMachiFocalLengthMm;
-            runtime.FoliaMachiDenoiser = settings.FoliaMachiDenoiser;
-            runtime.FoliaMachiSamplesPerPixel = settings.FoliaMachiSamplesPerPixel;
-            runtime.FoliaMachiMaxBounces = settings.FoliaMachiMaxBounces;
-            runtime.FoliaMachiChromaticAberration = settings.FoliaMachiChromaticAberration;
-            runtime.FoliaMachiDepthOfField = settings.FoliaMachiDepthOfField;
-            runtime.FoliaMachiBloom = settings.FoliaMachiBloom;
-            runtime.FoliaMachiNeonStrength = settings.FoliaMachiNeonStrength;
-            runtime.FoliaMetaphorNegative = settings.FoliaMetaphorNegative;
-            runtime.FoliaNebbiaBehind = settings.FoliaNebbiaBehind;
-            runtime.FoliaNebbiaGlass = settings.FoliaNebbiaGlass;
             bool migrateMachiToRayscape = string.Equals(settings.VisualEffect, Effects.Folia.FoliaGpuEffect.EffectId, StringComparison.Ordinal)
                 && string.Equals(settings.FoliaLyricMode, "machi", StringComparison.Ordinal);
-            runtime.FoliaRealtimeMotion = settings.FoliaRealtimeMotion;
-            runtime.FoliaSonnetMotionStrength = settings.FoliaSonnetMotionStrength;
-            runtime.FoliaDioramaMotionStrength = settings.FoliaDioramaMotionStrength;
-            runtime.FoliaPendoloMotionStrength = settings.FoliaPendoloMotionStrength;
-            runtime.FoliaAudioResponse = settings.FoliaAudioResponse;
-            runtime.FoliaCameraMotion = settings.FoliaCameraMotion;
-            runtime.FoliaLyricMode = settings.FoliaLyricMode;
-            runtime.FoliaCoverBackground = settings.FoliaCoverBackground;
-            runtime.FoliaBackground = settings.FoliaBackground;
-            runtime.FoliaWenflashMonochrome = settings.FoliaWenflashMonochrome;
-            runtime.FoliaWenflashLetterbox = settings.FoliaWenflashLetterbox;
-            runtime.FoliaImageEffect = settings.FoliaImageEffect;
-            runtime.FoliaFontScale = settings.FoliaFontScale;
-            runtime.FoliaFontFamily = settings.FoliaFontFamily;
-            runtime.FoliaFontWeight = settings.FoliaFontWeight;
-            runtime.RayscapeBoardFontFamily = settings.RayscapeBoardFontFamily
-                ?? (string.Equals(runtime.FoliaFontFamily, AppSettings.FoliaDefaultFontFamily, StringComparison.OrdinalIgnoreCase)
-                    ? AppSettings.RayscapeBoardDefaultFontFamily : runtime.FoliaFontFamily);
-            runtime.RayscapeBoardFontWeight = settings.RayscapeBoardFontWeight
-                ?? (runtime.FoliaFontWeight == LegacyFoliaDefaultFontWeight
-                    ? AppSettings.RayscapeBoardDefaultFontWeight : runtime.FoliaFontWeight);
             runtime.HdrPeakNits = settings.HdrPeakNits;
             runtime.HdrWhiteNits = settings.HdrWhiteNits;
             runtime.HdrEnabled = settings.HdrEnabled;
-            runtime.CoverPulseEnabled = settings.CoverPulseEnabled;
-            runtime.AuroraLyricsEnabled = settings.AuroraLyricsEnabled;
-            runtime.SmtcTextAnimation = Effects.AnimatedTrackText.NormalizeEffect(settings.SmtcTextAnimation);
             runtime.WallpaperEnabled = settings.WallpaperEnabled;
             runtime.IsRunningBackend = settings.IsRunningBackend;
-            runtime.RotationSpeed = settings.RotationSpeed;
-            runtime.CoverOpacity = settings.CoverOpacity;
-            runtime.SpectrumOpacity = settings.SpectrumOpacity;
-            runtime.FontOpacity = settings.FontOpacity;
-            runtime.FontShadow = settings.FontShadow;
-            runtime.SmoothingFactor = settings.SmoothingFactor;
-            runtime.IsDrawPlainSpectrum = settings.IsDrawPlainSpectrum;
-            runtime.IsDrawRoundSpectrum = settings.IsDrawRoundSpectrum;
-            runtime.Sensitivity = settings.Sensitivity;
-            runtime.PowCoe = settings.PowCoe;
             runtime.AppStyle = settings.AppStyle ?? "Acrylic";
             runtime.CustomAcrylicOpacity = settings.CustomAcrylicOpacity;
             runtime.CustomColorAlpha = settings.CustomColorAlpha;
@@ -196,23 +82,170 @@ namespace WinExSpectrumTest.Service
             runtime.ShowDebugOverlay = settings.ShowDebugOverlay;
             runtime.SampleRate = settings.SampleRate;
             runtime.BarCount = Math.Clamp(settings.BarCount, 128, 512);
+            ApplyEffectSettings(runtime, settings, "folia");
+            ApplyEffectSettings(runtime, settings, "rayscape");
+            ApplyEffectSettings(runtime, settings, "aurora-ring");
+            ApplyEffectSettings(runtime, settings, "sonic-topography");
             runtime.VisualEffect = migrateMachiToRayscape ? Effects.Rayscape.RayscapeGpuEffect.EffectId : (settings.VisualEffect ?? "aurora-ring");
-            runtime.SonicTheme = settings.SonicTheme ?? "nocturnal";
-            runtime.SonicAudioIntensity = settings.SonicAudioIntensity;
-            runtime.SonicResponseRange = settings.SonicResponseRange;
             runtime.GpuQuality = GpuQualitySettings.FromSaved(settings);
-            runtime.FoliaMachiGpuQuality = new(settings.FoliaMachiRenderScalePercent, settings.FoliaMachiAntiAliasing);
-            runtime.FoliaMachiDlssPreset = settings.FoliaMachiDlssPreset;
-            runtime.FoliaMachiGpuQualityOverride = settings.FoliaMachiGpuQualityOverride;
-            runtime.SonicGridSize = settings.SonicGridSize;
-            runtime.SonicIdleWaveEnabled = settings.SonicIdleWaveEnabled;
-            runtime.SonicRippleEnabled = settings.SonicRippleEnabled;
-            runtime.SonicMeteorEnabled = settings.SonicMeteorEnabled;
-            runtime.SonicAutoRotate = settings.SonicAutoRotate;
-            runtime.SonicRotateSpeed = settings.SonicRotateSpeed;
-            runtime.SonicPeakColorEnabled = settings.SonicPeakColorEnabled;
-            runtime.SonicPeakIntensity = settings.SonicPeakIntensity;
-            runtime.SonicLyricsEnabled = settings.SonicLyricsEnabled;
+        }
+
+        // An imported preset can affect only the selected effect. The other effects,
+        // desktop integration, location, online access, folders and song history stay local.
+        internal static void ApplyEffectSettings(AppSettings runtime, SaveSetting settings, string effect)
+        {
+            if (effect == "folia")
+            {
+                runtime.FoliaTheme = settings.FoliaTheme;
+                runtime.FoliaFumeGeometry = settings.FoliaFumeGeometry;
+                runtime.FoliaFumeGeometryOpacity = settings.FoliaFumeGeometryOpacity;
+                runtime.FoliaFumeGlow = settings.FoliaFumeGlow;
+                runtime.FoliaDioramaSoul = settings.FoliaDioramaSoul;
+                runtime.FoliaDioramaSoulActive = settings.FoliaDioramaSoulActive;
+                runtime.FoliaDioramaSoulStrength = settings.FoliaDioramaSoulStrength;
+                runtime.FoliaDioramaGlow = settings.FoliaDioramaGlow;
+                runtime.FoliaDioramaGlowStrength = settings.FoliaDioramaGlowStrength;
+                runtime.FoliaDioramaGradient = settings.FoliaDioramaGradient;
+                runtime.FoliaDioramaParticleScale = settings.FoliaDioramaParticleScale;
+                runtime.FoliaDioramaParticleGlow = settings.FoliaDioramaParticleGlow;
+                runtime.FoliaTemperaTransitions = settings.FoliaTemperaTransitions;
+                runtime.FoliaTemperaBlocks = settings.FoliaTemperaBlocks;
+                runtime.FoliaTemperaDecor = settings.FoliaTemperaDecor;
+                runtime.FoliaTemperaInversion = settings.FoliaTemperaInversion;
+                runtime.FoliaTemperaPostProcess = settings.FoliaTemperaPostProcess;
+                runtime.FoliaTemperaGrain = settings.FoliaTemperaGrain;
+                runtime.FoliaTemperaContrast = settings.FoliaTemperaContrast;
+                runtime.FoliaTemperaRgbShift = settings.FoliaTemperaRgbShift;
+                runtime.FoliaTemperaVignette = settings.FoliaTemperaVignette;
+                runtime.FoliaTemperaLens = settings.FoliaTemperaLens;
+                runtime.FoliaLumiereLight = settings.FoliaLumiereLight;
+                runtime.FoliaLumiereAudio = settings.FoliaLumiereAudio;
+                runtime.FoliaLumiereFog = settings.FoliaLumiereFog;
+                runtime.FoliaLumiereDarkField = settings.FoliaLumiereDarkField;
+                runtime.FoliaLumiereBloom = settings.FoliaLumiereBloom;
+                runtime.FoliaLumiereTextBloom = settings.FoliaLumiereTextBloom;
+                runtime.FoliaLumiereUnlitOpacity = settings.FoliaLumiereUnlitOpacity;
+                runtime.FoliaLumiereMotes = settings.FoliaLumiereMotes;
+                runtime.FoliaLumiereEcho = settings.FoliaLumiereEcho;
+                runtime.FoliaLumiereDecay = settings.FoliaLumiereDecay;
+                runtime.FoliaLumiereLineArt = settings.FoliaLumiereLineArt;
+                runtime.FoliaLumiereFrontBokeh = settings.FoliaLumiereFrontBokeh;
+                runtime.FoliaLumiereTrails = settings.FoliaLumiereTrails;
+                runtime.FoliaLumiereFrame = settings.FoliaLumiereFrame;
+                runtime.FoliaLumiereTextOnly = settings.FoliaLumiereTextOnly;
+                runtime.FoliaLumiereThemeMix = settings.FoliaLumiereThemeMix;
+                runtime.FoliaLatentMesh = settings.FoliaLatentMesh;
+                runtime.FoliaLatentDither = settings.FoliaLatentDither;
+                runtime.FoliaLatentBeat = settings.FoliaLatentBeat;
+                runtime.FoliaLatentMeshSpeed = settings.FoliaLatentMeshSpeed;
+                runtime.FoliaLatentMeshAudioSpeed = settings.FoliaLatentMeshAudioSpeed;
+                runtime.FoliaLatentDitherSpeed = settings.FoliaLatentDitherSpeed;
+                runtime.FoliaLatentDitherAudioSpeed = settings.FoliaLatentDitherAudioSpeed;
+                runtime.FoliaLatentSize = settings.FoliaLatentSize;
+                runtime.FoliaLatentOpacity = settings.FoliaLatentOpacity;
+                runtime.FoliaLatentDistortion = settings.FoliaLatentDistortion;
+                runtime.FoliaLatentSwirl = settings.FoliaLatentSwirl;
+                runtime.FoliaNomandSize = settings.FoliaNomandSize;
+                runtime.FoliaNomandSteps = settings.FoliaNomandSteps;
+                runtime.FoliaNomandOriginal = settings.FoliaNomandOriginal;
+                runtime.FoliaNomandInverted = settings.FoliaNomandInverted;
+                runtime.FoliaNomandGlassSize = settings.FoliaNomandGlassSize;
+                runtime.FoliaNomandGlassDistortion = settings.FoliaNomandGlassDistortion;
+                runtime.FoliaNomandGlassBlur = settings.FoliaNomandGlassBlur;
+                runtime.FoliaNomandPaperContrast = settings.FoliaNomandPaperContrast;
+                runtime.FoliaNomandPaperRoughness = settings.FoliaNomandPaperRoughness;
+                runtime.FoliaNomandPaperFiber = settings.FoliaNomandPaperFiber;
+                runtime.FoliaNomandDotSize = settings.FoliaNomandDotSize;
+                runtime.FoliaNomandDotRadius = settings.FoliaNomandDotRadius;
+                runtime.FoliaNomandDotContrast = settings.FoliaNomandDotContrast;
+                runtime.FoliaNomandDotOriginal = settings.FoliaNomandDotOriginal;
+                runtime.FoliaNomandDotInverted = settings.FoliaNomandDotInverted;
+                runtime.FoliaNomandLensSpread = settings.FoliaNomandLensSpread;
+                runtime.FoliaNomandLensBulge = settings.FoliaNomandLensBulge;
+                runtime.FoliaNomandLensDispersion = settings.FoliaNomandLensDispersion;
+                runtime.FoliaNomandOverlay = settings.FoliaNomandOverlay;
+                runtime.FoliaNomandOverlayOpacity = settings.FoliaNomandOverlayOpacity;
+                runtime.FoliaSonnetBackgroundMg = settings.FoliaSonnetBackgroundMg;
+                runtime.FoliaSonnetFixedGeometry = settings.FoliaSonnetFixedGeometry;
+                runtime.FoliaSonnetDecorations = settings.FoliaSonnetDecorations;
+                runtime.FoliaSonnetGuides = settings.FoliaSonnetGuides;
+                runtime.FoliaSonnetFrame = settings.FoliaSonnetFrame;
+                runtime.FoliaSonnetTransitions = settings.FoliaSonnetTransitions;
+                runtime.FoliaSonnetPostProcess = settings.FoliaSonnetPostProcess;
+                runtime.FoliaMetaphorNegative = settings.FoliaMetaphorNegative;
+                runtime.FoliaNebbiaBehind = settings.FoliaNebbiaBehind;
+                runtime.FoliaNebbiaGlass = settings.FoliaNebbiaGlass;
+                runtime.FoliaRealtimeMotion = settings.FoliaRealtimeMotion;
+                runtime.FoliaSonnetMotionStrength = settings.FoliaSonnetMotionStrength;
+                runtime.FoliaDioramaMotionStrength = settings.FoliaDioramaMotionStrength;
+                runtime.FoliaPendoloMotionStrength = settings.FoliaPendoloMotionStrength;
+                runtime.FoliaAudioResponse = settings.FoliaAudioResponse;
+                runtime.FoliaCameraMotion = settings.FoliaCameraMotion;
+                runtime.FoliaLyricMode = settings.FoliaLyricMode;
+                runtime.FoliaCoverBackground = settings.FoliaCoverBackground;
+                runtime.FoliaBackground = settings.FoliaBackground;
+                runtime.FoliaWenflashMonochrome = settings.FoliaWenflashMonochrome;
+                runtime.FoliaWenflashLetterbox = settings.FoliaWenflashLetterbox;
+                runtime.FoliaImageEffect = settings.FoliaImageEffect;
+                runtime.FoliaFontScale = settings.FoliaFontScale;
+                runtime.FoliaFontFamily = settings.FoliaFontFamily;
+                runtime.FoliaFontWeight = settings.FoliaFontWeight;
+            }
+            else if (effect == "rayscape")
+            {
+                runtime.FoliaMachiTimeOfDay = settings.FoliaMachiTimeOfDay;
+                runtime.FoliaMachiWeather = settings.FoliaMachiWeather;
+                runtime.FoliaMachiScene = settings.FoliaMachiScene;
+                runtime.FoliaMachiMotion = settings.FoliaMachiMotion;
+                runtime.FoliaMachiFocalLengthMm = settings.FoliaMachiFocalLengthMm;
+                runtime.FoliaMachiDenoiser = settings.FoliaMachiDenoiser;
+                runtime.FoliaMachiSamplesPerPixel = settings.FoliaMachiSamplesPerPixel;
+                runtime.FoliaMachiMaxBounces = settings.FoliaMachiMaxBounces;
+                runtime.FoliaMachiChromaticAberration = settings.FoliaMachiChromaticAberration;
+                runtime.FoliaMachiDepthOfField = settings.FoliaMachiDepthOfField;
+                runtime.FoliaMachiBloom = settings.FoliaMachiBloom;
+                runtime.FoliaMachiNeonStrength = settings.FoliaMachiNeonStrength;
+                runtime.RayscapeBoardFontFamily = settings.RayscapeBoardFontFamily
+                    ?? (string.Equals(runtime.FoliaFontFamily, AppSettings.FoliaDefaultFontFamily, StringComparison.OrdinalIgnoreCase)
+                        ? AppSettings.RayscapeBoardDefaultFontFamily : runtime.FoliaFontFamily);
+                runtime.RayscapeBoardFontWeight = settings.RayscapeBoardFontWeight
+                    ?? (runtime.FoliaFontWeight == LegacyFoliaDefaultFontWeight
+                        ? AppSettings.RayscapeBoardDefaultFontWeight : runtime.FoliaFontWeight);
+                runtime.FoliaMachiGpuQuality = new(settings.FoliaMachiRenderScalePercent, settings.FoliaMachiAntiAliasing);
+                runtime.FoliaMachiDlssPreset = settings.FoliaMachiDlssPreset;
+                runtime.FoliaMachiGpuQualityOverride = settings.FoliaMachiGpuQualityOverride;
+            }
+            else if (effect == "aurora-ring")
+            {
+                runtime.CoverPulseEnabled = settings.CoverPulseEnabled;
+                runtime.AuroraLyricsEnabled = settings.AuroraLyricsEnabled;
+                runtime.SmtcTextAnimation = Effects.AnimatedTrackText.NormalizeEffect(settings.SmtcTextAnimation);
+                runtime.RotationSpeed = settings.RotationSpeed;
+                runtime.CoverOpacity = settings.CoverOpacity;
+                runtime.SpectrumOpacity = settings.SpectrumOpacity;
+                runtime.FontOpacity = settings.FontOpacity;
+                runtime.FontShadow = settings.FontShadow;
+                runtime.SmoothingFactor = settings.SmoothingFactor;
+                runtime.IsDrawPlainSpectrum = settings.IsDrawPlainSpectrum;
+                runtime.IsDrawRoundSpectrum = settings.IsDrawRoundSpectrum;
+                runtime.Sensitivity = settings.Sensitivity;
+                runtime.PowCoe = settings.PowCoe;
+            }
+            else if (effect == "sonic-topography")
+            {
+                runtime.SonicTheme = settings.SonicTheme ?? "nocturnal";
+                runtime.SonicAudioIntensity = settings.SonicAudioIntensity;
+                runtime.SonicResponseRange = settings.SonicResponseRange;
+                runtime.SonicGridSize = settings.SonicGridSize;
+                runtime.SonicIdleWaveEnabled = settings.SonicIdleWaveEnabled;
+                runtime.SonicRippleEnabled = settings.SonicRippleEnabled;
+                runtime.SonicMeteorEnabled = settings.SonicMeteorEnabled;
+                runtime.SonicAutoRotate = settings.SonicAutoRotate;
+                runtime.SonicRotateSpeed = settings.SonicRotateSpeed;
+                runtime.SonicPeakColorEnabled = settings.SonicPeakColorEnabled;
+                runtime.SonicPeakIntensity = settings.SonicPeakIntensity;
+                runtime.SonicLyricsEnabled = settings.SonicLyricsEnabled;
+            }
         }
 
         /// <summary>把 AppSettings 快照成可序列化的 SaveSetting。</summary>
@@ -224,6 +257,12 @@ namespace WinExSpectrumTest.Service
                 TargetDisplayId = runtime.TargetDisplayId,
                 MainWindowPlacement = runtime.MainWindowPlacement,
                 FoliaTheme = runtime.FoliaTheme,
+                SongOffsets = runtime.SongOffsets,
+                OnlineLyricsEnabled = runtime.OnlineLyricsEnabled,
+                ShowLyricsTranslation = runtime.ShowLyricsTranslation,
+                ReduceWhenSilent = runtime.ReduceWhenSilent,
+                ReduceOnBattery = runtime.ReduceOnBattery,
+                PauseWhenCovered = runtime.PauseWhenCovered,
                 LyricsCacheEnabled = runtime.LyricsCacheEnabled,
                 LyricsCacheFolder = runtime.LyricsCacheFolder,
                 BottomSubtitleEnabled = runtime.BottomSubtitleEnabled,
@@ -373,7 +412,8 @@ namespace WinExSpectrumTest.Service
                 ShowDebugOverlay = runtime.ShowDebugOverlay,
                 SampleRate = runtime.SampleRate,
                 BarCount = runtime.BarCount,
-                VisualEffect = runtime.VisualEffect,
+                VisualEffect = runtime.VisualEffect == "rayscape" && runtime.PendingEffectFallback is { } previous
+                    ? previous : runtime.VisualEffect,
                 SonicTheme = runtime.SonicTheme,
                 SonicAudioIntensity = runtime.SonicAudioIntensity,
                 SonicResponseRange = runtime.SonicResponseRange,
@@ -392,6 +432,8 @@ namespace WinExSpectrumTest.Service
                 SonicLyricsEnabled = runtime.SonicLyricsEnabled
             };
         }
+
+        internal static Task<StoredWindowSettings?> LastRemovedAsync() => Store.Value.LastRemovedAsync();
 
         public static Task<bool> AddWindowAsync(AppSettings runtime) =>
             Store.Value.AddWindowAsync(runtime.WindowId, CreateSaveSetting(runtime));

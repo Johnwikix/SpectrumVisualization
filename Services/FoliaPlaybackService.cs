@@ -13,7 +13,7 @@ using WinExSpectrumTest.Services.Lyrics;
 
 namespace WinExSpectrumTest.Services;
 
-internal enum LyricsPlaybackStatus { Waiting, Loading, ReadyOriginalSound, ReadyCache, ReadyOnline, ReadyPreview, Missing, Failed }
+internal enum LyricsPlaybackStatus { ReadyManual, Waiting, Loading, ReadyOriginalSound, ReadyCache, ReadyOnline, ReadyPreview, Missing, Failed }
 
 /// <summary>Active-effect scoped player/cache/network lookup. I/O, parsing and cover decoding stay off render / UI threads.</summary>
 internal sealed class FoliaPlaybackService
@@ -34,6 +34,138 @@ internal sealed class FoliaPlaybackService
     private IRandomAccessStreamReference? _thumbnail;
     private long _coverVersion;
     private bool _active, _stopped;
+    private bool _demo;
+    private bool _awaitingWelcome;
+
+    internal void FinishWelcome()
+    {
+        lock (_gate) _awaitingWelcome = false;
+        RequestCurrent(false);
+    }
+
+    private CancellationTokenSource? _choicesRequest;
+    internal bool Demo => _demo;
+    internal void SetDemo(bool enabled)
+    {
+        if (_demo == enabled) return;
+        bool active = IsActive;
+        bool cover = _decodeCoverEnabled;
+        SetActive(false);
+        _demo = enabled;
+        ReleaseSong();
+        if (active) SetActive(true, cover);
+    }
+
+    internal void RestartDemo()
+    {
+        if (_demo && IsActive && State.Clock.Now >= 64)
+            State.SetClock(new(0, 64, true, Stopwatch.GetTimestamp()));
+    }
+
+    internal void CancelChoices()
+    {
+        lock (_gate) _choicesRequest?.Cancel();
+    }
+
+    internal void RefreshOptions()
+    {
+        lock (_gate)
+        {
+            _choicesRequest?.Cancel();
+            _trackKey = "";
+        }
+        RequestCurrent(false);
+    }
+
+    internal string CurrentKey
+    {
+        get
+        {
+            lock (_gate) return !_active || _demo || State.Song.Title.Length == 0 ? "" : _songKey;
+        }
+    }
+
+    internal int Offset
+    {
+        get => _settings.SongOffsets.TryGetValue(CurrentKey, out int value) ? Math.Clamp(value, -30000, 30000) : 0;
+        set
+        {
+            lock (_gate)
+            {
+                string key = CurrentKey;
+                int previous = Offset;
+                value = Math.Clamp(value, -30000, 30000);
+                if (key.Length == 0 || value == previous) return;
+                var next = new Dictionary<string, int>(_settings.SongOffsets);
+                if (value == 0) next.Remove(key);
+                else next[key] = value;
+                _settings.SongOffsets = next;
+                var song = State.Song;
+                if (song.Lines.Length > 0)
+                {
+                    // A correction is local. Never rematch the song or mutate an in-flight frame.
+                    var lines = (FoliaLine[])song.Lines.Clone();
+                    ShiftLines(lines, (value - previous) / 1000d, true, copyWords: true);
+                    State.Publish(song with { Lines = lines });
+                }
+            }
+            Changed?.Invoke();
+        }
+    }
+
+    private static void ShiftLines(FoliaLine[] lines, double offset, bool showTranslation, bool copyWords)
+    {
+        if (offset == 0 && showTranslation) return;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var words = copyWords && line.Words.Length != 0 ? (FoliaWord[])line.Words.Clone() : line.Words;
+            if (offset != 0)
+            {
+                for (int w = 0; w < words.Length; w++)
+                    words[w] = words[w] with { Start = words[w].Start + offset, End = words[w].End + offset };
+            }
+            lines[i] = line with
+            {
+                Start = line.Start + offset, End = line.End + offset, Words = words,
+                Translation = showTranslation ? line.Translation : ""
+            };
+        }
+    }
+
+    internal Task<List<(LyricsProvider Provider, LyricsContent Content)>> ChoicesAsync()
+    {
+        lock (_gate)
+        {
+            if (!_settings.OnlineLyricsEnabled || CurrentKey.Length == 0 || _stopped) return Task.FromResult(new List<(LyricsProvider, LyricsContent)>());
+            _choicesRequest?.Cancel();
+            var source = _choicesRequest = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var snapshot = _media.CurrentTrack;
+            var track = new LyricsTrack(snapshot.Title?.Trim() ?? "", snapshot.Artist?.Trim() ?? "",
+                snapshot.Album?.Trim() ?? "", _media.Clock.Duration);
+            var task = Task.Run(async () =>
+            {
+                var choices = new List<(LyricsProvider, LyricsContent)>();
+                try
+                {
+                    var player = await _playerLyrics.ReadAsync(track, snapshot.SourceAppId ?? "", source.Token).ConfigureAwait(false);
+                    if (player.AllowOnline && _settings.OnlineLyricsEnabled)
+                        await _onlineLyrics.GetChoicesAsync(track, choices, source.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (source.IsCancellationRequested) { choices.Clear(); }
+                catch (Exception error) { AppLog.Caught(error); }
+                finally
+                {
+                    lock (_gate) if (_choicesRequest == source) _choicesRequest = null;
+                    source.Dispose();
+                }
+                return choices;
+            });
+            TrackOperation(task);
+            return task;
+        }
+    }
+
     private bool _decodeCoverEnabled = true;
     private long _version;
     private string _trackKey = "";
@@ -51,6 +183,7 @@ internal sealed class FoliaPlaybackService
     {
         _media = media;
         _settings = settings;
+        _awaitingWelcome = settings.ShowWelcome;
         _playerLyrics = playerLyrics ?? new();
         _onlineLyrics = onlineLyrics ?? new();
         _decodeCover = decodeCover ?? DecodeCoverAsync;
@@ -69,7 +202,7 @@ internal sealed class FoliaPlaybackService
                 _decodeCoverEnabled = nextDecodeCover;
                 if (nextDecodeCover)
                 {
-                    if (!PreviewEnabled && State.Song.Title.Length != 0 && State.Song.CoverWidth == 0)
+                    if (!_demo && !_awaitingWelcome && !PreviewEnabled && State.Song.Title.Length != 0 && State.Song.CoverWidth == 0)
                         RequestCover(_media.CurrentTrack.Thumbnail, _version);
                 }
                 else
@@ -83,9 +216,11 @@ internal sealed class FoliaPlaybackService
             _decodeCoverEnabled = nextDecodeCover;
             if (active)
             {
-                if (PreviewEnabled)
+                if (PreviewEnabled || _demo)
                 {
-                    State.Publish(FoliaSong.Preview(), new(17.6, 64, false, Stopwatch.GetTimestamp()));
+                    var preview = FoliaSong.Preview();
+                    if (_demo) preview = preview with { Title = "LightRhymes", Artist = "Demo" };
+                    State.Publish(preview, new(_demo ? 2 : 17.6, 64, _demo, Stopwatch.GetTimestamp()));
                     _status = LyricsPlaybackStatus.ReadyPreview;
                 }
                 else
@@ -103,6 +238,7 @@ internal sealed class FoliaPlaybackService
                 _media.PlaybackClockChanged -= OnPlaybackClockChanged;
                 _media.TimelineChanged -= OnTimelineChanged;
                 _request?.Cancel();
+                _choicesRequest?.Cancel();
                 _missWithoutDuration = null;
                 CancelCoverLocked();
                 _version++;
@@ -181,7 +317,7 @@ internal sealed class FoliaPlaybackService
     {
         lock (_gate)
         {
-            if (!_active || _stopped || PreviewEnabled) return;
+            if (!_active || _stopped || PreviewEnabled || _demo || _awaitingWelcome) return;
             var snapshot = _media.CurrentTrack;
             var identity = (snapshot.Title, snapshot.Artist, snapshot.Album, snapshot.SourceAppId);
             if (!retry && _trackKey.Length != 0 && _trackIdentity == identity)
@@ -201,6 +337,7 @@ internal sealed class FoliaPlaybackService
                 if (_decodeCoverEnabled && title.Length != 0) RequestCover(snapshot.Thumbnail, _version);
                 return;
             }
+            if (_songKey != key) _choicesRequest?.Cancel();
             _trackKey = key;
             _request?.Cancel();
             _missWithoutDuration = null;
@@ -360,10 +497,11 @@ internal sealed class FoliaPlaybackService
                     if (RetryWithKnownDuration()) return;
                 }
             }
-            var content = player.Content ?? ((!retry || !player.AllowOnline) && player.AllowCache
+            var manual = await SongLyrics.ReadAsync(_settings.WindowId, sourceId + "\n" + track.CacheKey, token).ConfigureAwait(false);
+            var content = manual ?? player.Content ?? ((!retry || !player.AllowOnline || !_settings.OnlineLyricsEnabled) && player.AllowCache
                 ? await LyricsDiskCache.ReadAsync(_settings, track, token).ConfigureAwait(false) : null);
             var status = LyricsSearchStatus.NoResult;
-            if (content is null && player.AllowOnline)
+            if (content is null && player.AllowOnline && _settings.OnlineLyricsEnabled)
             {
                 searchingOnline = true;
                 var online = await _onlineLyrics.SearchAsync(track, retry, App.IsChineseLanguage && player.ShowTranslation, token)
@@ -381,24 +519,14 @@ internal sealed class FoliaPlaybackService
             var lines = content is null ? [] : FoliaSong.Parse(content.Original, content.Translation, track.Duration);
             // Online providers (including our cache) supply Chinese translations. Player files/database
             // are user-owned content, so retain their translations regardless of the app language.
-            bool showTranslation = player.ShowTranslation && (player.Content is not null || App.IsChineseLanguage);
-            // The player's positive offset delays its lyric clock; shift this immutable snapshot equivalently.
-            double offset = player.OffsetMs / 1000d;
-            for (int i = 0; i < lines.Length; i++)
-            {
-                var line = lines[i];
-                if (offset != 0)
-                {
-                    for (int w = 0; w < line.Words.Length; w++)
-                        line.Words[w] = line.Words[w] with { Start = line.Words[w].Start + offset, End = line.Words[w].End + offset };
-                }
-                if (offset != 0 || !showTranslation)
-                    lines[i] = line with { Start = line.Start + offset, End = line.End + offset, Translation = showTranslation ? line.Translation : "" };
-            }
+            bool showTranslation = _settings.ShowLyricsTranslation && player.ShowTranslation && (manual is not null || player.Content is not null || App.IsChineseLanguage);
+            // Read the current correction under the publication lock so an in-flight lookup
+            // cannot overwrite a newer adjustment made while the provider was responding.
             lock (_gate)
             {
                 if (!IsCurrentLookup(version, cancellation)) return;
-                if (track.Duration <= 0 && content is null && player.AllowOnline && status == LyricsSearchStatus.NoResult)
+                ShiftLines(lines, (player.OffsetMs + Offset) / 1000d, showTranslation, copyWords: false);
+                if (track.Duration <= 0 && content is null && player.AllowOnline && _settings.OnlineLyricsEnabled && status == LyricsSearchStatus.NoResult)
                 {
                     _missWithoutDuration = track;
                     if (RetryWithKnownDuration()) return;
@@ -410,6 +538,7 @@ internal sealed class FoliaPlaybackService
                 _status = (lines.Length, player.Content, status) switch
                 {
                     (0, _, _) => LyricsPlaybackStatus.Missing,
+                    _ when manual is not null => LyricsPlaybackStatus.ReadyManual,
                     (_, not null, _) => LyricsPlaybackStatus.ReadyOriginalSound,
                     (_, _, LyricsSearchStatus.Found) => LyricsPlaybackStatus.ReadyOnline,
                     _ => LyricsPlaybackStatus.ReadyCache
@@ -506,6 +635,7 @@ internal sealed class FoliaPlaybackService
             _media.PlaybackClockChanged -= OnPlaybackClockChanged;
             _media.TimelineChanged -= OnTimelineChanged;
             _request?.Cancel();
+            _choicesRequest?.Cancel();
             _coverRequest?.Cancel();
             _coverVersion++;
             _version++;

@@ -87,9 +87,11 @@ namespace WinExSpectrumTest.Audio
                 WaveFormat = format;
             }
 
-            public static RealtimeLoopbackCapture Create()
+            public static RealtimeLoopbackCapture Create(string? id, out string name)
             {
-                using MMDevice device = WasapiLoopbackCapture.GetDefaultLoopbackCaptureDevice();
+                using var devices = id == null ? null : new MMDeviceEnumerator();
+                using MMDevice device = devices == null ? WasapiLoopbackCapture.GetDefaultLoopbackCaptureDevice() : devices.GetDevice(id!);
+                name = device.FriendlyName;
                 return new RealtimeLoopbackCapture(device, LoopbackWaveFormat.Read(device.ID));
             }
 
@@ -201,6 +203,78 @@ namespace WinExSpectrumTest.Audio
 
         private bool _disposed;
         private int _sampleRate;
+        private volatile string? _deviceId;
+        private volatile bool _demo;
+        internal string? DeviceId => _deviceId;
+        internal bool Demo => _demo;
+        private volatile string _deviceName = "";
+        private volatile bool _reconnecting;
+        internal string DeviceName => _deviceName;
+        internal bool Reconnecting => _reconnecting;
+
+        internal static (string Id, string Name)[] Devices()
+        {
+            using var devices = new MMDeviceEnumerator();
+            var list = new System.Collections.Generic.List<(string, string)>();
+            using var endpoints = devices.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
+            foreach (var device in endpoints)
+            {
+                using (device) list.Add((device.ID, device.FriendlyName));
+            }
+            return list.ToArray();
+        }
+
+        internal void SelectDevice(string? id)
+        {
+            _deviceId = id;
+            Reconnect();
+        }
+
+        internal void SetDemo(bool enabled)
+        {
+            _demo = enabled;
+            Reconnect();
+        }
+
+        internal void Reconnect()
+        {
+            lock (_captureGate) _captureRun?.Stop.TrySetResult();
+        }
+
+        private void OnDefaultChanged(object sender, Windows.Media.Devices.DefaultAudioRenderDeviceChangedEventArgs args)
+        {
+            if (_deviceId is null && !_demo) Reconnect();
+        }
+
+        internal float SignalLevel()
+        {
+            using var frame = ReadFrame();
+            if (frame.PublishedTimestamp == 0 || Stopwatch.GetElapsedTime(frame.PublishedTimestamp).TotalSeconds > 0.5) return 0;
+            float peak = 0;
+            foreach (float band in frame.Bands) peak = Math.Max(peak, band);
+            return Math.Clamp(peak, 0, 1);
+        }
+
+        // Demo has the same single producer and lease lifetime as a real capture. No playback device.
+        private async Task RunDemoAsync(CaptureRun run)
+        {
+            var buffer = new float[960];
+            long sample = 0;
+            SetSampleRate(48000);
+            using var tick = new PeriodicTimer(TimeSpan.FromMilliseconds(20));
+            while (!run.Stop.Task.IsCompleted && await tick.WaitForNextTickAsync().ConfigureAwait(false))
+            {
+                for (int i = 0; i < buffer.Length; i++, sample++)
+                {
+                    float t = (sample % 384000) / 48000f;
+                    float beat = MathF.Exp(-10 * (t % .5f));
+                    buffer[i] = .55f * beat * MathF.Sin(MathF.Tau * 80 * t)
+                        + .18f * MathF.Sin(MathF.Tau * (220 + 55 * (int)(t * 2)) * t)
+                        + .08f * MathF.Sin(MathF.Tau * (880 + 160 * t) * t);
+                }
+                ProcessSamples(buffer, 1, 48000, run.Stop.Task);
+            }
+        }
 
         /// <summary>Overall gain applied to raw FFT magnitudes (user "sensitivity").</summary>
         public float InputGain = 8.0f;
@@ -256,9 +330,22 @@ namespace WinExSpectrumTest.Audio
         private async Task RunCaptureAsync(CaptureRun run)
         {
             int failures = 0;
+            bool subscribed = false;
             try
             {
                 ResetCaptureAnalysis();
+                _reconnecting = false;
+                if (_demo)
+                {
+                    await RunDemoAsync(run).ConfigureAwait(false);
+                    return;
+                }
+                try
+                {
+                    Windows.Media.Devices.MediaDevice.DefaultAudioRenderDeviceChanged += OnDefaultChanged;
+                    subscribed = true;
+                }
+                catch (Exception error) { AppLog.Caught(error); }
                 while (!run.Stop.Task.IsCompleted)
                 {
                     RealtimeLoopbackCapture? capture = null;
@@ -267,12 +354,14 @@ namespace WinExSpectrumTest.Audio
                     void OnData(object? sender, WaveInEventArgs args) => OnDataAvailable(sender, args, run.Stop.Task);
                     try
                     {
-                        capture = RealtimeLoopbackCapture.Create();
+                        capture = RealtimeLoopbackCapture.Create(_deviceId, out var deviceName);
                         if (run.Stop.Task.IsCompleted) return;
                         capture.DataAvailable += OnData;
                         capture.RecordingStopped += OnEnded;
                         Volatile.Write(ref _capture, capture);
                         capture.StartRecording();
+                        _deviceName = deviceName;
+                        _reconnecting = false;
                         SetSampleRate(capture.WaveFormat.SampleRate);
                         failures = 0;
                         if (await Task.WhenAny(ended.Task, run.Stop.Task).ConfigureAwait(false) == ended.Task)
@@ -302,12 +391,22 @@ namespace WinExSpectrumTest.Audio
                     }
 
                     if (run.Stop.Task.IsCompleted) break;
+                    _reconnecting = true;
+                    _deviceName = "";
+                    SetSampleRate(0);
                     failures = Math.Min(failures + 1, 3);
                     await Task.WhenAny(run.Stop.Task, Task.Delay(TimeSpan.FromSeconds(failures))).ConfigureAwait(false);
                 }
             }
             finally
             {
+                if (subscribed)
+                {
+                    try { Windows.Media.Devices.MediaDevice.DefaultAudioRenderDeviceChanged -= OnDefaultChanged; }
+                    catch (Exception error) { AppLog.Caught(error); }
+                }
+                _deviceName = "";
+                _reconnecting = false;
                 SetSampleRate(0);
                 lock (_captureGate)
                 {

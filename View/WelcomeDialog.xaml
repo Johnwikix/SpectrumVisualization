@@ -1,0 +1,48 @@
+<ContentDialog
+    x:Class="WinExSpectrumTest.View.WelcomeDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    x:Uid="WelcomeDialog" Style="{StaticResource DefaultContentDialogStyle}" DefaultButton="Primary">
+    <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+            <RadioButton x:Name="Aurora" GroupName="Scene" Grid.Row="0" Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsChecked="True">
+                <StackPanel Spacing="3">
+                    <Border CornerRadius="5">
+                        <Image Source="ms-appx:///doc/pic/aurora-ring.jpg" Height="82" Stretch="UniformToFill" />
+                    </Border>
+                    <TextBlock x:Uid="WelcomeAurora" TextWrapping="Wrap" />
+                </StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="Sonic" GroupName="Scene" Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <StackPanel Spacing="3">
+                    <Border CornerRadius="5">
+                        <Image Source="ms-appx:///doc/pic/sonic-topography.jpg" Height="82" Stretch="UniformToFill" />
+                    </Border>
+                    <TextBlock x:Uid="WelcomeSonic" TextWrapping="Wrap" />
+                </StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="Folia" GroupName="Scene" Grid.Row="1" Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <StackPanel Spacing="3">
+                    <Border CornerRadius="5">
+                        <Image Source="ms-appx:///doc/pic/folia-diorama.jpg" Height="82" Stretch="UniformToFill" />
+                    </Border>
+                    <TextBlock x:Uid="WelcomeFolia" TextWrapping="Wrap" />
+                </StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="Rayscape" GroupName="Scene" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <StackPanel Spacing="3">
+                    <Border CornerRadius="5">
+                        <Image Source="ms-appx:///doc/pic/rayscape-cruise-night.jpg" Height="82" Stretch="UniformToFill" />
+                    </Border>
+                    <TextBlock x:Uid="WelcomeRayscape" TextWrapping="Wrap" />
+                </StackPanel>
+            </RadioButton>
+        </Grid>
+        <CheckBox x:Name="Demo" x:Uid="WelcomeDemo" />
+        <CheckBox x:Name="Online" IsChecked="True">
+            <TextBlock x:Uid="WelcomeOnline" TextWrapping="Wrap" />
+        </CheckBox>
+        <TextBlock x:Uid="WelcomeTips" TextWrapping="Wrap" />
+        <HyperlinkButton x:Uid="WelcomeGuide" NavigateUri="https://johnwikix.github.io/sincerus-lightrhymes/guide/lightrhymes" />
+    </StackPanel>
+</ContentDialog>

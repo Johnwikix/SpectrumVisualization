@@ -19,6 +19,8 @@ namespace WinExSpectrumTest.Model
         public event Action<string>? Changed;
 
         public Guid WindowId { get; }
+        internal bool ShowWelcome { get; init; }
+        internal string? PendingEffectFallback { get; set; }
         private string _windowName = "";
         public string WindowName { get => _windowName; set => Set(ref _windowName, value?.Trim() ?? ""); }
         private string? _targetDisplayId;
@@ -29,6 +31,19 @@ namespace WinExSpectrumTest.Model
         }
 
         internal MainWindowPlacement? MainWindowPlacement { get; set; }
+
+        private Dictionary<string, int> _songOffsets = [];
+        internal Dictionary<string, int> SongOffsets { get => _songOffsets; set => Set(ref _songOffsets, value ?? []); }
+        private bool _onlineLyricsEnabled = true;
+        public bool OnlineLyricsEnabled { get => _onlineLyricsEnabled; set => Set(ref _onlineLyricsEnabled, value); }
+        private bool _showLyricsTranslation = true;
+        public bool ShowLyricsTranslation { get => _showLyricsTranslation; set => Set(ref _showLyricsTranslation, value); }
+        private bool _reduceWhenSilent = false;
+        public bool ReduceWhenSilent { get => _reduceWhenSilent; set => Set(ref _reduceWhenSilent, value); }
+        private bool _reduceOnBattery = false;
+        public bool ReduceOnBattery { get => _reduceOnBattery; set => Set(ref _reduceOnBattery, value); }
+        private bool _pauseWhenCovered = false;
+        public bool PauseWhenCovered { get => _pauseWhenCovered; set => Set(ref _pauseWhenCovered, value); }
 
         private bool _lyricsCacheEnabled = true;
         public bool LyricsCacheEnabled { get => _lyricsCacheEnabled; set => Set(ref _lyricsCacheEnabled, value); }

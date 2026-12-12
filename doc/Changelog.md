@@ -2,6 +2,18 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-12 改进首次使用、窗口管理、歌词校正与关于页购买
+
+- `AboutPage`、`AboutViewModel`、`SettingsWindow` 接入官网、使用指南、常见问题、反馈和诊断摘要。检查映律的 Microsoft Store 许可，已拥有时隐藏购买入口，试用保留完整功能。
+- `WelcomeDialog`、`MainWindow`、`SettingManager` 为新安装提供四个场景预览、小组件与壁纸选择、联网歌词偏好和离线演示。已有配置与旧版迁移跳过引导。
+- `WindowSettingsPage`、`SettingViewModel` 增加设置搜索、效果激活状态、字幕总开关引导、画质预设、频谱隐藏提示和中英文本，复用字体列表并减少控件联动刷新。
+- `ScenePresets`、`DataJsonService`、`SettingsJsonContext` 支持六套预设、收藏、导入导出、跨窗口应用与单效果重置，预设只应用所选效果的参数。
+- `WindowManagementPage`、`VisualizerWindowManager`、`WindowSession` 增加复制、移除确认和恢复，显示对应的场景与显示器，替换同屏壁纸前先确认。
+- `MainWindow`、`NotifyIconControl` 改进窄窗口、键盘操作、托盘找回与提示。`Package.appxmanifest` 声明可选的登录启动项，默认关闭。
+- `SpectrumAnalyzer`、`MediaInfoService` 增加音频状态、默认设备变化重连、临时设备和播放器选择，以及无声模拟节拍。
+- `FoliaPlaybackService`、`SongLyrics`、`LyricsOnlineSearch`、`LyricsDiskCache` 支持按窗口关闭联网、显示译文、选择来源、导入文本歌词、单曲校时与仅清理已验证的歌词缓存。
+- `VisualizerWindowManager.Policies`、`CanvasPanel`、`MainWindow.Wallpaper` 合并暂停条件，支持锁屏暂停、节能、可选全局快捷键及不支持 DXR 时自动返回上一效果。
+
 ## 2026-12-12 降低町景 ReSTIR 的发光面采样开销
 
 - `MachiTrace.hlsl`、`MachiRestir.hlsl` 在 DXR 1.1 内联追踪的主射线阶段预采样发光三角形，供 1–3 spp 直接光和间接光复用，逐像素保留材质响应与遮挡测试。

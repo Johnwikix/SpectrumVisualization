@@ -11,6 +11,7 @@ namespace WinExSpectrumTest.ViewModel;
 
 public partial class SettingViewModel
 {
+    private static FontChoice[]? _systemFonts;
     private ObservableCollection<FontChoice>? _foliaFonts;
     public ObservableCollection<FontChoice> FoliaFonts
     {
@@ -20,18 +21,24 @@ public partial class SettingViewModel
             _foliaFonts = [];
             try
             {
-                var names = CanvasTextFormat.GetSystemFontFamilies();
-                // Pass a real array: the compiler's IReadOnlyList collection-literal helper has no NativeAOT CCW.
-                string[] cultures = [CultureInfo.CurrentUICulture.Name];
-                var displayNames = CanvasTextFormat.GetSystemFontFamilies(cultures);
-                var choices = new FontChoice[names.Length];
-                for (int i = 0; i < names.Length; i++) choices[i] = new(names[i], i < displayNames.Length ? displayNames[i] : names[i]);
-                Array.Sort(choices, static (a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.DisplayName, b.DisplayName));
-                foreach (var choice in choices) _foliaFonts.Add(choice);
+                _systemFonts ??= EnumerateFonts();
+                _foliaFonts = new(_systemFonts);
             }
             catch (Exception ex) { App.WriteCrashLog("System lyric fonts", ex.Message, ex); }
             return _foliaFonts;
         }
+    }
+
+    private static FontChoice[] EnumerateFonts()
+    {
+        var names = CanvasTextFormat.GetSystemFontFamilies();
+        // Pass a real array: the compiler's IReadOnlyList collection-literal helper has no NativeAOT CCW.
+        string[] cultures = [CultureInfo.CurrentUICulture.Name];
+        var displayNames = CanvasTextFormat.GetSystemFontFamilies(cultures);
+        var choices = new FontChoice[names.Length];
+        for (int i = 0; i < names.Length; i++) choices[i] = new(names[i], i < displayNames.Length ? displayNames[i] : names[i]);
+        Array.Sort(choices, static (a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.DisplayName, b.DisplayName));
+        return choices;
     }
 
     private FontChoice ResolveFontChoice(string family)
@@ -429,7 +436,7 @@ public partial class SettingViewModel
         set { if (_isInitialized && double.IsFinite(value)) _settings.FoliaMachiFocalLengthMm = (int)Math.Round(value); }
     }
 
-    public bool MachiAvailable => !_owner.Reconstruction.Known || _owner.Reconstruction.Status.HardwareRaytracing;
+    public bool MachiAvailable => _owner.Reconstruction.HardwareRaytracing != false;
 
     public string MachiRendererStatus
     {
@@ -443,7 +450,7 @@ public partial class SettingViewModel
                 Rendering.ReconstructionMode.XeSS => "XeSS",
                 _ => null
             };
-            string key = !_owner.Reconstruction.Known ? "MachiCapabilityPending" :
+            string key = !MachiAvailable ? "MachiRequiresDxr" : !_owner.Reconstruction.Known ? "MachiCapabilityPending" :
                 !status.HardwareRaytracing ? "MachiRequiresDxr" : status.Machi switch
                 {
                     Rendering.MachiRenderStatus.Nrd when status.UnsupportedScale => "GpuReconstructionScaleUnsupported",
@@ -497,6 +504,7 @@ public partial class SettingViewModel
 
     public string FoliaLyricsStatus => new ResourceLoader().GetString(_owner.FoliaPlayback.Status switch
     {
+        LyricsPlaybackStatus.ReadyManual => "ManualReady",
         LyricsPlaybackStatus.Loading => "FoliaStatusloading",
         LyricsPlaybackStatus.ReadyOriginalSound => "FoliaStatusReadyOriginalSound",
         LyricsPlaybackStatus.ReadyCache => "FoliaStatusReadyCache",
@@ -507,7 +515,7 @@ public partial class SettingViewModel
         _ => "FoliaStatuswaiting"
     });
 
-    private bool CanRetryFoliaLyrics => _owner.FoliaPlayback.IsActive && !FoliaPlaybackService.PreviewEnabled &&
+    private bool CanRetryFoliaLyrics => HasSong && !FoliaPlaybackService.PreviewEnabled &&
                                       _owner.FoliaPlayback.Status != LyricsPlaybackStatus.Loading;
 
     [RelayCommand(CanExecute = nameof(CanRetryFoliaLyrics))]
@@ -521,6 +529,8 @@ public partial class SettingViewModel
             _dispatcher.TryEnqueue(OnFoliaStatusChanged);
             return;
         }
+        OnPropertyChanged(nameof(HasSong));
+        OnPropertyChanged(nameof(OffsetSeconds));
         OnPropertyChanged(nameof(FoliaLyricsStatus));
         RetryFoliaLyricsCommand.NotifyCanExecuteChanged();
     }

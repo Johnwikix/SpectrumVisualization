@@ -6,6 +6,8 @@ namespace WinExSpectrumTest.Rendering;
 internal sealed class ReconstructionAvailability
 {
     internal ReconstructionStatus Status { get; private set; }
+    // Keep the last capability when switching to Win2D, but clear live rendering status.
+    internal bool? HardwareRaytracing { get; private set; }
     internal bool Known { get; private set; }
     internal event Action? Changed;
 
@@ -13,6 +15,7 @@ internal sealed class ReconstructionAvailability
     {
         if (Known && Status == status) return;
         Status = status;
+        HardwareRaytracing = status.HardwareRaytracing;
         Known = true;
         Changed?.Invoke();
     }

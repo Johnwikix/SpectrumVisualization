@@ -96,6 +96,34 @@ internal static class LyricsDiskCache
         }
     }
 
+    internal static async Task<int> ClearAsync(string folder)
+    {
+        await IoGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            int count = 0;
+            if (!Directory.Exists(folder)) return 0;
+            foreach (string file in Directory.EnumerateFiles(folder, "*.lyrics.json"))
+            {
+                // The user may select an existing music folder. Only remove our own verified cache entries.
+                string name = Path.GetFileName(file);
+                if (name.Length != 76 || (File.GetAttributes(file) & System.IO.FileAttributes.ReparsePoint) != 0) continue;
+                try
+                {
+                    var entry = JsonSerializer.Deserialize(await LyricsTextFile.ReadAsync(file, default).ConfigureAwait(false),
+                        SettingsJsonContext.Default.LyricsCacheEntry);
+                    if (entry is not { Version: 1, Title: not null, Artist: not null, Album: not null, Original: not null }) continue;
+                    if (new LyricsTrack(entry.Title, entry.Artist, entry.Album, 0).CacheKey + ".lyrics.json" != name) continue;
+                    File.Delete(file);
+                    count++;
+                }
+                catch (JsonException error) { AppLog.Caught(error); }
+            }
+            return count;
+        }
+        finally { IoGate.Release(); }
+    }
+
     private static bool IsCacheFailure(Exception error) => error is IOException or UnauthorizedAccessException
         or JsonException or ArgumentException or NotSupportedException or FormatException;
 }

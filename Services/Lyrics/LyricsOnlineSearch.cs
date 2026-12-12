@@ -92,6 +92,29 @@ internal sealed partial class LyricsOnlineSearch
         finally { _gate.Release(); }
     }
 
+    internal async Task GetChoicesAsync(LyricsTrack track, List<(LyricsProvider, LyricsContent)> choices, CancellationToken token)
+    {
+        await _gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            foreach (var provider in Providers)
+            {
+                token.ThrowIfCancellationRequested();
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(6));
+                try
+                {
+                    var match = await _lookup(track, provider, timeout.Token).ConfigureAwait(false);
+                    if (match.Content is { } content && OriginalSoundLyricsSource.IsUsable(content, track.Duration))
+                        choices.Add((provider, content));
+                }
+                catch (Exception error) when (!token.IsCancellationRequested) { AppLog.Caught(error); }
+            }
+            token.ThrowIfCancellationRequested();
+        }
+        finally { _gate.Release(); }
+    }
+
     private static bool HasChineseTranslation(FoliaLine[] lines)
     {
         bool hasHan = false;

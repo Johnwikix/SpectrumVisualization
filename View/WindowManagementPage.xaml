@@ -16,11 +16,17 @@
                 AutomationProperties.HeadingLevel="Level1"
                 Style="{ThemeResource TitleTextBlockStyle}"
                 TextWrapping="Wrap" />
-            <Button
-                x:Uid="WindowManagementCreateButton"
-                Grid.Column="1"
-                VerticalAlignment="Center"
-                Command="{x:Bind ViewModel.CreateWindowCommand}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                <Button x:Uid="WindowManagementCreateButton" Command="{x:Bind ViewModel.CreateWindowCommand}" />
+                <Button x:Uid="WindowActions">
+                    <Button.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem x:Uid="DuplicateWindow" Command="{x:Bind ViewModel.DuplicateWindowCommand}" />
+                            <MenuFlyoutItem x:Uid="RestoreWindow" Command="{x:Bind ViewModel.RestoreWindowCommand}" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
         </Grid>
         <Grid Grid.Row="1" RowDefinitions="Auto,Auto">
             <InfoBar

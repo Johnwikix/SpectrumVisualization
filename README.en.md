@@ -62,6 +62,8 @@
 
 ### Lyrics matching and GPU glyphs
 
+- Under **General → Lyrics source**, you can turn off online matching, toggle translations, choose a source, import text lyrics and adjust timing in 0.1-second steps. Clearing the cache keeps your per-window track choices and timing corrections.
+
 - Song metadata comes from SMTC. For Sincerus sessions, LightRhymes reads lyrics in the player's configured order using read-only access, then checks its cache or online providers as allowed. Online sources are QQ Music word timings, Kugou word timings, NetEase Music line timings and LRCLIB. Supported formats include KRC, QRC, LRC and TTML, with translations and the player's configured timing offset.
 - **General → Lyrics source** offers a retry button. Once lyrics are ready, the line below the card identifies Sincerus, the LightRhymes cache or an online match. The online cache is enabled by default and stores successful matches only. Set its folder under **General → Lyrics cache** for each window.
 - Aurora Ring and Sonic Topography can show synced subtitles along the bottom. General settings offer a separate subtitle font and 12–48 px size. Folia's stage has its own 50–200% font scale and 100–900 font weight.
@@ -85,6 +87,11 @@
 - The tray menus offer per-window effect and wallpaper controls. Widgets support a hover title bar, fullscreen and click-through lock.
 
 ### Settings and diagnostics
+
+- Choose your first scene and online lyrics preference at first launch. A silent demo is available from General and the tray. The tray also offers pause, energy saving and optional global shortcuts.
+- Hover at the top of a widget to reveal controls. Press **Ctrl+,** for settings, **Ctrl+←/→** to switch effects, **L** to lock, **F** to toggle full screen or **Esc** to exit full screen. Use the tray to unlock a widget or leave wallpaper mode.
+- **General → Scene presets** lets you save, import, export and apply a scene to another window. Under **Manage windows → More**, duplicate the selection or restore the last removed window as a widget.
+- **About** links to the [website](https://johnwikix.github.io/sincerus-lightrhymes/lightrhymes), [user guide](https://johnwikix.github.io/sincerus-lightrhymes/guide/lightrhymes) and [FAQ](https://johnwikix.github.io/sincerus-lightrhymes/faq/lightrhymes). Refresh your Store license here or buy the app to support development if you don’t already own it.
 
 - The settings sidebar switches between visualizer windows. Each window has General, Aurora Ring, Sonic Topography, Folia, and Rayscape tabs. About is available at the bottom of the sidebar. The interface is available in English and Chinese.
 - General manages HDR, render scale, AA, vertical sync, lyrics, subtitles and precise location. The default frame limit is 60, with presets up to 240 and an unlimited option.
@@ -123,7 +130,7 @@ The Store build ships as MSIX and updates through Microsoft Store. The project m
 
 ## Demonstration
 
-A new window opens as a 1024×1024 widget, fitted to the target display's work area. Switch to wallpaper mode from Manage windows or the window's tray menu.
+A new window opens as a 720×720 widget, fitted to the target display's work area. Switch to wallpaper mode from Manage windows or the window's tray menu.
 
 These full 1920×1080 frames come from OBS recordings of LightRhymes. HDR footage was tone-mapped to SDR for web display.
 

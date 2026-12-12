@@ -20,7 +20,7 @@ using WinUIEx;
 namespace WinExSpectrumTest;
 
 /// <summary>Owns the visualizer windows and settings window on the application UI thread.</summary>
-internal sealed class VisualizerWindowManager
+internal sealed partial class VisualizerWindowManager
 {
     private readonly DispatcherQueue _dispatcher;
     private readonly SpectrumAnalyzer _analyzer;
@@ -57,6 +57,7 @@ internal sealed class VisualizerWindowManager
         // The tray menu has its own XAML root even when all visualizers are hidden.
         _trayHost = new Window { Content = _tray };
         _tray.InitializeTray(_trayHost);
+        StartPolicies(_trayHost);
 
         foreach (AppSettings profile in settings)
         {
@@ -75,14 +76,41 @@ internal sealed class VisualizerWindowManager
             active.Activate();
     }
 
-    internal async Task<MainWindow?> CreateWindowAsync(string? targetDisplayId = null, bool activate = true)
+    internal async Task<MainWindow?> CreateWindowAsync(string? targetDisplayId = null, bool activate = true,
+        MainWindow? copyFrom = null, bool restore = false)
     {
         await _sessionChanges.WaitAsync();
         try
         {
             if (App.IsExiting || (targetDisplayId is not null && _displays.Find(targetDisplayId) is null)) return null;
 
-            var settings = new AppSettings { TargetDisplayId = targetDisplayId };
+            AppSettings settings;
+            if (restore)
+            {
+                if (await DataJsonService.LastRemovedAsync() is not { } stored || App.IsExiting ||
+                    _windows.Any(item => item.Settings.WindowId == stored.WindowId)) return null;
+                settings = new AppSettings(stored.WindowId);
+                DataJsonService.ApplySettings(settings, stored.Settings);
+                settings.WallpaperEnabled = false;
+            }
+            else
+            {
+                settings = new AppSettings
+                {
+                    TargetDisplayId = targetDisplayId,
+                    OnlineLyricsEnabled = ActiveWindow?.Settings.OnlineLyricsEnabled ?? true
+                };
+                if (copyFrom is not null)
+                {
+                    if (!IsOpen(copyFrom)) return null;
+                    _settingsWindow?.CommitPendingInput(copyFrom);
+                    var copy = DataJsonService.CreateSaveSetting(copyFrom.Settings);
+                    copy.WindowName = "";
+                    copy.MainWindowPlacement = null;
+                    copy.WallpaperEnabled = false;
+                    DataJsonService.ApplySettings(settings, copy);
+                }
+            }
             if (!await DataJsonService.AddWindowAsync(settings)) return null;
             if (App.IsExiting) return null;
             try { return await OpenAsync(settings, activate); }
@@ -101,10 +129,12 @@ internal sealed class VisualizerWindowManager
         var window = new MainWindow(settings, this, _analyzer);
         try
         {
+            window.FoliaPlayback.SetDemo(_analyzer.Demo);
             window.InitializeWindow(_analyzer);
             window.RestoreWindowPlacement();
             _windows.Add(window);
             UpdateWindowTitles();
+            window.ApplyPolicy(Paused || _locked, EcoMode, false);
             window.ShowInitial(activate);
             if (activate) MarkActive(window);
             WindowsChanged?.Invoke(this, EventArgs.Empty);
@@ -130,6 +160,7 @@ internal sealed class VisualizerWindowManager
                 if (window.Settings.IsRunningBackend)
                 {
                     window.HideWidget();
+                    ShowTrayHint(false);
                     return;
                 }
 
@@ -139,7 +170,8 @@ internal sealed class VisualizerWindowManager
                     return;
                 }
 
-                if (!await RemoveAsync(window)) ShowSettings(window);
+                ShowWindowManagement();
+                _settingsWindow?.ConfirmRemoval(window);
             }
             finally { _sessionChanges.Release(); }
         }
@@ -188,7 +220,7 @@ internal sealed class VisualizerWindowManager
     internal void RefreshMachiLocation()
     {
         if (App.IsExiting || FoliaPlaybackService.PreviewEnabled) return;
-        if (_settingsWindow?.NeedsMachiLocation != true && !_windows.Exists(static window => window.NeedsMachiLocation))
+        if (_locked || (_settingsWindow?.NeedsMachiLocation != true && !_windows.Exists(static window => window.NeedsMachiLocation)))
         {
             if (_machiLocationTimer is { IsRunning: true })
             {
@@ -302,7 +334,11 @@ internal sealed class VisualizerWindowManager
         if (App.IsExiting || !_windows.Contains(window)) return false;
         var target = targetDisplayId is null ? window.CurrentDisplay : _displays.Find(targetDisplayId);
         if (targetDisplayId is not null && target is null) return false;
-        if (window.Settings.WallpaperEnabled && target is not null && !CanUseWallpaperDisplay(window, target)) return false;
+        if (window.Settings.WallpaperEnabled && target is not null && !CanUseWallpaperDisplay(window, target))
+        {
+            ResolveWallpaperConflict(window, target, moving: true, targetDisplayId);
+            return true;
+        }
 
         window.SetDisplayPreference(targetDisplayId, target);
         ReconcileDisplays();
@@ -340,7 +376,82 @@ internal sealed class VisualizerWindowManager
         catch (Exception error) { AppLog.Caught(error, "Could not show the wallpaper notification."); }
     }
 
-    internal void OnWallpaperDisabled() => ReconcileDisplays();
+    private bool _replacingWallpaper;
+
+    internal async void ResolveWallpaperConflict(MainWindow window, VisualizerDisplay target,
+        bool moving = false, string? targetDisplayId = null)
+    {
+        try
+        {
+            var occupied = _windows.FirstOrDefault(other => other != window && other.WallpaperDisplay is { } display &&
+                SameDisplay(display, target));
+            if (!IsOpen(window)) return;
+            if (occupied is null)
+            {
+                ShowTrayWarning(window.Title, new ResourceLoader().GetString("WindowMoveError"));
+                return;
+            }
+            var original = window.Settings.TargetDisplayId;
+            ShowWindowManagement();
+            if (_settingsWindow is not { } editor || !await editor.ConfirmWallpaperAsync(target.Name, occupied.Title)) return;
+            if (!IsOpen(window) || !IsOpen(occupied) || window.Settings.WallpaperEnabled != moving ||
+                window.Settings.TargetDisplayId != original || _displays.Find(target.Id) is not { } current ||
+                !SameDisplay(current, target) ||
+                (!moving && (window.WallpaperTarget is not { } requested || !SameDisplay(requested, target))) ||
+                occupied.WallpaperDisplay is not { } actual || !SameDisplay(actual, target)) return;
+
+            // Reserve the released display until the requested window has attached or rolled back.
+            _replacingWallpaper = true;
+            try
+            {
+                occupied.SetWallpaperMode(false);
+                if (occupied.Settings.WallpaperEnabled) return;
+                if (moving)
+                {
+                    window.SetDisplayPreference(targetDisplayId, current);
+                    window.ReconcileDisplay(true);
+                    window.ReconcileDisplay(false);
+                    if (window.WallpaperDisplay is not { } moved || !SameDisplay(moved, current))
+                    {
+                        window.SetDisplayPreference(original, _displays.Find(original));
+                        ShowTrayWarning(window.Title, new ResourceLoader().GetString("WindowMoveError"));
+                    }
+                    SaveWindowSettings(window);
+                }
+                else window.SetWallpaperMode(true);
+            }
+            finally
+            {
+                _replacingWallpaper = false;
+                if (!occupied.Settings.WallpaperEnabled && CanUseWallpaperDisplay(occupied, target))
+                    occupied.SetWallpaperMode(true);
+                ReconcileDisplays();
+                WindowsChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+        catch (Exception error) { AppLog.Caught(error, "Replacing wallpaper"); }
+    }
+
+    private bool _hideHintShown, _wallpaperHintShown;
+
+    internal void ShowTrayHint(bool wallpaper)
+    {
+        if (wallpaper ? _wallpaperHintShown : _hideHintShown) return;
+        if (wallpaper) _wallpaperHintShown = true;
+        else _hideHintShown = true;
+        try
+        {
+            var resources = new ResourceLoader();
+            _tray?.NotifyIcon.ShowNotification(resources.GetString("AppMainTitle"),
+                resources.GetString(wallpaper ? "WallpaperHint" : "HiddenHint"), H.NotifyIcon.Core.NotificationIcon.Info);
+        }
+        catch (Exception error) { AppLog.Caught(error); }
+    }
+
+    internal void OnWallpaperDisabled()
+    {
+        if (!_replacingWallpaper) ReconcileDisplays();
+    }
 
     private void OnDisplaysChanged(object? sender, EventArgs args)
     {
@@ -367,6 +478,7 @@ internal sealed class VisualizerWindowManager
         await _sessionChanges.WaitAsync();
         try
         {
+            RunCleanup(StopPolicies, "Stopping power and shortcut monitoring");
             if (_machiLocationTimer is { } timer)
             {
                 timer.Stop();

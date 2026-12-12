@@ -32,6 +32,14 @@ internal sealed class SettingManager
 
     internal Task<IReadOnlyList<StoredWindowSettings>> LoadWindowsAsync() => Enqueue(LoadWindows);
 
+    internal Task<StoredWindowSettings?> LastRemovedAsync() => Enqueue<StoredWindowSettings?>(() =>
+    {
+        var session = ReadSession();
+        foreach (Guid id in session.Removed)
+            if (ReadProfile(id) is { } profile) return new StoredWindowSettings(id, profile);
+        return null;
+    });
+
     internal Task<bool> AddWindowAsync(Guid windowId, SaveSetting settings) =>
         Enqueue(() => TryWrite(() => EnrollWindow(windowId, settings)));
 
@@ -44,10 +52,11 @@ internal sealed class SettingManager
                 _recoveryWindowId = null;
                 return true;
             }
-            Guid[] windowIds = ReadSessionIds();
+            var session = ReadSession();
+            var windowIds = session.WindowIds;
             if (!windowIds.Contains(windowId)) return true;
             if (windowIds.Length == 1) return false;
-            WriteSession(windowIds.Where(id => id != windowId).ToArray());
+            WriteSession(windowIds.Where(id => id != windowId).ToArray(), [windowId, .. session.Removed]);
             return true;
         }
         catch (Exception ex) when (IsStorageFailure(ex))
@@ -72,7 +81,8 @@ internal sealed class SettingManager
 
     private void EnrollWindow(Guid windowId, SaveSetting settings)
     {
-        Guid[] windowIds = ReadSessionIds();
+        var session = ReadSession();
+        var windowIds = session.WindowIds;
         if (windowIds.Length == 0 && windowId != InitialWindowId)
         {
             // A share or access error may have interrupted first-run migration.
@@ -90,7 +100,7 @@ internal sealed class SettingManager
 
         WriteProfile(windowId, settings);
         if (!windowIds.Contains(windowId))
-            WriteSession([.. windowIds, windowId]);
+            WriteSession([.. windowIds, windowId], session.Removed);
         if (_recoveryWindowId == windowId)
             _recoveryWindowId = null;
     }
@@ -112,7 +122,7 @@ internal sealed class SettingManager
     {
         try
         {
-            Guid[] windowIds = ReadSessionIds();
+            var windowIds = ReadSession().WindowIds;
             if (windowIds.Length != 0)
             {
                 var windows = new List<StoredWindowSettings>(windowIds.Length);
@@ -125,16 +135,16 @@ internal sealed class SettingManager
                 return CreateRecoveryWindow();
             }
 
-            SaveSetting settings = ReadProfile(InitialWindowId)
-                ?? ReadWithBackup(_legacyPath, SettingsJsonContext.Default.SaveSetting)
-                ?? new SaveSetting();
+            var existing = ReadProfile(InitialWindowId)
+                ?? ReadWithBackup(_legacyPath, SettingsJsonContext.Default.SaveSetting);
+            SaveSetting settings = existing ?? new SaveSetting();
 
             TryWrite(() =>
             {
                 WriteProfile(InitialWindowId, settings);
                 WriteSession([InitialWindowId]);
             });
-            return new[] { new StoredWindowSettings(InitialWindowId, settings) };
+            return new[] { new StoredWindowSettings(InitialWindowId, settings, existing is null) };
         }
         catch (Exception ex) when (IsStorageFailure(ex))
         {
@@ -149,18 +159,25 @@ internal sealed class SettingManager
         return [new StoredWindowSettings(windowId, new SaveSetting())];
     }
 
-    private Guid[] ReadSessionIds()
+    private WindowSession ReadSession()
     {
         var typeInfo = SettingsJsonContext.Default.WindowSession;
-        Guid[] ids = ValidWindowIds(ReadFile(_sessionPath, typeInfo, out bool hasSession));
-        if (ids.Length > 0) return ids;
-        ids = ValidWindowIds(ReadFile(_sessionPath + ".bak", typeInfo, out bool hasBackup));
-        if (ids.Length > 0 || (!hasSession && !hasBackup)) return ids;
+        var session = NormalizeSession(ReadFile(_sessionPath, typeInfo, out bool hasSession));
+        if (session.WindowIds.Length > 0) return session;
+        session = NormalizeSession(ReadFile(_sessionPath + ".bak", typeInfo, out bool hasBackup));
+        if (session.WindowIds.Length > 0 || (!hasSession && !hasBackup)) return session;
         throw new JsonException("The window session and its backup contain no usable window identifiers.");
     }
 
-    private static Guid[] ValidWindowIds(WindowSession? session) =>
-        session?.WindowIds?.Where(id => id != Guid.Empty).Distinct().ToArray() ?? [];
+    private static WindowSession NormalizeSession(WindowSession? session)
+    {
+        var ids = session?.WindowIds?.Where(id => id != Guid.Empty).Distinct().ToArray() ?? [];
+        return new WindowSession
+        {
+            WindowIds = ids,
+            Removed = session?.Removed?.Where(id => id != Guid.Empty).Except(ids).ToArray() ?? []
+        };
+    }
 
     private string GetProfilePath(Guid windowId) => Path.Combine(_profilesDirectory, $"{windowId:N}.json");
 
@@ -170,8 +187,12 @@ internal sealed class SettingManager
     private void WriteProfile(Guid windowId, SaveSetting settings) =>
         WriteAtomic(GetProfilePath(windowId), settings, SettingsJsonContext.Default.SaveSetting);
 
-    private void WriteSession(Guid[] windowIds) =>
-        WriteAtomic(_sessionPath, new WindowSession { WindowIds = windowIds }, SettingsJsonContext.Default.WindowSession);
+    private void WriteSession(Guid[] windowIds, Guid[]? removed = null) =>
+        WriteAtomic(_sessionPath, new WindowSession
+        {
+            WindowIds = windowIds,
+            Removed = removed?.Except(windowIds).ToArray() ?? []
+        }, SettingsJsonContext.Default.WindowSession);
 
     private static T? ReadWithBackup<T>(string path, JsonTypeInfo<T> typeInfo) where T : class =>
         ReadFile(path, typeInfo, out _) ?? ReadFile(path + ".bak", typeInfo, out _);

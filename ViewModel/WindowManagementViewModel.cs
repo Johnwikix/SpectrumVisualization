@@ -160,16 +160,27 @@ public sealed partial class WindowManagementViewModel : ObservableObject
     private static bool NeedsShow(MainWindow window) => window.IsWidgetHidden || window.IsWidgetMinimized;
 
     [RelayCommand(CanExecute = nameof(CanCreateWindow))]
-    private async Task CreateWindowAsync()
+    private Task CreateWindowAsync() => AddWindowAsync(null, false);
+
+    private bool CanDuplicate() => CanCreateWindow() && CanActOnSelection();
+
+    [RelayCommand(CanExecute = nameof(CanDuplicate))]
+    private Task DuplicateWindowAsync() =>
+        CanDuplicate() ? AddWindowAsync(SelectedTarget, false) : Task.CompletedTask;
+
+    [RelayCommand(CanExecute = nameof(CanCreateWindow))]
+    private Task RestoreWindowAsync() => AddWindowAsync(null, true);
+
+    private async Task AddWindowAsync(MainWindow? copyFrom, bool restore)
     {
         if (!CanCreateWindow()) return;
         SetSessionChangeRunning(true);
         try
         {
-            var window = await _windows.CreateWindowAsync(activate: false);
+            var window = await _windows.CreateWindowAsync(activate: false, copyFrom: copyFrom, restore: restore);
             if (_disconnected) return;
             if (window is not null && FindItem(window) is { } item) SelectedWindow = item;
-            SetError(window is null && !App.IsExiting ? "WindowCreateError" : null);
+            SetError(window is null && !App.IsExiting ? (restore ? "WindowRestoreError" : "WindowCreateError") : null);
         }
         catch (Exception exception)
         {
@@ -225,7 +236,8 @@ public sealed partial class WindowManagementViewModel : ObservableObject
         ExecuteWindowAction(() =>
         {
             window.SetWallpaperMode(enabled);
-            return window.Settings.WallpaperEnabled == enabled;
+            return window.Settings.WallpaperEnabled == enabled ||
+                (enabled && window.WallpaperTarget is { } target && !_windows.CanUseWallpaperDisplay(window, target));
         }, "WindowManagementWallpaperError");
     }
 
@@ -263,7 +275,8 @@ public sealed partial class WindowManagementViewModel : ObservableObject
 
     private void OnSettingsChanged(string name)
     {
-        if (name is nameof(AppSettings.WindowName) or nameof(AppSettings.TargetDisplayId) or
+        if (name is nameof(AppSettings.VisualEffect) or nameof(AppSettings.FoliaLyricMode) or nameof(AppSettings.FoliaMachiScene) or
+            nameof(AppSettings.WindowName) or nameof(AppSettings.TargetDisplayId) or
             nameof(AppSettings.IsLocked) or nameof(AppSettings.WallpaperEnabled) or nameof(AppSettings.IsRunningBackend))
             QueueRefresh();
     }
@@ -326,7 +339,9 @@ public sealed partial class WindowManagementViewModel : ObservableObject
         {
             if (item.UpdateName(SettingViewModel.GetWindowLabel(item.Window.Settings, _windows)) && item == _selectedWindow)
                 OnPropertyChanged(nameof(WindowNameDraft));
-            item.UpdateStatus(GetWindowStatus(item.Window));
+            string display = item.Window.WallpaperDisplay is null && item.Window.CurrentDisplay is { } screen
+                ? $" · {screen.Name}" : "";
+            item.UpdateStatus($"{item.Window.ViewModel.ActiveSceneName}{display} · {GetWindowStatus(item.Window)}");
         }
         RefreshDisplayOptions();
         RefreshSelectionCommands();
@@ -394,6 +409,7 @@ public sealed partial class WindowManagementViewModel : ObservableObject
         OnPropertyChanged(nameof(LockAction));
         OnPropertyChanged(nameof(IsRunningBackend));
         OnPropertyChanged(nameof(CanCloseSelectedWindow));
+        DuplicateWindowCommand.NotifyCanExecuteChanged();
         RenameWindowCommand.NotifyCanExecuteChanged();
         ToggleVisibilityCommand.NotifyCanExecuteChanged();
         ToggleWallpaperCommand.NotifyCanExecuteChanged();
@@ -406,6 +422,8 @@ public sealed partial class WindowManagementViewModel : ObservableObject
         _sessionChangeRunning = running;
         if (_disconnected) return;
         CreateWindowCommand.NotifyCanExecuteChanged();
+        RestoreWindowCommand.NotifyCanExecuteChanged();
+        DuplicateWindowCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanCloseSelectedWindow));
     }
 
