@@ -11,6 +11,7 @@
 #include <cstring>
 #include <cstdio>
 #include <algorithm>
+#include <cmath>
 
 using Microsoft::WRL::ComPtr;
 #define API extern "C" __declspec(dllexport)
@@ -165,7 +166,7 @@ struct NrdContext {
     uint8_t* mapped = nullptr;
     uint32_t width = 0, height = 0, stride = 0, descriptorsPerSet = 0, constantStride = 0, maxSets = 0;
     uint32_t dispatchCount = 0, diffuseHistoryFrames = 0, specularHistoryFrames = 0;
-    uint32_t stationaryFastFrames = 0;
+    uint32_t cachedFastFrameLimit = 0;
     bool sh = false, combined = false, primaryPath = false, opticalPath = false, shadow = false;
     ~NrdContext() {
         if (mapped) constants->Unmap(0, nullptr);
@@ -190,7 +191,7 @@ struct NrdContext {
     }
     void SetSettings(uint32_t diffuseFrames, uint32_t specularFrames, uint32_t fastFrameLimit = 0) {
         if (diffuseHistoryFrames == diffuseFrames && specularHistoryFrames == specularFrames
-            && stationaryFastFrames == fastFrameLimit) return;
+            && cachedFastFrameLimit == fastFrameLimit) return;
         nrd::RelaxSettings settings{};
         // Subpixel lamps are genuine high-radiance samples on the primary surface. The
         // separate glass paths mix secondary bounces and still benefit from outlier rejection.
@@ -222,7 +223,7 @@ struct NrdContext {
         Check(api.settings(*instance, denoiserId, &settings), "Configure NRD RELAX");
         diffuseHistoryFrames = diffuseFrames;
         specularHistoryFrames = specularFrames;
-        stationaryFastFrames = fastFrameLimit;
+        cachedFastFrameLimit = fastFrameLimit;
     }
     void Initialize(ID3D12Device* gpu, uint32_t w, uint32_t h, nrd::Denoiser kind,
         bool pathTracing = false, NrdContext* opticalPeer = nullptr) {
@@ -327,12 +328,27 @@ struct NrdContext {
             bool moving = memcmp(frame.worldToView, frame.worldToViewPrev, sizeof(frame.worldToView)) != 0
                 || memcmp(frame.viewToClip, frame.viewToClipPrev, sizeof(frame.viewToClip)) != 0;
             uint32_t spp = frame.samplesPerPixel;
-            if (!moving && (primaryPath || opticalPath) && spp >= 1 && spp < 4) {
-                // Keep a longer estimate for static lighting while the fast history follows
-                // animated signs, passing vehicles and other changes within a stationary view.
-                uint32_t frames = framesFor(spp == 1 ? 1.5f : spp == 2 ? 1.0f : 0.75f);
+            if ((primaryPath || opticalPath) && spp >= 1 && spp < 4) {
+                float diffuseTime = spp == 1 ? 1.5f : spp == 2 ? 1.0f : 0.75f;
+                float specularTime = diffuseTime;
+                if (moving) {
+                    // The third column of the unjittered row-vector view matrix is the
+                    // camera's backward axis. Its chord length approximates radians per frame.
+                    float dx = frame.worldToView[2] - frame.worldToViewPrev[2];
+                    float dy = frame.worldToView[6] - frame.worldToViewPrev[6];
+                    float dz = frame.worldToView[10] - frame.worldToViewPrev[10];
+                    float turnRate = fps * std::sqrt(dx * dx + dy * dy + dz * dz);
+                    // Limit angular travel during accumulation. The time caps also cover
+                    // pure translation, where the axis stays fixed but reflections still move.
+                    float rate = std::max(turnRate, 0.001f);
+                    diffuseTime = std::clamp(0.04f / rate, nrd::RELAX_DEFAULT_ACCUMULATION_TIME, diffuseTime);
+                    specularTime = opticalPath
+                        ? std::clamp(0.01f / rate, 8.0f / 60.0f, 0.25f)
+                        : std::clamp(0.02f / rate, 8.0f / 60.0f, 0.4f);
+                }
+                // Glass is filtered by RELAX_DIFFUSE on its own virtual surface.
                 uint32_t fast = std::max(1u, nrd::GetMaxAccumulatedFrameNum(5.0f / 60.0f, fps));
-                SetSettings(frames, frames, fast);
+                SetSettings(framesFor(opticalPath ? specularTime : diffuseTime), framesFor(specularTime), fast);
             } else {
                 uint32_t normalFrames = framesFor(nrd::RELAX_DEFAULT_ACCUMULATION_TIME);
                 // Optical RELAX_DIFFUSE contexts carry reflections and transmission.
