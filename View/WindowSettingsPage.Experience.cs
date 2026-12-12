@@ -17,6 +17,10 @@ public sealed partial class WindowSettingsPage
 {
     private readonly ResourceLoader _resources = new();
     private DispatcherQueueTimer? _audioTimer;
+    private const int AudioStatusIntervalMs = 250;
+    private bool _meterInView = true;
+    private long _nextAudioStatusUpdate;
+    private TimeSpan AudioInterval => TimeSpan.FromMilliseconds(_meterInView ? 16 : AudioStatusIntervalMs);
     private readonly Dictionary<string, (int Index, string? Name)> _search = new();
 
     private void OnUnloaded(object sender, RoutedEventArgs args) => StopMonitoring();
@@ -32,16 +36,46 @@ public sealed partial class WindowSettingsPage
     private void BeginMonitoring()
     {
         StopMonitoring();
-        if (Section != "General" || ViewModel is not { } vm) return;
-        vm.RefreshAudio();
+        if (!IsLoaded || Section != "General" || ViewModel is not { } vm || LevelScale == null) return;
         _ = vm.UpdateStartupAsync(false);
+        _nextAudioStatusUpdate = 0;
         _audioTimer = DispatcherQueue.CreateTimer();
-        _audioTimer.Interval = TimeSpan.FromMilliseconds(350);
+        _audioTimer.Interval = AudioInterval;
         _audioTimer.Tick += UpdateAudio;
         _audioTimer.Start();
+        RefreshAudioCard();
     }
 
-    private void UpdateAudio(DispatcherQueueTimer sender, object args) => ViewModel?.RefreshAudio();
+    private void AudioViewportChanged(FrameworkElement sender, EffectiveViewportChangedEventArgs args)
+    {
+        bool inView = args.BringIntoViewDistanceY < sender.ActualHeight;
+        if (_meterInView == inView) return;
+        _meterInView = inView;
+        if (_audioTimer == null) return;
+        _audioTimer.Interval = AudioInterval;
+        if (inView) RefreshAudioCard();
+    }
+
+    private void UpdateAudio(DispatcherQueueTimer sender, object args)
+    {
+        if (sender == _audioTimer) RefreshAudioCard();
+    }
+
+    private void RefreshAudioCard()
+    {
+        if (ViewModel is not { } vm) return;
+        if (_meterInView)
+        {
+            // A render transform keeps the left edge fixed without measuring the card on each tick.
+            float level = vm.ReadAudioMeter();
+            if (LevelScale.ScaleX != level) LevelScale.ScaleX = level;
+        }
+
+        long now = Environment.TickCount64;
+        if (now < _nextAudioStatusUpdate) return;
+        _nextAudioStatusUpdate = now + AudioStatusIntervalMs;
+        vm.RefreshAudio();
+    }
 
     private void DemoToggled(object sender, RoutedEventArgs args)
     {
@@ -64,8 +98,6 @@ public sealed partial class WindowSettingsPage
 
     private void TuneQuality(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs args) =>
         NavigateTo(0, "RenderExpander");
-
-    private void GoToSubtitles(object sender, RoutedEventArgs args) => NavigateTo(0, "SubtitleAnchor");
 
     private void SearchChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {

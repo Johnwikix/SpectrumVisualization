@@ -671,12 +671,6 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="DiagnosticLogs.Header" xml:space="preserve"><value>Diagnostic logs</value></data>
   <data name="DiagnosticLogs.Description" xml:space="preserve"><value>Records startup, wallpaper attachment and exception details. Share these files with the developer after reproducing a problem.</value></data>
   <data name="OpenLogDirectory.Content" xml:space="preserve"><value>Open log folder</value></data>
-  <data name="AuroraLyrics.Header" xml:space="preserve"><value>Lyrics subtitle</value></data>
-  <data name="AuroraLyrics.Description" xml:space="preserve"><value>Show synced lyrics and translations along the bottom. Configure subtitle font and size in General.</value></data>
-  <data name="AuroraLyricsToggle.AutomationProperties.Name" xml:space="preserve"><value>Lyrics subtitle</value></data>
-  <data name="SonicLyrics.Header" xml:space="preserve"><value>Lyrics subtitle</value></data>
-  <data name="SonicLyrics.Description" xml:space="preserve"><value>Show synced lyrics and translations along the bottom. Configure subtitle font and size in General.</value></data>
-  <data name="SonicLyricsToggle.AutomationProperties.Name" xml:space="preserve"><value>Lyrics subtitle</value></data>
   <data name="GeneralSubtitleSection.Text" xml:space="preserve"><value>Lyrics subtitle</value></data>
   <data name="BottomSubtitle.Header" xml:space="preserve"><value>Bottom subtitles</value></data>
   <data name="BottomSubtitle.Description" xml:space="preserve"><value>Show synchronized lyrics and translations along the bottom of this window.</value></data>
@@ -813,8 +807,8 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="StartupOff" xml:space="preserve"><value>Disabled</value></data>
   <data name="StartupManaged" xml:space="preserve"><value>Managed by Windows startup settings</value></data>
   <data name="StartupUnavailable" xml:space="preserve"><value>Requires an installed app package</value></data>
-  <data name="CaptureCard.Header" xml:space="preserve"><value>Audio status</value></data>
-  <data name="CaptureCard.Description" xml:space="preserve"><value>All windows share the output device. The system default is used after restart.</value></data>
+  <data name="CaptureHeading.Text" xml:space="preserve"><value>Audio status</value></data>
+  <data name="ChooseOutput.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>All windows share the output device. The system default is used after restart.</value></data>
   <data name="ChooseOutput.Content" xml:space="preserve"><value>Output device</value></data>
   <data name="Reconnect.Content" xml:space="preserve"><value>Reconnect</value></data>
   <data name="MediaChoice.Header" xml:space="preserve"><value>Media source</value></data>
@@ -851,7 +845,6 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="AppliedEffect.Header" xml:space="preserve"><value>Current effect</value></data>
   <data name="ApplyEffect.Content" xml:space="preserve"><value>Use this effect</value></data>
   <data name="UsingEffect.Text" xml:space="preserve"><value>✓ Active</value></data>
-  <data name="EnableSubtitles.Content" xml:space="preserve"><value>Bottom subtitles off · Go to General</value></data>
   <data name="FindSetting.PlaceholderText" xml:space="preserve"><value>Find settings, lyrics, quality…</value></data>
   <data name="FindSetting.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Find settings</value></data>
   <data name="SearchEffects" xml:space="preserve"><value>Scene · Visual effect</value></data>

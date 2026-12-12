@@ -792,7 +792,6 @@ namespace WinExSpectrumTest.ViewModel
             if (name == nameof(AppSettings.BottomSubtitleEnabled))
             {
                 OnPropertyChanged(nameof(BottomSubtitleEnabled));
-                OnPropertyChanged(nameof(SubtitleOff));
                 return;
             }
             if (name == nameof(AppSettings.SubtitleFontFamily))
@@ -990,8 +989,6 @@ namespace WinExSpectrumTest.ViewModel
             SonicPeakColorEnabled = _settings.SonicPeakColorEnabled;
             SonicPeakIntensity = _settings.SonicPeakIntensity * 100f;
             CoverPulseEnabled = _settings.CoverPulseEnabled;
-            AuroraLyricsEnabled = _settings.AuroraLyricsEnabled;
-            SonicLyricsEnabled = _settings.SonicLyricsEnabled;
             SmtcTextAnimation = _settings.SmtcTextAnimation;
             OnPropertyChanged(nameof(SmtcTextAnimationIndex));
             NotifySceneSelection();
@@ -1015,8 +1012,6 @@ namespace WinExSpectrumTest.ViewModel
             ["none", "default", "fade", "wipe", "blur", "elastic", "motion-blur", "pivot", "zoom"];
 
         private bool _coverPulseEnabled = true;
-        private bool _auroraLyricsEnabled = true;
-        private bool _sonicLyricsEnabled = true;
         private string _smtcTextAnimation = "none";
         public string SmtcTextAnimation
         {
@@ -1045,26 +1040,6 @@ namespace WinExSpectrumTest.ViewModel
             {
                 if (SetProperty(ref _coverPulseEnabled, value) && _isInitialized)
                     _settings.CoverPulseEnabled = value;
-            }
-        }
-
-        public bool AuroraLyricsEnabled
-        {
-            get => _auroraLyricsEnabled;
-            set
-            {
-                if (SetProperty(ref _auroraLyricsEnabled, value) && _isInitialized)
-                    _settings.AuroraLyricsEnabled = value;
-            }
-        }
-
-        public bool SonicLyricsEnabled
-        {
-            get => _sonicLyricsEnabled;
-            set
-            {
-                if (SetProperty(ref _sonicLyricsEnabled, value) && _isInitialized)
-                    _settings.SonicLyricsEnabled = value;
             }
         }
 

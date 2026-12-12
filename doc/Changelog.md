@@ -2,6 +2,12 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-12 精简音频状态、歌词缓存和字幕设置
+
+- `SpectrumAnalyzer`、`WindowSettingsPage`、`SettingViewModel` 用双声道原始音量驱动左端固定的电平条，音频卡滚出视口后降频，播放器名称移至「播放器来源」。
+- `WindowSettingsPage` 将生效的缓存路径收进「管理歌词缓存」描述，长路径可悬停查看和选中复制。
+- `CanvasPanel`、`AuroraRingEffect`、`FoliaPlaybackService`、设置模型与读写映射移除极光之环和音域回响的独立字幕开关。旧配置忽略这两个开关，统一遵循当前窗口的「通用 → 底部字幕」。
+
 ## 2026-12-12 改进首次使用、窗口管理、歌词校正与关于页购买
 
 - `AboutPage`、`AboutViewModel`、`SettingsWindow` 接入官网、使用指南、常见问题、反馈和诊断摘要。检查映律的 Microsoft Store 许可，已拥有时隐藏购买入口，试用保留完整功能。

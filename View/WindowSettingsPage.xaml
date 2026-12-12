@@ -137,18 +137,52 @@
                                 TickPlacement="Outside"
                                 Value="{x:Bind ViewModel.BarCount, Mode=TwoWay}" />
                         </controls:SettingsCard>
-                        <controls:SettingsCard x:Uid="CaptureCard">
-                            <StackPanel Spacing="6" MaxWidth="340">
-                                <TextBlock Text="{x:Bind ViewModel.AudioStatus, Mode=OneWay}" TextWrapping="Wrap" />
-                                <ProgressBar Maximum="100" Value="{x:Bind ViewModel.Signal, Mode=OneWay}" />
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <Button x:Uid="ChooseOutput" Click="ChooseDevice" />
-                                    <Button x:Uid="Reconnect" Command="{x:Bind ViewModel.ReconnectAudioCommand}" />
+                        <controls:SettingsCard EffectiveViewportChanged="AudioViewportChanged">
+                            <controls:SettingsCard.Header>
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <TextBlock x:Uid="CaptureHeading" VerticalAlignment="Center" />
+                                    <Grid
+                                        Width="124"
+                                        Height="5"
+                                        VerticalAlignment="Center"
+                                        FlowDirection="LeftToRight"
+                                        IsHitTestVisible="False">
+                                        <Border Background="{ThemeResource ControlStrongFillColorDefaultBrush}" CornerRadius="2.5" />
+                                        <Border
+                                            Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                            CornerRadius="2.5"
+                                            RenderTransformOrigin="0,0.5">
+                                            <Border.RenderTransform>
+                                                <ScaleTransform x:Name="LevelScale" ScaleX="0" />
+                                            </Border.RenderTransform>
+                                        </Border>
+                                    </Grid>
                                 </StackPanel>
+                            </controls:SettingsCard.Header>
+                            <controls:SettingsCard.Description>
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind ViewModel.AudioStatus, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis"
+                                    TextWrapping="NoWrap"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.AudioStatus, Mode=OneWay}" />
+                            </controls:SettingsCard.Description>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Uid="ChooseOutput" Click="ChooseDevice" />
+                                <Button x:Uid="Reconnect" Command="{x:Bind ViewModel.ReconnectAudioCommand}" />
                             </StackPanel>
                         </controls:SettingsCard>
                         <controls:SettingsCard x:Uid="MediaChoice">
-                            <Button x:Uid="PickSource" Click="ChooseSource" />
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock
+                                    MaxWidth="180"
+                                    VerticalAlignment="Center"
+                                    Text="{x:Bind ViewModel.PlayerName, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.PlayerName, Mode=OneWay}" />
+                                <Button x:Uid="PickSource" Click="ChooseSource" />
+                            </StackPanel>
                         </controls:SettingsCard>
                         <controls:SettingsCard x:Uid="DemoCard">
                             <ToggleSwitch x:Uid="DemoSwitch" IsOn="{x:Bind ViewModel.Demo, Mode=OneWay}"
@@ -272,13 +306,17 @@
                                     Click="OnBrowseLyricsCacheClick" />
                             </Grid>
                         </controls:SettingsCard>
-                        <TextBlock
-                            Margin="0,8,0,0"
-                            FontSize="12"
-                            IsTextSelectionEnabled="True"
-                            Text="{x:Bind ViewModel.LyricsCacheLocation, Mode=OneWay}"
-                            TextWrapping="Wrap" />
                         <controls:SettingsCard x:Uid="CacheActions">
+                            <controls:SettingsCard.Description>
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    IsTextSelectionEnabled="True"
+                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind ViewModel.LyricsCacheLocation, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis"
+                                    TextWrapping="NoWrap"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.LyricsCacheLocation, Mode=OneWay}" />
+                            </controls:SettingsCard.Description>
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button x:Uid="OpenCache" Click="OpenCache" />
                                 <Button x:Uid="ClearCache" Click="ClearCache" />
@@ -717,14 +755,6 @@
                                 <ComboBoxItem x:Uid="CustomZoom" />
                             </ComboBox>
                         </controls:SettingsCard>
-                        <Button x:Uid="EnableSubtitles" Click="GoToSubtitles" Visibility="{x:Bind ViewModel.SubtitleOff, Mode=OneWay}" />
-                        <controls:SettingsCard x:Uid="AuroraLyrics" IsEnabled="{x:Bind ViewModel.BottomSubtitleEnabled, Mode=OneWay}">
-                            <ToggleSwitch
-                                x:Uid="AuroraLyricsToggle"
-                                VerticalAlignment="Center"
-                                AutomationProperties.AutomationId="AuroraLyricsEnabled"
-                                IsOn="{x:Bind ViewModel.AuroraLyricsEnabled, Mode=TwoWay}" />
-                        </controls:SettingsCard>
                     </StackPanel>
                 </ScrollView>
             </Grid>
@@ -821,14 +851,6 @@
                                 </controls:SettingsCard>
                             </controls:SettingsExpander.Items>
                         </controls:SettingsExpander>
-                        <Button x:Uid="EnableSubtitles" Click="GoToSubtitles" Visibility="{x:Bind ViewModel.SubtitleOff, Mode=OneWay}" />
-                        <controls:SettingsCard x:Uid="SonicLyrics" IsEnabled="{x:Bind ViewModel.BottomSubtitleEnabled, Mode=OneWay}">
-                            <ToggleSwitch
-                                x:Uid="SonicLyricsToggle"
-                                VerticalAlignment="Center"
-                                AutomationProperties.AutomationId="SonicLyricsEnabled"
-                                IsOn="{x:Bind ViewModel.SonicLyricsEnabled, Mode=TwoWay}" />
-                        </controls:SettingsCard>
                     </StackPanel>
                 </ScrollView>
             </Grid>

@@ -148,6 +148,7 @@ namespace WinExSpectrumTest.Audio
             internal readonly float[] Features = new float[FeatureIndex.Count];
             internal Task? CaptureStop;
             internal long PublishedTimestamp;
+            internal float MeterLevel;
             internal int Users; // -1 while the capture thread is filling this slot.
             internal int PulseCount, MeteorCount;
             internal float PulseStrength, MeteorStrength;
@@ -165,6 +166,7 @@ namespace WinExSpectrumTest.Audio
             public ReadOnlySpan<float> Features => _slot.Features;
             private bool IsCurrentCapture => _slot is not null && _slot.CaptureStop?.IsCompleted != true;
             internal ReadOnlySpan<float> CurrentFeatures => IsCurrentCapture ? _slot.Features : SilentFeatures;
+            internal float MeterLevel => _slot.MeterLevel;
             internal long PublishedTimestamp => IsCurrentCapture ? _slot.PublishedTimestamp : 0;
             public int PulseTriggerCount => _slot.PulseCount;
             public float PulseTriggerStrength => _slot.PulseStrength;
@@ -244,6 +246,32 @@ namespace WinExSpectrumTest.Audio
         private void OnDefaultChanged(object sender, Windows.Media.Devices.DefaultAudioRenderDeviceChangedEventArgs args)
         {
             if (_deviceId is null && !_demo) Reconnect();
+        }
+
+        // The settings meter uses stereo RMS before FFT gain. Rise immediately, then
+        // fall through the full 60 dB range in 180 ms, including gaps in loopback data.
+        private const float MeterReleaseSeconds = 0.18f;
+        private const float MeterRangeDb = 60;
+
+        private static float MeasureLevel(float meanSquare, Publication previous, bool sameCapture, long stamp, float seconds)
+        {
+            float level = meanSquare > 0 && float.IsFinite(meanSquare)
+                ? Math.Clamp(1f + 10f * MathF.Log10(meanSquare) / MeterRangeDb, 0f, 1f)
+                : 0;
+            // Preserve short bursts between UI ticks, never across capture restarts.
+            if (!sameCapture || previous.MeterLevel <= level) return level;
+            float elapsed = (float)Stopwatch.GetElapsedTime(previous.PublishedTimestamp, stamp).TotalSeconds;
+            return Math.Max(level, previous.MeterLevel - Math.Max(seconds, elapsed) / MeterReleaseSeconds);
+        }
+
+        internal float ReadMeterLevel()
+        {
+            using var frame = ReadFrame();
+            long stamp = frame.PublishedTimestamp;
+            if (stamp == 0) return 0;
+            double age = Stopwatch.GetElapsedTime(stamp).TotalSeconds;
+            // Allow normal callback jitter without making a steady tone flicker.
+            return Math.Max(0, frame.MeterLevel - (float)Math.Max(0, age - 0.04) / MeterReleaseSeconds);
         }
 
         internal float SignalLevel()
@@ -481,19 +509,20 @@ namespace WinExSpectrumTest.Audio
             int frames = samples.Length / channels;
             if (frames <= 0 || sampleRate <= 0) return;
 
+            float sumSquares;
             if (frames >= FftSize)
             {
-                AppendStereo(samples.Slice((frames - FftSize) * channels), channels, FftSize, 0);
+                sumSquares = AppendStereo(samples.Slice((frames - FftSize) * channels), channels, FftSize, 0);
                 _ringFilled = FftSize;
                 _ringPos = 0;
             }
             else
             {
                 int tail = Math.Min(frames, FftSize - _ringPos);
-                AppendStereo(samples, channels, tail, _ringPos);
+                sumSquares = AppendStereo(samples, channels, tail, _ringPos);
                 if (frames > tail)
                 {
-                    AppendStereo(samples.Slice(tail * channels), channels, frames - tail, 0);
+                    sumSquares += AppendStereo(samples.Slice(tail * channels), channels, frames - tail, 0);
                 }
                 _ringPos = (_ringPos + frames) % FftSize;
                 _ringFilled = Math.Min(FftSize, _ringFilled + frames);
@@ -539,7 +568,8 @@ namespace WinExSpectrumTest.Audio
                 AnalyzeCruiseSpectrum(next.Features.AsSpan(FeatureIndex.CruiseSpectrumStart), sampleRate);
                 TransformBands(_left, next.Left);
                 TransformBands(_right, next.Right);
-                float[] smoothed = ReferenceEquals(previous.CaptureStop, captureStop) ? previous.Features : SilentFeatures;
+                bool sameCapture = ReferenceEquals(previous.CaptureStop, captureStop);
+                float[] smoothed = sameCapture ? previous.Features : SilentFeatures;
                 Analyze(next.Bands, smoothed, next.Features, motionEnergy, seconds);
                 next.PulseCount = _pulseTriggerCount;
                 next.PulseStrength = _pulseTriggerStrength;
@@ -547,6 +577,8 @@ namespace WinExSpectrumTest.Audio
                 next.MeteorStrength = _meteorTriggerStrength;
                 next.CaptureStop = captureStop;
                 next.PublishedTimestamp = Stopwatch.GetTimestamp();
+                float meanSquare = sumSquares / (2 * Math.Min(frames, FftSize));
+                next.MeterLevel = MeasureLevel(meanSquare, previous, sameCapture, next.PublishedTimestamp, seconds);
             }
             finally
             {
@@ -628,8 +660,9 @@ namespace WinExSpectrumTest.Audio
             return Vector3.SquareRoot(motionPower);
         }
 
-        private void AppendStereo(ReadOnlySpan<float> samples, int channels, int frames, int ringOffset)
+        private float AppendStereo(ReadOnlySpan<float> samples, int channels, int frames, int ringOffset)
         {
+            float sumSquares = 0;
             for (int f = 0; f < frames; f++)
             {
                 int o = f * channels;
@@ -638,7 +671,9 @@ namespace WinExSpectrumTest.Audio
                 int idx = ringOffset + f; // The caller splits writes at the ring boundary.
                 _ringL[idx] = l;
                 _ringR[idx] = r;
+                sumSquares += l * l + r * r;
             }
+            return sumSquares;
         }
 
         private void Analyze(float[] bands, float[] smoothed, float[] target, Vector3 motionEnergy, float dt)

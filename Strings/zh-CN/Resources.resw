@@ -671,12 +671,6 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="DiagnosticLogs.Header" xml:space="preserve"><value>诊断日志</value></data>
   <data name="DiagnosticLogs.Description" xml:space="preserve"><value>记录启动、壁纸挂接和异常详情。复现问题后，请将日志文件提供给开发者。</value></data>
   <data name="OpenLogDirectory.Content" xml:space="preserve"><value>打开日志目录</value></data>
-  <data name="AuroraLyrics.Header" xml:space="preserve"><value>歌词字幕</value></data>
-  <data name="AuroraLyrics.Description" xml:space="preserve"><value>在画面下方显示当前歌词与译文，字体与字号可在「通用」中独立设置。</value></data>
-  <data name="AuroraLyricsToggle.AutomationProperties.Name" xml:space="preserve"><value>歌词字幕</value></data>
-  <data name="SonicLyrics.Header" xml:space="preserve"><value>歌词字幕</value></data>
-  <data name="SonicLyrics.Description" xml:space="preserve"><value>在画面下方显示当前歌词与译文，字体与字号可在「通用」中独立设置。</value></data>
-  <data name="SonicLyricsToggle.AutomationProperties.Name" xml:space="preserve"><value>歌词字幕</value></data>
   <data name="GeneralSubtitleSection.Text" xml:space="preserve"><value>歌词字幕</value></data>
   <data name="BottomSubtitle.Header" xml:space="preserve"><value>底部字幕</value></data>
   <data name="BottomSubtitle.Description" xml:space="preserve"><value>在当前窗口的画面底部显示同步歌词和译文。</value></data>
@@ -813,8 +807,8 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="StartupOff" xml:space="preserve"><value>已关闭</value></data>
   <data name="StartupManaged" xml:space="preserve"><value>请在 Windows 启动应用设置中管理</value></data>
   <data name="StartupUnavailable" xml:space="preserve"><value>仅适用于已安装的应用包</value></data>
-  <data name="CaptureCard.Header" xml:space="preserve"><value>音频状态</value></data>
-  <data name="CaptureCard.Description" xml:space="preserve"><value>所有窗口共用音频输出设备，重启后跟随系统默认设备。</value></data>
+  <data name="CaptureHeading.Text" xml:space="preserve"><value>音频状态</value></data>
+  <data name="ChooseOutput.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>所有窗口共用音频输出设备，重启后跟随系统默认设备。</value></data>
   <data name="ChooseOutput.Content" xml:space="preserve"><value>输出设备</value></data>
   <data name="Reconnect.Content" xml:space="preserve"><value>重新连接</value></data>
   <data name="MediaChoice.Header" xml:space="preserve"><value>播放器来源</value></data>
@@ -851,7 +845,6 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="AppliedEffect.Header" xml:space="preserve"><value>当前效果</value></data>
   <data name="ApplyEffect.Content" xml:space="preserve"><value>切换到此效果</value></data>
   <data name="UsingEffect.Text" xml:space="preserve"><value>✓ 正在使用</value></data>
-  <data name="EnableSubtitles.Content" xml:space="preserve"><value>底部字幕已关闭 · 前往通用设置</value></data>
   <data name="FindSetting.PlaceholderText" xml:space="preserve"><value>搜索设置分类、歌词、画质…</value></data>
   <data name="FindSetting.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>搜索设置</value></data>
   <data name="SearchEffects" xml:space="preserve"><value>场景 · 可视化效果</value></data>

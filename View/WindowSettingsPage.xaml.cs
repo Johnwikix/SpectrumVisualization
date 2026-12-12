@@ -44,7 +44,6 @@ public sealed partial class WindowSettingsPage : UserControl
 
     private void OnLoaded(object sender, RoutedEventArgs args)
     {
-        Loaded -= OnLoaded;
         ShowSelectedSection();
         BeginMonitoring();
     }

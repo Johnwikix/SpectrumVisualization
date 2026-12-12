@@ -179,7 +179,7 @@ namespace WinExSpectrumTest.Effects
         }
 
         private bool IsSubtitleEnabled => _services != null && _services.Settings.BottomSubtitleEnabled
-            && _services.Settings.AuroraLyricsEnabled && _services.Playback != null;
+            && _services.Playback != null;
 
         /// <summary>三段文字共用的布局框宽：DrawTextLayout 绘制整个布局框、文字在框内
         /// 居中，布局框宽必须与定位基准（GetTextPositions 的 frameWidth）一致，否则偏心。</summary>

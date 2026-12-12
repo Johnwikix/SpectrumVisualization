@@ -447,15 +447,6 @@ public sealed partial class CanvasPanel : UserControl
         _sonicLyrics.UpdateLayout(RenderHost.ActualWidth, RenderHost.ActualHeight, _wallpaperBottomInsetPixels / dpi);
     }
 
-    private bool EffectUsesLyrics(string? effectId) => effectId switch
-    {
-        Effects.Folia.FoliaGpuEffect.EffectId => true,
-        Effects.Rayscape.RayscapeGpuEffect.EffectId => true,
-        AuroraRingEffect.EffectId => _settings.AuroraLyricsEnabled,
-        Effects.Sonic.SonicTopographyEffect.EffectId => _settings.SonicLyricsEnabled,
-        _ => false
-    };
-
     private void ConfigureGpu()
     {
         if (_gpu == null || _activeGpuEffect is not { } effect || _disposed) return;
@@ -487,12 +478,12 @@ public sealed partial class CanvasPanel : UserControl
         if (_card != null) _card.Visibility = usesMedia ? Visibility.Visible : Visibility.Collapsed;
         _media?.SetActive(usesMedia && render);
         bool decodeCover = _activeId is Effects.Folia.FoliaGpuEffect.EffectId or Effects.Rayscape.RayscapeGpuEffect.EffectId;
-        bool bottomSubtitle = _settings.BottomSubtitleEnabled;
-        bool sonicLyrics = _activeId == Effects.Sonic.SonicTopographyEffect.EffectId && bottomSubtitle && _settings.SonicLyricsEnabled;
-        bool usesLyrics = EffectUsesLyrics(_activeId);
+        bool subtitles = _settings.BottomSubtitleEnabled;
+        bool sonicLyrics = subtitles && _activeId == Effects.Sonic.SonicTopographyEffect.EffectId;
         // The stage effects still need playback with their subtitle overlays hidden.
-        _foliaPlayback.SetActive(usesLyrics && render && (decodeCover || bottomSubtitle), decodeCover: decodeCover);
-        if (!usesLyrics) _foliaPlayback.ReleaseSong();
+        bool needsPlayback = decodeCover || sonicLyrics || (subtitles && _activeId == AuroraRingEffect.EffectId);
+        _foliaPlayback.SetActive(render && needsPlayback, decodeCover: decodeCover);
+        if (!needsPlayback) _foliaPlayback.ReleaseSong();
         if (sonicLyrics && render) EnsureSonicLyricsOverlay();
         if (_sonicLyricsOverlay != null) _sonicLyricsOverlay.Visibility = sonicLyrics ? Visibility.Visible : Visibility.Collapsed;
         UpdateSonicLyricsLayout();
@@ -568,7 +559,7 @@ public sealed partial class CanvasPanel : UserControl
         if (name == nameof(AppSettings.VisualEffect)) { RequestEffect(_settings.VisualEffect); return; }
         if (name == nameof(AppSettings.FoliaAudioResponse)) { UpdateCaptureActivity(); return; }
         if (name == nameof(AppSettings.ShowDebugOverlay)) { UpdateDebugOverlay(); return; }
-        if (name is nameof(AppSettings.BottomSubtitleEnabled) or nameof(AppSettings.AuroraLyricsEnabled) or nameof(AppSettings.SonicLyricsEnabled))
+        if (name == nameof(AppSettings.BottomSubtitleEnabled))
         {
             ApplyActivity();
             return;

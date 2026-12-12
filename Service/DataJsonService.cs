@@ -218,7 +218,6 @@ namespace WinExSpectrumTest.Service
             else if (effect == "aurora-ring")
             {
                 runtime.CoverPulseEnabled = settings.CoverPulseEnabled;
-                runtime.AuroraLyricsEnabled = settings.AuroraLyricsEnabled;
                 runtime.SmtcTextAnimation = Effects.AnimatedTrackText.NormalizeEffect(settings.SmtcTextAnimation);
                 runtime.RotationSpeed = settings.RotationSpeed;
                 runtime.CoverOpacity = settings.CoverOpacity;
@@ -244,7 +243,6 @@ namespace WinExSpectrumTest.Service
                 runtime.SonicRotateSpeed = settings.SonicRotateSpeed;
                 runtime.SonicPeakColorEnabled = settings.SonicPeakColorEnabled;
                 runtime.SonicPeakIntensity = settings.SonicPeakIntensity;
-                runtime.SonicLyricsEnabled = settings.SonicLyricsEnabled;
             }
         }
 
@@ -383,7 +381,6 @@ namespace WinExSpectrumTest.Service
                 HdrWhiteNits = runtime.HdrWhiteNits,
                 HdrPeakNits = runtime.HdrPeakNits,
                 CoverPulseEnabled = runtime.CoverPulseEnabled,
-                AuroraLyricsEnabled = runtime.AuroraLyricsEnabled,
                 SmtcTextAnimation = runtime.SmtcTextAnimation,
                 WallpaperEnabled = runtime.WallpaperEnabled,
                 IsRunningBackend = runtime.IsRunningBackend,
@@ -428,8 +425,7 @@ namespace WinExSpectrumTest.Service
                 SonicAutoRotate = runtime.SonicAutoRotate,
                 SonicRotateSpeed = runtime.SonicRotateSpeed,
                 SonicPeakColorEnabled = runtime.SonicPeakColorEnabled,
-                SonicPeakIntensity = runtime.SonicPeakIntensity,
-                SonicLyricsEnabled = runtime.SonicLyricsEnabled
+                SonicPeakIntensity = runtime.SonicPeakIntensity
             };
         }
 

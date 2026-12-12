@@ -274,13 +274,13 @@ internal sealed class FoliaPlaybackService
         });
     }
 
-    // Pausing rendering retains the current song. Only an explicit effect change drops
-    // its decoded cover and lyrics; cancelled operations are already invalidated by SetActive.
+    // Pausing keeps the song. Drop it only when the effect no longer needs playback
+    // or the source changes. SetActive has already invalidated outstanding work.
     internal void ReleaseSong()
     {
         lock (_gate)
         {
-            if (_active) return;
+            if (_active || (_songKey.Length == 0 && ReferenceEquals(State.Song, FoliaSong.Empty))) return;
             _thumbnail = null;
             _trackKey = _songKey = "";
             _status = LyricsPlaybackStatus.Waiting;
