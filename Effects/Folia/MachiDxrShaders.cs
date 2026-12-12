@@ -10,7 +10,7 @@ internal enum MachiDxrSignal
     Diffuse, DiffuseSh, Specular, SpecularSh, Normal, ViewZ, Motion, DiffuseFactor, SpecularFactor, Deterministic,
     Reflection, ReflectionNormal, ReflectionZ, ReflectionMotion, Transmission, TransmissionNormal, TransmissionZ,
     TransmissionMotion, Noisy, Albedo, SpecularAlbedo, LinearNormal, Depth, SpecularDistance,
-    ReconstructionDepth, ReconstructionMotion, NeonPeak, Count
+    ReconstructionDepth, ReconstructionMotion, NeonPeak, Unshadowed, Penumbra, ShadowTranslucency, Count
 }
 
 internal static class MachiDxrShaders
@@ -21,12 +21,13 @@ internal static class MachiDxrShaders
     internal static string Trace => TraceSource.Value;
     internal static string InlineTrace => InlineTraceSource.Value;
     internal static readonly string[] InlinePasses = ["TracePrimary", "ShadeSolid", "ShadeOptical", "ShadeOcean"];
+    internal const int OpticalPass = 2;
     internal static string Resolve => ResolveSource.Value;
 
     internal static int SignalComponents(MachiDxrSignal signal) => signal switch
     {
         MachiDxrSignal.ViewZ or MachiDxrSignal.ReflectionZ or MachiDxrSignal.TransmissionZ or
-        MachiDxrSignal.Depth or MachiDxrSignal.SpecularDistance or MachiDxrSignal.ReconstructionDepth => 1,
+        MachiDxrSignal.Depth or MachiDxrSignal.SpecularDistance or MachiDxrSignal.ReconstructionDepth or MachiDxrSignal.Penumbra => 1,
         MachiDxrSignal.Motion or MachiDxrSignal.ReflectionMotion or MachiDxrSignal.TransmissionMotion or
         MachiDxrSignal.ReconstructionMotion or MachiDxrSignal.NeonPeak => 2,
         _ => 4

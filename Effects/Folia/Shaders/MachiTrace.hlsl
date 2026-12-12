@@ -14,7 +14,7 @@ struct Surface
 struct Plane
 {
     float3 position, previousPosition, normal, color, deterministic;
-    float3 albedo, specularAlbedo;
+    float3 albedo, specularAlbedo, materialFactor;
     float hitDistance, roughness;
 };
 
@@ -73,6 +73,9 @@ RWTexture2D<float> SpecularDistance : register(u23);
 RWTexture2D<float> ReconstructionDepth : register(u24);
 RWTexture2D<float2> ReconstructionMotion : register(u25);
 RWTexture2D<float2> NeonPeak : register(u26); // fixture weight, steady board diffuser
+RWTexture2D<float4> Unshadowed : register(u27);
+RWTexture2D<float> Penumbra : register(u28);
+RWTexture2D<float4> ShadowTranslucency : register(u29);
 
 static const float WaterEta = 1.0 / 1.333;
 static const float WaterF0 = ((1.333 - 1.0) / (1.333 + 1.0)) * ((1.333 - 1.0) / (1.333 + 1.0));
@@ -962,8 +965,10 @@ float3 SampleSpecular(Surface s, float3 view, float2 sample, float layerSample)
     return reflect(-view, micro);
 }
 
-float3 AnalyticVisibility(Surface s, float3 direction, float limit, uint instanceMask = 0xff)
+float3 AnalyticVisibility(Surface s, float3 direction, float limit, uint instanceMask, out float blockerDistance)
 {
+    blockerDistance = NRD_FP16_MAX;
+    float traveled = 0;
     float3 origin = Offset(s, direction);
     float3 transmission = 1;
     [loop]
@@ -975,12 +980,25 @@ float3 AnalyticVisibility(Surface s, float3 direction, float limit, uint instanc
         if (h.primitive == 0xffffffff) return transmission;
         Vertex blocker = Vertices[Indices[TriangleOffset(h)]];
         uint mat = (uint)blocker.positionMaterial.w;
-        if (mat != 1 && mat != 18) return 0;
+        // Use the first pane for tinted shadows, or the opaque blocker behind it.
+        if (mat != 1 && mat != 18)
+        {
+            blockerDistance = traveled + h.t;
+            return 0;
+        }
+        blockerDistance = min(blockerDistance, traveled + h.t);
+        traveled += h.t + Epsilon * 3;
         limit -= h.t + Epsilon * 3;
         origin += direction * (h.t + Epsilon * 3);
         transmission *= mat == 18 ? float3(0.95, 0.99, 1.0) : .96 * GlassTint(saturate(blocker.color.rgb));
     }
     return limit <= Epsilon ? transmission : 0;
+}
+
+float3 AnalyticVisibility(Surface s, float3 direction, float limit, uint instanceMask = 0xff)
+{
+    float unused;
+    return AnalyticVisibility(s, direction, limit, instanceMask, unused);
 }
 
 float3 OceanVolumeLight(Surface s, float3 view, float3 lightDirection, float3 irradiance)
@@ -1228,8 +1246,14 @@ void DirectHeadlights(Surface s, float3 view, uint3 path, uint vertex, bool accu
     }
 }
 
+struct CelestialShadow
+{
+    float3 unshadowed, visible;
+    float blocker;
+};
+
 void DirectCelestialLighting(Surface s, float3 view, float2 sample, bool accumulateMoments, float3 dFactor, float3 sFactor,
-    out float3 d, out float3 r, out float3 momentD, out float3 momentS)
+    out float3 d, out float3 r, out float3 momentD, out float3 momentS, uint shadowLight, inout CelestialShadow shadow)
 {
     d = r = momentD = momentS = 0;
     bool hasSun = any(SunRadianceFar.rgb > 0);
@@ -1253,8 +1277,18 @@ void DirectCelestialLighting(Surface s, float3 view, float2 sample, bool accumul
         EvaluateBsdf(s, view, lightDirection, ds, rs);
         if (!any(ds + rs > 0)) continue;
 
-        float3 energy = irradiance * (cosine / (cos(.5 * MachiCelestialRadius) * cos(.5 * MachiCelestialRadius)))
-            * AnalyticVisibility(s, lightDirection, SunRadianceFar.w);
+        float blocker;
+        float3 visibility = AnalyticVisibility(s, lightDirection, SunRadianceFar.w, 0xff, blocker);
+        float3 energy = irradiance * (cosine / (cos(.5 * MachiCelestialRadius) * cos(.5 * MachiCelestialRadius)));
+        if (source + 1 == shadowLight)
+        {
+            float3 unshadowed = (ds + rs) * energy;
+            shadow.unshadowed += unshadowed;
+            shadow.visible += unshadowed * visibility;
+            shadow.blocker = min(shadow.blocker, blocker);
+            continue;
+        }
+        energy *= visibility;
         ds *= energy;
         rs *= energy;
         d += ds;
@@ -1265,6 +1299,14 @@ void DirectCelestialLighting(Surface s, float3 view, float2 sample, bool accumul
             momentS += lightDirection * _NRD_Luminance(rs / sFactor);
         }
     }
+}
+
+// Secondary paths and ocean lighting have no corresponding primary shadow guide.
+void DirectCelestialLighting(Surface s, float3 view, float2 sample, bool accumulateMoments, float3 dFactor, float3 sFactor,
+    out float3 d, out float3 r, out float3 momentD, out float3 momentS)
+{
+    CelestialShadow unused = (CelestialShadow)0;
+    DirectCelestialLighting(s, view, sample, accumulateMoments, dFactor, sFactor, d, r, momentD, momentS, 0, unused);
 }
 
 void DirectEmitters(Surface s, float3 view, float3 lightSample, bool separated, float primarySpecularRate,
@@ -1482,6 +1524,13 @@ Plane FollowOptical(float3 origin, float3 direction, float3 throughput, uint3 pa
             result.albedo = s.base * (1 - s.metal);
             result.specularAlbedo = F0(s);
         }
+        else if (TraceGuideMode == NrdGuides || TraceGuideMode == NrdSuperResolutionGuides)
+        {
+            float3 diffuseFactor, specularFactor;
+            NRD_MaterialFactors(s.n, -direction, s.base * (1 - s.metal), F0(s), result.roughness, diffuseFactor, specularFactor);
+            // Avoid amplifying noise through near-black absorption and grazing Fresnel weights.
+            result.materialFactor = max(.04, throughput * (diffuseFactor + specularFactor));
+        }
         // Preserve camera-visible emission along the ideal glass path.
         result.deterministic = throughput * s.emission;
         if (s.material == 17 && s.entering)
@@ -1591,7 +1640,7 @@ Hit TracePrimarySurface(float3 origin, float3 direction, float limit)
 }
 
 #if MACHI_INLINE_TRACE
-RWStructuredBuffer<uint4> PrimaryHits : register(u27);
+RWStructuredBuffer<uint4> PrimaryHits : register(u30);
 
 [numthreads(8, 8, 1)]
 void TracePrimary(uint2 pixel : SV_DispatchThreadID)
@@ -1612,7 +1661,7 @@ void TracePrimary(uint2 pixel : SV_DispatchThreadID)
 }
 #endif
 
-void ShadeScene(uint2 pixel, uint group)
+void ShadeScene(uint2 pixel, uint group, uint sampleLane = 0, uint sampleStride = 1)
 {
 #if MACHI_INLINE_TRACE
     if (any(pixel >= (uint2)SizeJitter.xy)) return;
@@ -1624,6 +1673,7 @@ void ShadeScene(uint2 pixel, uint group)
     float limit;
     CameraRay(pixel, origin, primary, limit);
     bool writeDenoiser = TraceGuideMode == NrdGuides || TraceGuideMode == NrdSuperResolutionGuides;
+    bool writeMoments = writeDenoiser && DirectionalNrd != 0;
     bool writeRayReconstruction = TraceGuideMode == RayReconstructionGuides;
     bool needsGeometryGuides = writeDenoiser || writeRayReconstruction;
     bool writeMotion = writeDenoiser || TraceGuideMode == RawMotionGuides;
@@ -1632,6 +1682,8 @@ void ShadeScene(uint2 pixel, uint group)
     float inverseSpp = rcp((float)SamplesPerPixel);
     float skyY = (pixel.y + .5) / SizeJitter.y;
     float3 d = 0, r = 0, dFactor = 1, sFactor = 1;
+    CelestialShadow shadow = (CelestialShadow)0;
+    shadow.blocker = NRD_FP16_MAX;
     float3 skyColor = (OceanParams.z > 0
         ? MachiSkyGradient(primary, SkyBottom.rgb, SkyWetness.rgb)
         : lerp(SkyWetness.rgb, SkyBottom.rgb, skyY * skyY)) + VisibleCelestialDisk(primary);
@@ -1671,7 +1723,7 @@ void ShadeScene(uint2 pixel, uint group)
             roughness = lerp(GuideRoughness(s), DistantOceanRoughness(), oceanBlend);
             rawAlbedo = opticalSurface ? 0 : s.base * (1 - s.metal);
             rawSpecular = F0(s);
-            // Glass has no primary SH lighting. Its reflection and transmission use their
+            // Glass has no primary diffuse or specular lighting. Its reflection and transmission use their
             // own view depths, so exclude the empty lobes from neighboring surface histories.
             if (!opticalSurface)
             {
@@ -1703,17 +1755,25 @@ void ShadeScene(uint2 pixel, uint group)
                 Plane branch = (Plane)0;
                 float3 radiance = 0;
                 [loop]
-                for (uint i = 0; i < SamplesPerPixel; i++)
+                for (uint i = sampleLane; i < SamplesPerPixel; i += sampleStride)
                 {
                     Plane sample = FollowOptical(originOnPane, direction, throughput, uint3(pixel, firstSample + i), optical + 1, inWater);
                     // Ideal transmission/reflection geometry is shared by all samples.
                     if (i == 0) branch = sample;
                     radiance += sample.color;
                 }
+#if MACHI_INLINE_TRACE
+                if (sampleStride == 4)
+                {
+                    radiance += QuadReadAcrossX(radiance);
+                    radiance += QuadReadAcrossY(radiance);
+                }
+#endif
                 branch.color = radiance * inverseSpp;
                 if (optical == 0) reflection = branch;
                 else transmission = branch;
             }
+            if (sampleLane != 0) return;
             // Reflect the first non-glass world point and normal into the incident camera space.
             ReflectPlane(s, reflection);
             sDistance = reflection.hitDistance;
@@ -1746,16 +1806,16 @@ void ShadeScene(uint2 pixel, uint group)
             {
                 uint3 path = uint3(pixel, firstSample + i);
                 float3 sampleD, sampleS, unusedMomentD, celestialMomentS;
-                DirectCelestialLighting(s, view, PathSample(path, 0, 4).xy, writeDenoiser, 1, sFactor,
+                DirectCelestialLighting(s, view, PathSample(path, 0, 4).xy, writeMoments, 1, sFactor,
                     sampleD, sampleS, unusedMomentD, celestialMomentS);
-                if (writeDenoiser) momentS += celestialMomentS;
+                if (writeMoments) momentS += celestialMomentS;
                 if (nearShipSq < 40.0 * 40.0)
                 {
                     float3 emitD, emitS, lightDirection;
                     DirectEmitters(s, view, PathSample(path, 0, 3), true, -1, true, emitD, emitS, lightDirection);
                     sampleD += emitD;
                     sampleS += emitS;
-                    if (writeDenoiser) momentS += lightDirection * _NRD_Luminance(emitS / sFactor);
+                    if (writeMoments) momentS += lightDirection * _NRD_Luminance(emitS / sFactor);
                 }
                 d += sampleD;
                 r += sampleS;
@@ -1790,14 +1850,14 @@ void ShadeScene(uint2 pixel, uint group)
                     }
                     float3 reflectionSample = tracedReflection * (reflectionWeight * (paired ? pairWeight : 1 - pairWeight));
                     r += reflectionSample;
-                    if (writeDenoiser) momentS += outgoingS * _NRD_Luminance(reflectionSample / sFactor);
+                    if (writeMoments) momentS += outgoingS * _NRD_Luminance(reflectionSample / sFactor);
                 }
             }
             if (writeDenoiser)
             {
                 dDirection = s.n;
                 dDistance = 4.0;
-                sDirection = momentS / max(1e-8, _NRD_Luminance(r / sFactor));
+                if (writeMoments) sDirection = momentS / max(1e-8, _NRD_Luminance(r / sFactor));
             }
             d *= inverseSpp;
             r *= inverseSpp;
@@ -1875,10 +1935,10 @@ void ShadeScene(uint2 pixel, uint group)
                 float3 sampleD, sampleS, celestialD, celestialS, celestialMomentD, celestialMomentS;
                 float3 lightDirection, hlD, hlS, hlMomentD, hlMomentS;
                 DirectEmitters(s, view, PathSample(path, 0, 3), true, wetRoad ? -1 : specularRate, true, sampleD, sampleS, lightDirection);
-                DirectCelestialLighting(s, view, PathSample(path, 0, 4).xy, writeDenoiser, dFactor, sFactor,
-                    celestialD, celestialS, celestialMomentD, celestialMomentS);
-                DirectHeadlights(s, view, path, 0, writeDenoiser, dFactor, sFactor, hlD, hlS, hlMomentD, hlMomentS);
-                if (writeDenoiser)
+                DirectCelestialLighting(s, view, PathSample(path, 0, 4).xy, writeMoments, dFactor, sFactor,
+                    celestialD, celestialS, celestialMomentD, celestialMomentS, ShadowLight, shadow);
+                DirectHeadlights(s, view, path, 0, writeMoments, dFactor, sFactor, hlD, hlS, hlMomentD, hlMomentS);
+                if (writeMoments)
                 {
                     momentD += lightDirection * _NRD_Luminance(sampleD / dFactor) + celestialMomentD + hlMomentD;
                     momentS += lightDirection * _NRD_Luminance(sampleS / sFactor) + celestialMomentS + hlMomentS;
@@ -1904,14 +1964,14 @@ void ShadeScene(uint2 pixel, uint group)
                     if (specular)
                     {
                         sampleS += sample.color;
-                        if (writeDenoiser) momentS += direction * _NRD_Luminance(sample.color / sFactor);
+                        if (writeMoments) momentS += direction * _NRD_Luminance(sample.color / sFactor);
                         AddSpecularHitDistance(sDistance, sample.hitDistance, writeDenoiser);
                         specularRays++;
                     }
                     else
                     {
                         sampleD += sample.color;
-                        if (writeDenoiser) momentD += direction * _NRD_Luminance(sample.color / dFactor);
+                        if (writeMoments) momentD += direction * _NRD_Luminance(sample.color / dFactor);
                         dDistance += sample.hitDistance;
                         diffuseRays++;
                     }
@@ -1919,11 +1979,14 @@ void ShadeScene(uint2 pixel, uint group)
                 d += sampleD + hlD;
                 r += sampleS + hlS;
             }
-            if (writeDenoiser)
+            if (writeMoments)
             {
                 // RELAX stores the luminance-weighted first moment in SH1.
                 dDirection = momentD / max(1e-8, _NRD_Luminance(d / dFactor));
                 sDirection = momentS / max(1e-8, _NRD_Luminance(r / sFactor));
+            }
+            if (writeDenoiser)
+            {
                 dDistance /= max(1u, diffuseRays);
                 NRD_FrontEnd_SpecHitDistAveraging_End(sDistance);
             }
@@ -1991,20 +2054,41 @@ void ShadeScene(uint2 pixel, uint group)
     }
     if (writeDenoiser)
     {
-        float4 dSh, sSh;
-        Diffuse[pixel] = RELAX_FrontEnd_PackSh(d / dFactor, dDistance, dDirection, dSh, true);
-        Specular[pixel] = RELAX_FrontEnd_PackSh(r / sFactor, sDistance, sDirection, sSh, true);
-        DiffuseSh[pixel] = dSh;
-        SpecularSh[pixel] = sSh;
+        if (writeMoments)
+        {
+            float4 dSh, sSh;
+            Diffuse[pixel] = RELAX_FrontEnd_PackSh(d / dFactor, dDistance, dDirection, dSh, true);
+            Specular[pixel] = RELAX_FrontEnd_PackSh(r / sFactor, sDistance, sDirection, sSh, true);
+            DiffuseSh[pixel] = dSh;
+            SpecularSh[pixel] = sSh;
+        }
+        else
+        {
+            Diffuse[pixel] = RELAX_FrontEnd_PackRadianceAndHitDist(d / dFactor, dDistance, true);
+            Specular[pixel] = RELAX_FrontEnd_PackRadianceAndHitDist(r / sFactor, sDistance, true);
+        }
         Normal[pixel] = NRD_FrontEnd_PackNormalAndRoughness(worldNormal, roughness, 0);
         ViewZ[pixel] = z;
+        if (ShadowLight != 0)
+        {
+            // Energy-weighted visibility retains partial coverage at higher spp and colored transmission.
+            float blocker = any(shadow.unshadowed > 0) ? shadow.blocker : 0;
+            float3 visibility = shadow.visible / max(1e-8, shadow.unshadowed);
+            Unshadowed[pixel] = float4(min(NRD_FP16_MAX, shadow.unshadowed * inverseSpp), 1);
+            Penumbra[pixel] = SIGMA_FrontEnd_PackPenumbra(blocker, tan(MachiCelestialRadius));
+            ShadowTranslucency[pixel] = SIGMA_FrontEnd_PackTranslucency(blocker, visibility);
+        }
+
+        // Glass excludes the primary SH lobes, so their factor textures can hold both virtual materials.
+        if (validR) dFactor = reflection.materialFactor;
+        if (validT) sFactor = transmission.materialFactor;
         DiffuseFactor[pixel] = float4(dFactor, 1);
         SpecularFactor[pixel] = float4(sFactor, 1);
 
-        Reflection[pixel] = RELAX_FrontEnd_PackRadianceAndHitDist(validR ? reflection.color : 0, reflection.hitDistance, true);
+        Reflection[pixel] = RELAX_FrontEnd_PackRadianceAndHitDist(validR ? reflection.color / dFactor : 0, reflection.hitDistance, true);
         ReflectionNormal[pixel] = NRD_FrontEnd_PackNormalAndRoughness(reflection.normal, reflection.roughness, 0);
         ReflectionZ[pixel] = validR ? reflectedZ : -1e6;
-        Transmission[pixel] = RELAX_FrontEnd_PackRadianceAndHitDist(validT ? transmission.color : 0, transmission.hitDistance, true);
+        Transmission[pixel] = RELAX_FrontEnd_PackRadianceAndHitDist(validT ? transmission.color / sFactor : 0, transmission.hitDistance, true);
         TransmissionNormal[pixel] = NRD_FrontEnd_PackNormalAndRoughness(transmission.normal, transmission.roughness, 0);
         TransmissionZ[pixel] = validT ? transmittedZ : -1e6;
         TransmissionMotion[pixel] = transmissionMotion;
@@ -2016,7 +2100,7 @@ void ShadeScene(uint2 pixel, uint group)
     }
     if (writeMotion) Motion[pixel] = motion;
     Noisy[pixel] = float4(min(NRD_FP16_MAX, deterministic + reflection.deterministic + transmission.deterministic
-        + d + r + reflection.color + transmission.color), 1);
+        + d + r + shadow.visible * inverseSpp + reflection.color + transmission.color), 1);
     Depth[pixel] = depth;
     if (NeonPeakEnabled != 0 || SteadyBoardDiffuseLimit > 0)
         NeonPeak[pixel] = float2(max(neonPeak, 0), max(-neonPeak, 0));
@@ -2054,8 +2138,16 @@ void ShadeScene(uint2 pixel, uint group)
 #if MACHI_INLINE_TRACE
 [numthreads(8, 8, 1)]
 void ShadeSolid(uint2 pixel : SV_DispatchThreadID) { ShadeScene(pixel, SolidGroup); }
-[numthreads(8, 8, 1)]
-void ShadeOptical(uint2 pixel : SV_DispatchThreadID) { ShadeScene(pixel, OpticalGroup); }
+// Use linear quads. Four contiguous lanes read the same primary hit and
+// bounds, so even at image edges all four participate in the reduction.
+[numthreads(64, 1, 1)]
+void ShadeOptical(uint2 tile : SV_GroupID, uint index : SV_GroupIndex)
+{
+    bool parallel = SamplesPerPixel >= 4;
+    uint2 pixel = parallel ? tile * 4 + uint2((index >> 2) & 3, index >> 4)
+                           : tile * 8 + uint2(index & 7, index >> 3);
+    ShadeScene(pixel, OpticalGroup, parallel ? index & 3 : 0, parallel ? 4 : 1);
+}
 [numthreads(8, 8, 1)]
 void ShadeOcean(uint2 pixel : SV_DispatchThreadID) { ShadeScene(pixel, OceanGroup); }
 #else

@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace WinExSpectrumTest.Rendering;
 
-/// <summary>Declares the full NRD RELAX dispatch adapter and its borrowed-resource frame contract.</summary>
+/// <summary>Declares the NRD RELAX and SIGMA dispatch adapter and its borrowed-resource frame contract.</summary>
 internal static unsafe partial class NativeNrd
 {
     [StructLayout(LayoutKind.Sequential)]
@@ -20,6 +20,8 @@ internal static unsafe partial class NativeNrd
         // A nonzero value overrides the bridge's time-based history for both lobes.
         internal uint MaxAccumulatedFrames;
         internal nint DiffuseSh, SpecularSh, DiffuseShOutput, SpecularShOutput;
+        // SIGMA uses Color for penumbra, Specular for transmission and Output for the filtered mask.
+        internal Vector3 LightDirection;
     }
 
     [LibraryImport("Spectrum.Reconstruction", EntryPoint = "NrdAvailable")]
@@ -30,6 +32,10 @@ internal static unsafe partial class NativeNrd
     internal static partial int Create(nint device, uint width, uint height, out nint context);
     [LibraryImport("Spectrum.Reconstruction", EntryPoint = "NrdCreatePbr")]
     internal static partial int CreatePbr(nint device, uint width, uint height, out nint context);
+    [LibraryImport("Spectrum.Reconstruction", EntryPoint = "NrdCreatePbrRadiance")]
+    internal static partial int CreatePbrRadiance(nint device, uint width, uint height, out nint context);
+    [LibraryImport("Spectrum.Reconstruction", EntryPoint = "NrdCreateShadow")]
+    internal static partial int CreateShadow(nint device, uint width, uint height, out nint context);
     [LibraryImport("Spectrum.Reconstruction", EntryPoint = "NrdCreateOpticalPair")]
     internal static partial int CreateOpticalPair(nint device, uint width, uint height, out nint reflection, out nint transmission);
     [LibraryImport("Spectrum.Reconstruction", EntryPoint = "NrdCreateRadiance")]

@@ -12,62 +12,70 @@ internal sealed partial class FoliaOverprint
     {
         ref readonly var word = ref phrase.Words[index];
         Vector2 point = word.Center - camera.Focus;
-        float remaining = 1 - phase;
-        float swing = remaining * remaining * (1 - 2.65f * phase) * camera.Travel;
+        float swing = 0;
+        if (phase < 1)
+        {
+            // Start at rest and shed velocity quickly. Only an accent carries
+            // enough momentum to pass its resting position before settling.
+            float x = 9 * phase;
+            float response = (1 + x - (lead ? .37f : .10f) * x * x) * MathF.Exp(-x);
+            // Timed words start closer to their resting pose, without a pre-roll.
+            swing = response * Coast((phase - .7f) / .3f) * camera.Travel * (phrase.WordSynced ? .45f : 1);
+        }
         float side = (index & 1) == 0 ? -1 : 1;
         float roll = word.Spin * swing;
         float yaw = 0, pitch = 0, z = 0;
-        float size = word.Size * (1 + sung * (word.Count == 1 ? .12f : .045f) * camera.Travel);
-        float bend = camera.Follow * (1 - camera.Punch);
+        float size = word.Size * (1 + sung * (word.Count == 1 ? .065f : .027f) * camera.Travel);
+        float bend = camera.Follow * (1 - camera.Punch) * .63f;
         switch (phrase.Shot)
         {
             case Shot.Orbit:
                 // The ribbon wraps away from the viewer on either side of the active word.
                 // Use the tangent for each face, then flatten the ribbon for the full line.
-                const float curvature = .4f;
+                const float curvature = .27f;
                 float arc = Math.Clamp(point.X * curvature, -1.05f, 1.05f);
                 var (sin, cos) = MathF.SinCos(arc);
-                point.X += (sin - arc) / curvature * bend + swing * 1.84f;
-                point.Y += swing * word.Spin;
-                z = (1 - cos) / curvature * bend + swing * 1.2f;
-                yaw = arc * bend + 1.1f * swing;
+                point.X += (sin - arc) / curvature * bend + swing * 1.24f;
+                point.Y += swing * word.Spin * .55f;
+                z = (1 - cos) / curvature * bend + swing;
+                yaw = arc * bend + .87f * swing;
                 break;
             case Shot.Fold:
                 float edge = word.Center.Y < 0 ? -1 : 1;
-                pitch = edge * (swing * 1.09f + .4f * bend);
-                point.Y += edge * swing * 1.7f;
-                point.X += swing * word.Spin;
-                z = Math.Abs(point.Y) * .68f * bend - .74f * swing;
-                roll += edge * swing * .42f;
+                pitch = edge * (swing * 1.02f + .27f * bend);
+                point.Y += edge * swing * 1.03f;
+                point.X += swing * word.Spin * .6f;
+                z = Math.Abs(point.Y) * .37f * bend - .38f * swing;
+                roll += edge * swing * .26f;
                 break;
             case Shot.Rush:
-                point += phrase.Flow * (swing * 1.16f);
-                z = -swing;
-                size *= 1 + .64f * swing;
-                yaw = -side * swing * .76f;
-                roll += swing * .85f;
+                point += phrase.Flow * (swing * .86f);
+                z = -.72f * swing;
+                size *= 1 + .36f * swing;
+                yaw = -side * swing * .54f;
+                roll += swing * .49f;
                 break;
             case Shot.Split:
-                point.X += side * swing * 2.5f;
-                point.Y -= side * (swing * .85f + .2f * bend);
-                yaw = side * swing * 1.18f;
-                roll -= side * swing * .78f;
-                z = -.85f * swing;
+                point.X += side * swing * 1.64f;
+                point.Y -= side * (swing * .58f + .16f * bend);
+                yaw = side * swing * .95f;
+                roll -= side * swing * .54f;
+                z = -.58f * swing;
                 break;
         }
 
         // The accented word pushes neighbouring words back through the plane.
         if (lead)
         {
-            z -= .28f * camera.Punch;
-            roll += word.Spin * camera.Recoil * .12f;
+            z -= .17f * camera.Punch;
+            roll += word.Spin * camera.Recoil * .08f;
         }
         else
         {
-            point *= 1 + .34f * camera.Punch;
-            z += 1.4f * camera.Punch;
+            point *= 1 + .2f * camera.Punch;
+            z += .68f * camera.Punch;
         }
-        point.Y -= sung * .065f * camera.Travel * (1 - camera.Punch);
+        point.Y -= sung * .041f * camera.Travel * (1 - camera.Punch);
         float fling = peel * camera.Travel;
         point += new Vector2(word.Spin, side) * (fling * .83f);
         roll += fling * (word.Spin + side * .48f);
@@ -90,8 +98,8 @@ internal sealed partial class FoliaOverprint
         // across the fold, or separate along the axis of the incoming word.
         ref readonly var accent = ref phrase.Words[phrase.Accent];
         float age = (float)(time - accent.Start);
-        float t = Ease(age / .73f);
-        float opacity = Ease(age / .1f) * camera.Punch * (1 - camera.Exit) * (1 - .72f * t) * .7f;
+        float t = 1 - Coast(age / .96f);
+        float opacity = Ease(age / .12f) * camera.Emphasis * (1 - camera.Exit) * (1 - .65f * t) * .46f;
         if (opacity <= .001f) return;
         for (int layer = 0; layer < 2; layer++)
         {
@@ -133,8 +141,18 @@ internal sealed partial class FoliaOverprint
 
     private const float FocalDistance = 1 / .34f;
 
+    // For a fast approach the near end of a word can start outside the frame.
+    // Back the whole word away just enough to fit both ends of its baseline,
+    // then release that constraint as it lands. Keep the trails free to overshoot.
+    private static float EntranceDepth(Vector3 point, in Camera camera, float width)
+    {
+        float room = point.X < 0 ? camera.Origin.X : width - camera.Origin.X;
+        float scale = Math.Abs(point.X) * camera.Font / Math.Max(1, room - width * .025f);
+        return (scale - 1) * FocalDistance - point.Z;
+    }
+
     private static void Project(ref FoliaPainter painter, in Camera camera, ReadOnlySpan<Letter> letters,
-        in Pose pose, Vector3 ink, float alpha, float glow, bool face = false)
+        in Pose pose, Vector3 ink, float alpha, float glow, bool face = false, float arrival = 0)
     {
         var (sy, cy) = MathF.SinCos(pose.Yaw);
         var (sp, cp) = MathF.SinCos(pose.Pitch);
@@ -144,6 +162,13 @@ internal sealed partial class FoliaOverprint
         float sin = camera.Right.Y, cos = camera.Right.X;
         var center = new Vector3(cos * pose.Center.X - sin * pose.Center.Y,
             sin * pose.Center.X + cos * pose.Center.Y, pose.Center.Z);
+        if (arrival > 0)
+        {
+            Vector3 left = center + right * (letters[0].Offset - letters[0].Glyph.Advance * .5f);
+            Vector3 end = center + right * (letters[^1].Offset + letters[^1].Glyph.Advance * .5f);
+            float depth = Math.Max(EntranceDepth(left, camera, painter.Width), EntranceDepth(end, camera, painter.Width));
+            center.Z += Math.Max(0, depth) * arrival;
+        }
         foreach (ref readonly var letter in letters)
         {
             var glyph = letter.Glyph;

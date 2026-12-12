@@ -67,9 +67,9 @@ struct NrdApi {
         Load(description, "GetInstanceDesc"); Load(common, "SetCommonSettings");
         Load(settings, "SetDenoiserSettings"); Load(dispatches, "GetComputeDispatches");
         const auto& desc = *library();
-        if (desc.versionMajor != 4 || desc.versionMinor != 17 || desc.versionBuild != 3 ||
+        if (desc.versionMajor != NRD_VERSION_MAJOR || desc.versionMinor != NRD_VERSION_MINOR || desc.versionBuild != NRD_VERSION_BUILD ||
             desc.normalEncoding != nrd::NormalEncoding::RGBA16_SNORM || desc.roughnessEncoding != nrd::RoughnessEncoding::LINEAR)
-            throw std::runtime_error("NRD version/encoding mismatch (requires 4.17.3, normal=4, roughness=1)");
+            throw std::runtime_error("NRD version/encoding mismatch (requires 4.18.0, normal=4, roughness=1)");
     }
 };
 
@@ -145,8 +145,9 @@ struct NrdFrame {
     ID3D12Resource* specularSh;
     ID3D12Resource* diffuseShOutput;
     ID3D12Resource* specularShOutput;
+    float lightDirection[3];
 };
-static_assert(sizeof(NrdFrame) == 384);
+static_assert(sizeof(NrdFrame) == 400);
 
 struct NrdContext {
     NrdApi api;
@@ -162,7 +163,7 @@ struct NrdContext {
     uint8_t* mapped = nullptr;
     uint32_t width = 0, height = 0, stride = 0, descriptorsPerSet = 0, constantStride = 0, maxSets = 0;
     uint32_t dispatchCount = 0, diffuseHistoryFrames = 0, specularHistoryFrames = 0;
-    bool sh = false, combined = false, opticalPath = false;
+    bool sh = false, combined = false, primaryPath = false, opticalPath = false, shadow = false;
     ~NrdContext() {
         if (mapped) constants->Unmap(0, nullptr);
         if (instance) api.destroy(*instance);
@@ -189,10 +190,14 @@ struct NrdContext {
         nrd::RelaxSettings settings{};
         // Subpixel lamps are genuine high-radiance samples on the primary surface. The
         // separate glass paths mix secondary bounces and still benefit from outlier rejection.
-        settings.enableAntiFirefly = !sh;
-        settings.diffusePrepassBlurRadius = 15.0f;
-        settings.specularPrepassBlurRadius = 25.0f;
-        settings.atrousIterationNum = 4;
+        settings.enableAntiFirefly = !primaryPath;
+        settings.diffusePrepassBlurRadius = primaryPath ? 6.0f : 15.0f;
+        settings.specularPrepassBlurRadius = primaryPath ? 10.0f : 25.0f;
+        settings.atrousIterationNum = primaryPath || opticalPath ? 3 : 4;
+        if (primaryPath || opticalPath) {
+            settings.diffusePhiLuminance = 1.25f;
+            settings.specularPhiLuminance = 0.65f;
+        }
         settings.diffuseMaxAccumulatedFrameNum = diffuseFrames;
         settings.specularMaxAccumulatedFrameNum = specularFrames;
         // RELAX defaults give fast history one fifth of the accumulation window at 60 Hz.
@@ -206,14 +211,21 @@ struct NrdContext {
         diffuseHistoryFrames = diffuseFrames;
         specularHistoryFrames = specularFrames;
     }
-    void Initialize(ID3D12Device* gpu, uint32_t w, uint32_t h, bool pbr = false, bool radiancePbr = false,
-        NrdContext* opticalPeer = nullptr) {
-        device = gpu; width = w; height = h; sh = pbr; combined = pbr || radiancePbr;
-        nrd::DenoiserDesc denoiser{denoiserId, sh ? nrd::Denoiser::RELAX_DIFFUSE_SPECULAR_SH : combined ? nrd::Denoiser::RELAX_DIFFUSE_SPECULAR : nrd::Denoiser::RELAX_DIFFUSE};
+    void Initialize(ID3D12Device* gpu, uint32_t w, uint32_t h, nrd::Denoiser kind,
+        bool pathTracing = false, NrdContext* opticalPeer = nullptr) {
+        device = gpu; width = w; height = h;
+        sh = kind == nrd::Denoiser::RELAX_DIFFUSE_SPECULAR_SH;
+        combined = sh || kind == nrd::Denoiser::RELAX_DIFFUSE_SPECULAR;
+        shadow = kind == nrd::Denoiser::SIGMA_SHADOW_TRANSLUCENCY;
+        primaryPath = pathTracing && combined;
+        opticalPath = pathTracing && !combined;
+        nrd::DenoiserDesc denoiser{denoiserId, kind};
         nrd::InstanceCreationDesc creation{}; creation.denoisers = &denoiser; creation.denoisersNum = 1;
-        Check(api.create(creation, instance), "Create NRD RELAX_DIFFUSE");
-        nrd::RelaxSettings defaults{};
-        SetSettings(defaults.diffuseMaxAccumulatedFrameNum, defaults.specularMaxAccumulatedFrameNum);
+        Check(api.create(creation, instance), "Create NRD denoiser");
+        if (!shadow) {
+            nrd::RelaxSettings defaults{};
+            SetSettings(defaults.diffuseMaxAccumulatedFrameNum, defaults.specularMaxAccumulatedFrameNum);
+        }
         const auto& desc = *api.description(*instance);
         Pool(permanent, desc.permanentPool, desc.permanentPoolSize);
         if (opticalPeer) {
@@ -285,11 +297,17 @@ struct NrdContext {
     }
     void Execute(ID3D12GraphicsCommandList* commands, const NrdFrame& frame) {
         if (frame.frameSlot >= 2) throw std::runtime_error("Invalid NRD frame slot");
-        if (frame.maxAccumulatedFrames) {
+        float fps = frame.milliseconds > 0 ? 1000.0f / std::max(1.0f, frame.milliseconds) : 60.0f;
+        if (shadow) {
+            nrd::SigmaSettings settings{};
+            memcpy(settings.lightDirection, frame.lightDirection, sizeof(settings.lightDirection));
+            settings.maxStabilizedFrameNum = std::clamp(nrd::GetMaxAccumulatedFrameNum(
+                nrd::SIGMA_DEFAULT_ACCUMULATION_TIME, fps), 1u, nrd::SIGMA_MAX_HISTORY_FRAME_NUM);
+            Check(api.settings(*instance, denoiserId, &settings), "Configure NRD SIGMA");
+        } else if (frame.maxAccumulatedFrames) {
             uint32_t limit = std::min(frame.maxAccumulatedFrames, nrd::RELAX_MAX_HISTORY_FRAME_NUM);
             SetSettings(limit, limit);
         } else {
-            float fps = frame.milliseconds > 0 ? 1000.0f / std::max(1.0f, frame.milliseconds) : 60.0f;
             auto framesFor = [fps](float seconds) {
                 return std::clamp(nrd::GetMaxAccumulatedFrameNum(seconds, fps), 2u, nrd::RELAX_MAX_HISTORY_FRAME_NUM);
             };
@@ -328,13 +346,19 @@ struct NrdContext {
                 context.FlushBarriers(commands);
             }
         } restore{*this, commands, external};
-        external[unsigned(sh ? nrd::ResourceType::IN_DIFF_SH0 : nrd::ResourceType::IN_DIFF_RADIANCE_HITDIST)].resource = frame.color;
         external[unsigned(nrd::ResourceType::IN_NORMAL_ROUGHNESS)].resource = frame.normalRoughness;
         external[unsigned(nrd::ResourceType::IN_VIEWZ)].resource = frame.viewZ;
         external[unsigned(nrd::ResourceType::IN_MV)].resource = frame.motion;
-        external[unsigned(sh ? nrd::ResourceType::OUT_DIFF_SH0 : nrd::ResourceType::OUT_DIFF_RADIANCE_HITDIST)].resource = frame.output;
-        external[unsigned(sh ? nrd::ResourceType::IN_SPEC_SH0 : nrd::ResourceType::IN_SPEC_RADIANCE_HITDIST)].resource = frame.specular;
-        external[unsigned(sh ? nrd::ResourceType::OUT_SPEC_SH0 : nrd::ResourceType::OUT_SPEC_RADIANCE_HITDIST)].resource = frame.specularOutput;
+        if (shadow) {
+            external[unsigned(nrd::ResourceType::IN_PENUMBRA)].resource = frame.color;
+            external[unsigned(nrd::ResourceType::IN_TRANSLUCENCY)].resource = frame.specular;
+            external[unsigned(nrd::ResourceType::OUT_SHADOW_TRANSLUCENCY)].resource = frame.output;
+        } else {
+            external[unsigned(sh ? nrd::ResourceType::IN_DIFF_SH0 : nrd::ResourceType::IN_DIFF_RADIANCE_HITDIST)].resource = frame.color;
+            external[unsigned(sh ? nrd::ResourceType::OUT_DIFF_SH0 : nrd::ResourceType::OUT_DIFF_RADIANCE_HITDIST)].resource = frame.output;
+            external[unsigned(sh ? nrd::ResourceType::IN_SPEC_SH0 : nrd::ResourceType::IN_SPEC_RADIANCE_HITDIST)].resource = frame.specular;
+            external[unsigned(sh ? nrd::ResourceType::OUT_SPEC_SH0 : nrd::ResourceType::OUT_SPEC_RADIANCE_HITDIST)].resource = frame.specularOutput;
+        }
         if (sh) {
             external[unsigned(nrd::ResourceType::IN_DIFF_SH1)].resource = frame.diffuseSh;
             external[unsigned(nrd::ResourceType::IN_SPEC_SH1)].resource = frame.specularSh;
@@ -377,15 +401,23 @@ API int NrdAvailable() noexcept {
     catch (const std::exception& e) { strncpy_s(diagnostic, e.what(), _TRUNCATE); return 0; }
 }
 API const char* NrdDiagnostic() noexcept { return diagnostic; }
-API int NrdCreate(ID3D12Device* device, uint32_t width, uint32_t height, NrdContext** output) noexcept {
+static int CreateDenoiser(ID3D12Device* device, uint32_t width, uint32_t height, NrdContext** output,
+    nrd::Denoiser kind, bool pathTracing = false) noexcept {
     if (!output) return -1;
     *output = nullptr;
     if (!device || !width || !height || width > 65535 || height > 65535) return -1;
     try {
-        auto context = std::make_unique<NrdContext>(); context->Initialize(device, width, height);
+        auto context = std::make_unique<NrdContext>();
+        context->Initialize(device, width, height, kind, pathTracing);
         *output = context.release(); return 0;
     } catch (const std::exception& e) { strncpy_s(diagnostic, e.what(), _TRUNCATE); return -2; }
     catch (...) { strcpy_s(diagnostic, "Unknown NRD initialization error"); return -3; }
+}
+API int NrdCreate(ID3D12Device* device, uint32_t width, uint32_t height, NrdContext** output) noexcept {
+    return CreateDenoiser(device, width, height, output, nrd::Denoiser::RELAX_DIFFUSE);
+}
+API int NrdCreateShadow(ID3D12Device* device, uint32_t width, uint32_t height, NrdContext** output) noexcept {
+    return CreateDenoiser(device, width, height, output, nrd::Denoiser::SIGMA_SHADOW_TRANSLUCENCY);
 }
 API int NrdExecute(NrdContext* context, ID3D12GraphicsCommandList* commands, const NrdFrame* frame) noexcept {
     if (!context || !commands || !frame) return -1;
@@ -394,14 +426,10 @@ API int NrdExecute(NrdContext* context, ID3D12GraphicsCommandList* commands, con
     catch (...) { strcpy_s(diagnostic, "Unknown NRD dispatch error"); return -3; }
 }
 API int NrdCreatePbr(ID3D12Device* device, uint32_t width, uint32_t height, NrdContext** output) noexcept {
-    if (!output) return -1;
-    *output = nullptr;
-    if (!device || !width || !height || width > 65535 || height > 65535) return -1;
-    try {
-        auto context = std::make_unique<NrdContext>(); context->Initialize(device, width, height, true);
-        *output = context.release(); return 0;
-    } catch (const std::exception& e) { strncpy_s(diagnostic, e.what(), _TRUNCATE); return -2; }
-    catch (...) { strcpy_s(diagnostic, "Unknown PBR NRD initialization error"); return -3; }
+    return CreateDenoiser(device, width, height, output, nrd::Denoiser::RELAX_DIFFUSE_SPECULAR_SH, true);
+}
+API int NrdCreatePbrRadiance(ID3D12Device* device, uint32_t width, uint32_t height, NrdContext** output) noexcept {
+    return CreateDenoiser(device, width, height, output, nrd::Denoiser::RELAX_DIFFUSE_SPECULAR, true);
 }
 
 API int NrdCreateOpticalPair(ID3D12Device* device, uint32_t width, uint32_t height,
@@ -411,10 +439,9 @@ API int NrdCreateOpticalPair(ID3D12Device* device, uint32_t width, uint32_t heig
     if (!device || !width || !height || width > 65535 || height > 65535) return -1;
     try {
         auto first = std::make_unique<NrdContext>();
-        first->Initialize(device, width, height);
+        first->Initialize(device, width, height, nrd::Denoiser::RELAX_DIFFUSE, true);
         auto second = std::make_unique<NrdContext>();
-        second->Initialize(device, width, height, false, false, first.get());
-        first->opticalPath = second->opticalPath = true;
+        second->Initialize(device, width, height, nrd::Denoiser::RELAX_DIFFUSE, true, first.get());
         *reflection = first.release();
         *transmission = second.release();
         return 0;
@@ -423,14 +450,7 @@ API int NrdCreateOpticalPair(ID3D12Device* device, uint32_t width, uint32_t heig
 }
 // Raster radiance mode has an independent history and reuses the official dispatch executor.
 API int NrdCreateRadiance(ID3D12Device* device, uint32_t width, uint32_t height, NrdContext** output) noexcept {
-    if (!output) return -1;
-    *output = nullptr;
-    if (!device || !width || !height || width > 65535 || height > 65535) return -1;
-    try {
-        auto context = std::make_unique<NrdContext>(); context->Initialize(device, width, height, false, true);
-        *output = context.release(); return 0;
-    } catch (const std::exception& e) { strncpy_s(diagnostic, e.what(), _TRUNCATE); return -2; }
-    catch (...) { strcpy_s(diagnostic, "Unknown radiance NRD initialization error"); return -3; }
+    return CreateDenoiser(device, width, height, output, nrd::Denoiser::RELAX_DIFFUSE_SPECULAR);
 }
 API uint32_t NrdDispatchCount(const NrdContext* context) noexcept { return context ? context->dispatchCount : 0; }
 API uint32_t NrdMaxAccumulatedFrames(const NrdContext* context) noexcept { return context ? context->diffuseHistoryFrames : 0; }

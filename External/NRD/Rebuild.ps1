@@ -5,12 +5,12 @@ if (-not (Test-Path -LiteralPath $DxcPath)) { throw 'Restore Microsoft.Direct3D.
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
 $cmake = & $vswhere -latest -products '*' -find 'Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe' | Select-Object -First 1
 if (-not $cmake) { throw 'Install the Visual Studio C++ CMake tools.' }
-$cache = Join-Path $PSScriptRoot 'cache'
+$cache = Join-Path $PSScriptRoot 'cache/4.18.0'
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
 $archives = @(
-    @{ Name='NRD'; Folder='NRD-792eff196afdd350fd9c3f862119017ccb438a0e'; Url='https://codeload.github.com/NVIDIA-RTX/NRD/zip/792eff196afdd350fd9c3f862119017ccb438a0e'; Sha='AD148D3653E7E4A149AF0D1608EC662EEB522144CF34F6A29F9DFD333933BAA8' },
-    @{ Name='ShaderMake'; Folder='ShaderMake-18f5a344e7ca8fa65daaf079d07bc8ce38453e05'; Url='https://github.com/NVIDIA-RTX/ShaderMake/archive/18f5a344e7ca8fa65daaf079d07bc8ce38453e05.zip'; Sha='35DE2547E28CF10F18A0E2782CF154A3D1610212D00D829FA8E73A18210623B6' },
-    @{ Name='MathLib'; Folder='MathLib-11'; Url='https://github.com/NVIDIA-RTX/MathLib/archive/refs/tags/v11.zip'; Sha='D3A592E0DF176DA3B19088F553FF1CD7711211C00594BA1C1E6512F66BB315BD' }
+    @{ Name='NRD'; Folder='NRD-8f12a22fc90e6a3c7f5da4c9c3103633c842963a'; Url='https://codeload.github.com/NVIDIA-RTX/NRD/zip/8f12a22fc90e6a3c7f5da4c9c3103633c842963a'; Sha='7DDA88A615D549B5CAD0F24DB8EF2BB04A04A7F863A8CAC71ECB1A58F2374EED' },
+    @{ Name='ShaderMake'; Folder='ShaderMake-3f01623a76b092ac127d2debd79a672f55d77665'; Url='https://codeload.github.com/NVIDIA-RTX/ShaderMake/zip/3f01623a76b092ac127d2debd79a672f55d77665'; Sha='BECDD4593F09F42B191C3A9579569D6497869AD624FDB0275F7708508BFCADD7' },
+    @{ Name='MathLib'; Folder='MathLib-f8a21ea27028f34864f725f65b260a9384d75acb'; Url='https://codeload.github.com/NVIDIA-RTX/MathLib/zip/f8a21ea27028f34864f725f65b260a9384d75acb'; Sha='3080BBCDAB652250F6BF282CB26CFC75BA89C5BEDF221AD13EABDE2AB029FA0E' }
 )
 foreach ($archive in $archives) {
     $zip = Join-Path $cache ($archive.Name + '.zip')
@@ -19,20 +19,30 @@ foreach ($archive in $archives) {
     Expand-Archive -LiteralPath $zip -DestinationPath $cache -Force
 }
 $source = Join-Path $cache $archives[0].Folder
+# In 4.18.0 CompareMaterials expands to scalar true without material IDs.
+# Cast (scalar broadcast) instead of constructing a vector from one scalar.
+$temporal = Join-Path $source 'Shaders/RELAX_TemporalAccumulation.cs.hlsl'
+$shader = [IO.File]::ReadAllText($temporal)
+$constructors = [regex]'float([34])\( CompareMaterials\('
+if ($constructors.Matches($shader).Count -ne 5) { throw 'Unexpected RELAX comparison layout.' }
+[IO.File]::WriteAllText($temporal, $constructors.Replace($shader, '(float$1)( CompareMaterials('))
 $shaderMake = Join-Path $cache $archives[1].Folder
 $mathLib = Join-Path $cache $archives[2].Folder
 $build = Join-Path $cache 'build'
 & $cmake -S $source -B $build -G 'Visual Studio 18 2026' -A x64 -T v145 `
-    -DNRD_NORMAL_ENCODING=4 -DNRD_ROUGHNESS_ENCODING=1 -DNRD_NRI=OFF `
+    -DCMAKE_SUPPRESS_REGENERATION=ON -DNRD_NORMAL_ENCODING=4 -DNRD_ROUGHNESS_ENCODING=1 -DNRD_NRI=OFF `
     -DNRD_EMBEDS_DXBC_SHADERS=OFF -DNRD_EMBEDS_SPIRV_SHADERS=OFF -DNRD_EMBEDS_DXIL_SHADERS=ON `
     -DSHADERMAKE_FIND_COMPILERS=OFF "-DSHADERMAKE_DXC_PATH=$DxcPath" -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded `
     "-DFETCHCONTENT_SOURCE_DIR_SHADERMAKE=$shaderMake" "-DFETCHCONTENT_SOURCE_DIR_MATHLIB=$mathLib" -DFETCHCONTENT_FULLY_DISCONNECTED=ON
 if ($LASTEXITCODE -ne 0) { throw 'NRD CMake configure failed.' }
-& $cmake --build $build --config Release --target NRD --parallel 8
+& $cmake --build $build --config Release --target NRD --parallel 1
 if ($LASTEXITCODE -ne 0) { throw 'NRD build failed.' }
 foreach ($folder in @('Include','Shaders','Runtime')) { New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot $folder) | Out-Null }
 foreach ($name in @('NRD.h','NRDDescs.h','NRDSettings.h')) { Copy-Item -LiteralPath (Join-Path $source "Include/$name") -Destination (Join-Path $PSScriptRoot 'Include') }
 foreach ($name in @('NRD.hlsli','NRDConfig.hlsli')) { Copy-Item -LiteralPath (Join-Path $source "Shaders/$name") -Destination (Join-Path $PSScriptRoot 'Shaders') }
+# CMake generates this file with host-dependent newlines. Keep the packaged shader source stable.
+$config = Join-Path $PSScriptRoot 'Shaders/NRDConfig.hlsli'
+[IO.File]::WriteAllText($config, [IO.File]::ReadAllText($config).Replace("`r`n", "`n"))
 Copy-Item -LiteralPath (Join-Path $source '_Bin/Release/NRD.dll') -Destination (Join-Path $PSScriptRoot 'Runtime')
 Copy-Item -LiteralPath (Join-Path $source 'LICENSE.txt') -Destination $PSScriptRoot
 Copy-Item -LiteralPath (Join-Path $mathLib 'LICENSE.txt') -Destination (Join-Path $PSScriptRoot 'MathLib-LICENSE.txt')

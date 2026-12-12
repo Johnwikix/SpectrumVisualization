@@ -25,6 +25,8 @@ cbuffer Camera : register(b0)
     float4 MoonDirection;
     float3 MoonRadiance;
     float SteadyBoardDiffuseLimit;
+    uint ShadowLight; // 0 = combined lighting, 1 = sun, 2 = moon
+    uint DirectionalNrd;
 }
 
 // MachiDxrBackend.TraceGuides also controls which UAVs are allocated and transitioned.

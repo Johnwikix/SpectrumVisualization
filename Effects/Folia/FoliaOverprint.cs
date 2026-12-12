@@ -13,9 +13,9 @@ internal sealed partial class FoliaOverprint
         float Size, float Spin, int Group, Vector3? Color, float Left, float Right, bool CanBreak);
     private readonly record struct Letter(FoliaGlyph Glyph, float Offset);
     private readonly record struct Word(int First, int Count, double Start, double End, Vector2 Center,
-        float Width, float Size, float Spin, Vector3? Color);
+        float Width, float Size, float Spin, Vector3? Color, float Landing = 0);
     private sealed record Phrase(Letter[] Letters, Word[] Words, Vector2 Span, Vector2 Flow, float Tilt,
-        double Start, double Finish, float Handoff, bool WordSynced, Shot Shot, int Accent);
+        double Start, double Finish, double Settle, float Handoff, float FocusSpread, bool WordSynced, Shot Shot, int Accent);
 
     private readonly Phrase[] _phrases;
 
@@ -31,15 +31,14 @@ internal sealed partial class FoliaOverprint
             token.ThrowIfCancellationRequested();
             var line = lines[i];
             double next = i + 1 < lines.Length ? lines[i + 1].Source.Start : double.PositiveInfinity;
-            float handoff = (float)Math.Clamp((next - line.Source.Start) * .42, .075, .52);
-            var phrase = Plan(atlas, line, aspect, handoff, unchecked(seed + (uint)i * 7919), previous, token);
+            var phrase = Plan(atlas, line, aspect, next, unchecked(seed + (uint)i * 7919), previous, token);
             _phrases[i] = phrase;
             previous = phrase.Shot;
         }
     }
 
     private static Phrase Plan(FoliaTextAtlas atlas, FoliaPreparedLine line, float aspect,
-        float handoff, uint seed, Shot? previous, CancellationToken token)
+        double next, uint seed, Shot? previous, CancellationToken token)
     {
         var source = line.Source;
         var timeline = FoliaNativeStageText.Timeline(source, token);
@@ -97,7 +96,30 @@ internal sealed partial class FoliaOverprint
             : span.Y > 1.5f && FoliaShotTimeline.Random(seed, 5) > .45f ? Shot.Rush : Shot.Orbit;
         if (shot == previous && shot != Shot.Split)
             shot = shot == Shot.Orbit ? Shot.Fold : Shot.Orbit;
-        return new(letters, words, span, flow, tilt, source.Start, finish, handoff, synced, shot, FindAccent(words));
+        float handoff = (float)Math.Clamp((next - source.Start) * .42, .075, .52);
+        // Finish the pullback while there is still time to read the line. An extended
+        // final note should not keep the rest of the sentence out of frame.
+        double last = words.Length == 0 ? source.Start : words[^1].Start;
+        double settle = Math.Max(source.Start + .1, Math.Min(next - .2, Math.Min(finish, last + .38)));
+        float spacing = words.Length > 1 ? (float)(last - words[0].Start) / (words.Length - 1) : 0;
+        float spread = Math.Clamp(.14f + .42f * spacing, .22f, .39f);
+        if (span.Y > 1.5f) spread += .08f;
+        TimeEntrances(words, next, handoff, synced);
+        return new(letters, words, span, flow, tilt, source.Start, finish, settle, handoff, spread, synced, shot, FindAccent(words));
+    }
+
+    private static void TimeEntrances(Span<Word> words, double next, float handoff, bool synced)
+    {
+        for (int i = 0; i < words.Length; i++)
+        {
+            ref var word = ref words[i];
+            double following = i + 1 < words.Length ? words[i + 1].Start : next;
+            double spacing = Math.Min(following, word.End) - word.Start;
+            float landing = .21f + .38f * (float)Math.Clamp(spacing, .04, .52);
+            // Compress the motion on rapid syllables without moving the cue.
+            if (synced) landing = Math.Min(landing, Math.Max(.06f, (float)spacing));
+            word = word with { Landing = Math.Min(landing, handoff) };
+        }
     }
 
     private static int FindAccent(ReadOnlySpan<Word> words)

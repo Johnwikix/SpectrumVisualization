@@ -14,6 +14,8 @@ Texture2D<float> ViewZ : register(t9);
 Texture2D<float> ReflectionZ : register(t10);
 Texture2D<float> TransmissionZ : register(t11);
 Texture2D<float4> NormalRoughness : register(t12);
+Texture2D<float4> Unshadowed : register(t13);
+Texture2D<float4> ShadowMask : register(t14);
 RWTexture2D<float4> Output : register(u0);
 
 [numthreads(8, 8, 1)]
@@ -28,36 +30,48 @@ void Resolve(uint3 id : SV_DispatchThreadID)
     float z = ViewZ[p];
     if (abs(z) < SunRadianceFar.w)
     {
-        NRD_SG diffuse = RELAX_BackEnd_UnpackSh(Diffuse[p], DiffuseSh[p].xyz);
-        NRD_SG specular = RELAX_BackEnd_UnpackSh(Specular[p], SpecularSh[p].xyz);
-        // The tracer already integrates the BSDF, including direct emitter samples. Preserve
-        // its filtered energy and use SH direction for the local shading variation seen by SR.
-        float3 diffuseColor = NRD_SG_ExtractColor(diffuse);
-        float3 specularColor = NRD_SG_ExtractColor(specular);
-        if (TraceGuideMode == NrdSuperResolutionGuides)
+        float3 diffuseColor, specularColor;
+        [branch] if (DirectionalNrd == 0)
         {
-            float4 guide = NRD_FrontEnd_UnpackNormalAndRoughness(NormalRoughness[p]);
-            int2 pos = int2(p), edge = int2(width, height) - 1;
-            int2 east = min(pos + int2(1, 0), edge), west = max(pos - int2(1, 0), 0);
-            int2 north = min(pos + int2(0, 1), edge), south = max(pos - int2(0, 1), 0);
-            float2 scale = NRD_SG_ReJitter(diffuse, specular, -normalize(WorldEyeRay(p)), guide.w,
-                z, ViewZ[east], ViewZ[west], ViewZ[north], ViewZ[south], guide.xyz,
-                NRD_FrontEnd_UnpackNormalAndRoughness(NormalRoughness[east]).xyz,
-                NRD_FrontEnd_UnpackNormalAndRoughness(NormalRoughness[west]).xyz,
-                NRD_FrontEnd_UnpackNormalAndRoughness(NormalRoughness[north]).xyz,
-                NRD_FrontEnd_UnpackNormalAndRoughness(NormalRoughness[south]).xyz);
-            diffuseColor *= isfinite(scale.x) && any(diffuse.c1) ? scale.x : 1;
-            specularColor *= isfinite(scale.y) && any(specular.c1) ? scale.y : 1;
+            diffuseColor = RELAX_BackEnd_UnpackRadiance(Diffuse[p]).rgb;
+            specularColor = RELAX_BackEnd_UnpackRadiance(Specular[p]).rgb;
+        }
+        else
+        {
+            NRD_SG diffuse = RELAX_BackEnd_UnpackSh(Diffuse[p], DiffuseSh[p].xyz);
+            NRD_SG specular = RELAX_BackEnd_UnpackSh(Specular[p], SpecularSh[p].xyz);
+            diffuseColor = NRD_SG_ExtractColor(diffuse);
+            specularColor = NRD_SG_ExtractColor(specular);
+            if (TraceGuideMode == NrdSuperResolutionGuides)
+            {
+                float4 guide = NRD_FrontEnd_UnpackNormalAndRoughness(NormalRoughness[p]);
+                int2 pos = int2(p), edge = int2(width, height) - 1;
+                int2 east = min(pos + int2(1, 0), edge), west = max(pos - int2(1, 0), 0);
+                int2 north = min(pos + int2(0, 1), edge), south = max(pos - int2(0, 1), 0);
+                float2 scale = NRD_SG_ReJitter(diffuse, specular, -normalize(WorldEyeRay(p)), guide.w,
+                    z, ViewZ[east], ViewZ[west], ViewZ[north], ViewZ[south], guide.xyz,
+                    NRD_FrontEnd_UnpackNormalAndRoughness(NormalRoughness[east]).xyz,
+                    NRD_FrontEnd_UnpackNormalAndRoughness(NormalRoughness[west]).xyz,
+                    NRD_FrontEnd_UnpackNormalAndRoughness(NormalRoughness[north]).xyz,
+                    NRD_FrontEnd_UnpackNormalAndRoughness(NormalRoughness[south]).xyz);
+                diffuseColor *= isfinite(scale.x) && any(diffuse.c1) ? scale.x : 1;
+                specularColor *= isfinite(scale.y) && any(specular.c1) ? scale.y : 1;
+            }
         }
         color += diffuseColor * DiffuseFactor[p].rgb + specularColor * SpecularFactor[p].rgb;
+        if (ShadowLight != 0)
+        {
+            float4 mask = ShadowMask[p];
+            color += Unshadowed[p].rgb * SIGMA_BackEnd_UnpackShadow(mask).yzw;
+        }
     }
     bool hasReflection = abs(ReflectionZ[p]) < SunRadianceFar.w;
     bool hasTransmission = abs(TransmissionZ[p]) < SunRadianceFar.w;
     if (hasReflection || hasTransmission)
     {
         float3 optical = 0;
-        if (hasReflection) optical += RELAX_BackEnd_UnpackRadiance(Reflection[p]).rgb;
-        if (hasTransmission) optical += RELAX_BackEnd_UnpackRadiance(Transmission[p]).rgb;
+        if (hasReflection) optical += RELAX_BackEnd_UnpackRadiance(Reflection[p]).rgb * DiffuseFactor[p].rgb;
+        if (hasTransmission) optical += RELAX_BackEnd_UnpackRadiance(Transmission[p]).rgb * SpecularFactor[p].rgb;
         if (TraceGuideMode == NrdSuperResolutionGuides)
         {
             // Restore bounded subpixel contrast for cabin details before temporal upscaling.
@@ -71,8 +85,8 @@ void Resolve(uint3 id : SV_DispatchThreadID)
     Output[p] = float4(clamp(color, 0, NRD_FP16_MAX), 1);
 }
 
-Texture2D<float4> ResolvedInput : register(t13);
-Texture2D<float4> Raw : register(t14);
+Texture2D<float4> ResolvedInput : register(t15);
+Texture2D<float4> Raw : register(t16);
 
 [numthreads(8, 8, 1)]
 void ResolveScale(uint3 id : SV_DispatchThreadID)

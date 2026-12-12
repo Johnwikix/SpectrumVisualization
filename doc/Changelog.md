@@ -2,6 +2,25 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-12 降低町景高采样路径追踪与降噪开销
+
+- `MachiDxrBackend`、`MachiDxrShaders`、`MachiTrace` 在 DXR 1.1 内联追踪的 4 spp 及以上并行计算同一像素的反射与透射样本，保留原有采样数和反弹上限。
+- `MachiDxrBackend`、`MachiDxrCamera`、`MachiTrace`、`MachiResolve`、`MachiNativeNrd`、`Nrd.cpp` 在未使用时域超分时改用普通 RELAX，省去主表面的球谐方向计算和四张纹理。时域超分保留原有方向重建。
+
+## 2026-12-12 改善町景 DXR 路径追踪的淡阴影与反射细节
+
+- `MachiDxrBackend`、`MachiTrace`、`MachiResolve` 将日月主光的遮挡和玻璃透光交给 SIGMA 单独降噪，保留多采样半影与原始光照回退。
+- `MachiTrace`、`MachiResolve` 分离并还原玻璃反射和透射路径的材质颜色，减少窗内细节被抹平。
+- `External/NRD`、`Nrd.cpp`、`MachiNativeNrd` 升级到 NRD 4.18.0，缩小路径追踪主表面的 RELAX 预滤波范围，减少一轮空间滤波。
+
+## 2026-12-12 恢复叠印逐字同步
+
+- `FoliaOverprint` 取消逐字歌词的提前入场，正文、字影和重音从对应时间戳开始。快句缩短入场动画，入场时按词宽调整景深，减少首尾字母被画面边缘裁切。
+
+## 2026-12-12 改善叠印的可读性和运镜
+
+- `FoliaOverprint` 随词间隔调整入场和镜头跟随，缩短逐字回弹，让字影留在正文后方。竖屏收窄横移范围，句尾提前拉远，给整句留出阅读时间。
+
 ## 2026-12-12 加强叠印的歌词动效
 
 - `FoliaOverprint` 按句长、段落和歌词时间编排弧面滚动、翻页、纵深推进和双向入场。重音处镜头推近，字影向外扩散，句尾拉回全句。减弱镜头动效时收敛透视并关闭扩散字影。
