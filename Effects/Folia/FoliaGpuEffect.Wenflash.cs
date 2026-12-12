@@ -14,9 +14,11 @@ namespace WinExSpectrumTest.Effects.Folia;
 internal sealed unsafe partial class FoliaGpuEffect
 {
     private const float WenflashHandoffSeconds = .16f;
+    private const float WenflashMatteTransitionSeconds = .45f;
+    private const double WenflashOpeningSeconds = .25;
     private const double WenflashRestartSeconds = .06;
     private const double WenflashClockCorrectionSeconds = .08;
-    private static readonly Vector4 WenflashIdleComposition = new(0, .125f, .75f, .05f);
+    private static readonly Vector4 WenflashEmptyComposition = new(0, 0, .75f, .05f);
     private static readonly Color4 WenflashPaper = new(0, 0, 0, 1);
     private ID3D12PipelineState? _wenflashSprites, _wenflashMaskedSprites, _wenflashGlow, _wenflashPrint;
     private ID3D12Resource? _wenflashTextMask;
@@ -24,10 +26,10 @@ internal sealed unsafe partial class FoliaGpuEffect
     private float _wenflashInversion, _wenflashInkOpacity, _wenflashExitOpacity;
     private double _wenflashExitPosition;
     private long _wenflashLastFrame, _wenflashClockJumpSince, _wenflashLastStoppedFrame;
-    private enum WenflashMatte { None, Idle, Lyrics }
+    private enum WenflashMatte { None, Holding, Lyrics }
     private WenflashMatte _wenflashMatteStyle;
     private Vector2 _wenflashMatte, _wenflashMatteFrom;
-    private float _wenflashMatteProgress = 1;
+    private float _wenflashMatteElapsed;
     private (bool Monochrome, bool Letterbox) _wenflashOptions, _sampledWenflashOptions;
 
     private (bool Monochrome, bool Letterbox) ReadWenflashOptions() =>
@@ -56,7 +58,7 @@ internal sealed unsafe partial class FoliaGpuEffect
         // A brief stop can precede the next track's opening clock and its metadata.
         long now = Stopwatch.GetTimestamp();
         return clock.MediaPropertiesPending(now, WenflashHandoffSeconds)
-            || clock.Playing && position <= .25
+            || clock.Playing && position <= WenflashOpeningSeconds
             && Stopwatch.GetElapsedTime(_wenflashLastStoppedFrame, now).TotalSeconds < WenflashRestartSeconds;
     }
 
@@ -82,7 +84,7 @@ internal sealed unsafe partial class FoliaGpuEffect
             // A running clock can restart before SMTC reports a new track. Give an
             // otherwise empty opening frame a short chance to get its track identity.
             bool seek = WenflashSeek(request, position);
-            bool restart = seek && clock.Playing && position <= .25 && retreat >= 1
+            bool restart = seek && clock.Playing && position <= WenflashOpeningSeconds && retreat >= 1
                 && _nativeForegroundCount != 0 && !_wenflash!.HasStarted(position);
             bool awaitingTrack = seek && clock.MediaPropertiesPending(now, WenflashHandoffSeconds);
             if (restart || awaitingTrack)
@@ -105,13 +107,17 @@ internal sealed unsafe partial class FoliaGpuEffect
         return !clock.Playing || elapsed <= .25 || Math.Abs(advance - elapsed * clock.Rate) > .15;
     }
 
-    private void BeginWenflashFrame(in FoliaSceneRequest request, float step, bool stopped)
+    private void BeginWenflashFrame(in FoliaSceneRequest request, float step, bool stopped, bool restart)
     {
         if (_nativeStage != FoliaNativeStage.Wenflash) return;
         long now = Stopwatch.GetTimestamp();
         bool stale = _wenflashLastFrame != 0 && Stopwatch.GetElapsedTime(_wenflashLastFrame, now).TotalSeconds > .25;
         _wenflashLastFrame = now;
         bool showsSong = ShowsSong(request.Song);
+        // The clock can restart before the track identity arrives, even after the short
+        // SMTC guard expires. Ease from the displayed matte if the stage resets in place.
+        if (_lyricsVisible && (!showsSong || stopped || restart))
+            _wenflashMatteStyle = WenflashMatte.Holding;
         if (showsSong && !stopped)
         {
             _wenflashExitOpacity = 0;
@@ -121,7 +127,6 @@ internal sealed unsafe partial class FoliaGpuEffect
         if (_lyricsVisible)
         {
             _wenflashChangingTrack = true;
-            BeginWenflashMatteTransition();
             if (_count != 0)
             {
                 _wenflashExitOpacity = _wenflashInkOpacity;
@@ -133,15 +138,6 @@ internal sealed unsafe partial class FoliaGpuEffect
 
         // A renderer resumed from a hidden window skips any old lyric outro.
         _wenflashExitOpacity = stale ? 0 : Math.Max(0, _wenflashExitOpacity - step);
-    }
-
-    private bool CanCommitWenflashScene(in FoliaSceneRequest request)
-    {
-        if (_nativeStage != FoliaNativeStage.Wenflash || request.Mode != FoliaSettings.WenflashMode) return true;
-        if (_wenflashExitOpacity > 0) return false;
-        if (ChangesSceneTopology(request)) return true;
-        // Keep the live background until the incoming track has content or lookup finishes.
-        return !request.Song.LyricsPending || request.Song.Lines.Length != 0 || request.Song.CoverWidth > 0 || ShowsSong(request.Song);
     }
 
     private bool WenflashSettledWithoutLyrics(in FoliaSceneRequest request)
@@ -171,6 +167,8 @@ internal sealed unsafe partial class FoliaGpuEffect
             _wenflashExitOpacity = _wenflashInkOpacity = 0;
             _wenflashLastFrame = _wenflashClockJumpSince = 0;
             _wenflashMatte = default;
+            _wenflashMatteFrom = default;
+            _wenflashMatteElapsed = 0;
             _wenflashMatteStyle = WenflashMatte.None;
         }
         // Hold the paper through lookup and the intro. Only a resolved empty stage or
@@ -209,39 +207,42 @@ internal sealed unsafe partial class FoliaGpuEffect
         GpuGraphics.DisposeResource(_wenflashPrint);
     }
 
-    private void BeginWenflashMatteTransition()
+    private void UpdateWenflashMatte(Vector2 target, bool noLyrics, float delta)
     {
-        _wenflashMatteFrom = _wenflashMatte;
-        _wenflashMatteProgress = 0;
+        var style = target.Y > 0 ? WenflashMatte.Lyrics : noLyrics ? WenflashMatte.None : WenflashMatte.Holding;
+        if (style != _wenflashMatteStyle)
+        {
+            _wenflashMatteStyle = style;
+            _wenflashMatteFrom = _wenflashMatte;
+            // A transient stop or empty title can precede the next track's metadata.
+            _wenflashMatteElapsed = style == WenflashMatte.None ? -WenflashHandoffSeconds : 0;
+        }
+        // Neither a pending lookup nor a cover-only scene supplies a new camera pose.
+        if (style == WenflashMatte.Holding) return;
+
+        _wenflashMatteElapsed = Math.Min(WenflashMatteTransitionSeconds, _wenflashMatteElapsed + delta);
+        if (_wenflashMatteElapsed <= 0) return;
+        if (_wenflashMatteElapsed >= WenflashMatteTransitionSeconds)
+        {
+            _wenflashMatte = target;
+            return;
+        }
+
+        float progress = _wenflashMatteElapsed / WenflashMatteTransitionSeconds;
+        float blend = progress * progress * (3 - 2 * progress);
+        // The two edges are symmetric around the center, so interpolate modulo pi.
+        target.X = _wenflashMatteFrom.X + MathF.IEEERemainder(target.X - _wenflashMatteFrom.X, MathF.PI);
+        _wenflashMatte = Vector2.Lerp(_wenflashMatteFrom, target, blend);
     }
 
-    private void PrepareWenflashFrame(ReadOnlySpan<FoliaInstance> foreground, bool noLyrics, float step)
+    private void PrepareWenflashFrame(ReadOnlySpan<FoliaInstance> foreground, bool noLyrics, float delta)
     {
         _data[26].Y = _wenflashMonochrome ? 1 : 0;
         _data[26].Z = _wenflashInversion;
         _data[40].Z = _wenflashTextMask != null && !foreground.IsEmpty ? 1 : 0;
-        var composition = _data[39];
-        var style = composition.Y > 0 ? WenflashMatte.Lyrics : noLyrics ? WenflashMatte.None : WenflashMatte.Idle;
-        if (style != _wenflashMatteStyle)
-        {
-            BeginWenflashMatteTransition();
-            _wenflashMatteStyle = style;
-        }
-        if (style != WenflashMatte.Lyrics)
-        {
-            composition = WenflashIdleComposition;
-            if (style == WenflashMatte.None) composition.Y = 0;
-        }
-        _wenflashMatteProgress = Math.Min(1, _wenflashMatteProgress + step);
-        float progress = _wenflashMatteProgress;
-        float blend = progress * progress * (3 - 2 * progress);
-        _wenflashMatte = new(composition.X, composition.Y);
-        if (progress < 1)
-        {
-            // The two edges are symmetric around the center, so interpolate modulo pi.
-            float angle = _wenflashMatteFrom.X + MathF.IEEERemainder(composition.X - _wenflashMatteFrom.X, MathF.PI);
-            _wenflashMatte = new(float.Lerp(_wenflashMatteFrom.X, angle, blend), float.Lerp(_wenflashMatteFrom.Y, composition.Y, blend));
-        }
+        // Keep lens distortion and grain while the matte outlives the foreground.
+        var composition = _data[39].Y > 0 ? _data[39] : WenflashEmptyComposition;
+        UpdateWenflashMatte(new(composition.X, composition.Y), noLyrics, delta);
         _data[39] = new(_wenflashMatte.X, _wenflashOptions.Letterbox ? _wenflashMatte.Y : 0, composition.Z, composition.W);
 
         _wenflashHasGlow = false;

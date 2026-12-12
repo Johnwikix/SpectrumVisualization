@@ -284,7 +284,7 @@
   <data name="FoliaAudioResponseStandard.Content" xml:space="preserve"><value>标准</value></data>
   <data name="FoliaAudioResponseStrong.Content" xml:space="preserve"><value>强烈</value></data>
   <data name="FoliaCameraMotion.Header" xml:space="preserve"><value>镜头动效</value></data>
-  <data name="FoliaCameraMotion.Description" xml:space="preserve"><value>控制凝彩和商籁的镜头运动及段落转场。</value></data>
+  <data name="FoliaCameraMotion.Description" xml:space="preserve"><value>控制凝彩、商籁和叠印的镜头运动及转场。</value></data>
   <data name="FoliaCameraMotionFull.Content" xml:space="preserve"><value>完整</value></data>
   <data name="FoliaCameraMotionReduced.Content" xml:space="preserve"><value>减弱</value></data>
   <data name="FoliaPresetCustom.Content" xml:space="preserve"><value>自定义</value></data>
@@ -431,6 +431,8 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="FoliaModeName_nebbia" xml:space="preserve"><value>雾笺</value></data>
   <data name="FoliaModeName_wenflash" xml:space="preserve"><value>文闪</value></data>
   <data name="FoliaOption_wenflash.Content" xml:space="preserve"><value>文闪</value></data>
+  <data name="FoliaModeName_overprint" xml:space="preserve"><value>叠印</value></data>
+  <data name="FoliaOption_overprint.Content" xml:space="preserve"><value>叠印</value></data>
   <data name="FoliaOption_hanabi.Content" xml:space="preserve"><value>花火</value></data>
   <data name="FoliaOption_metaphor.Content" xml:space="preserve"><value>隐喻</value></data>
   <data name="FoliaOption_nebbia.Content" xml:space="preserve"><value>雾笺</value></data>
@@ -477,7 +479,7 @@ CPU 工作 {3:F2} ms | Present {4:F2} ms | GPU 等待 {5:F2} ms
   <data name="FoliaMachiBloom.Header" xml:space="preserve"><value>泛光</value></data>
   <data name="FoliaMachiBloom.Description" xml:space="preserve"><value>控制亮部光晕和横向光晕。</value></data>
   <data name="FoliaMachiNeonStrength.Header" xml:space="preserve"><value>频谱响应强度</value></data>
-  <data name="FoliaMachiNeonStrength.Description" xml:space="preserve"><value>调节城市频谱牌、九龙窗户颜色以及邮轮窗格和装饰灯对音乐的响应强度。设为 0 时关闭音频响应。</value></data>
+  <data name="FoliaMachiNeonStrength.Description" xml:space="preserve"><value>调节城市频谱牌、九龙城寨电平指示灯以及邮轮窗格和装饰灯对音乐的响应强度。设为 0 时关闭音频响应。</value></data>
   <data name="MachiRawActive" xml:space="preserve"><value>正在使用硬件路径追踪，未启用降噪。</value></data>
   <data name="MachiRawSuperResolutionActive" xml:space="preserve"><value>正在使用硬件路径追踪和 {0}，未启用降噪。</value></data>
   <data name="MachiRawFallback" xml:space="preserve"><value>所选重建模式不可用，正在使用 FXAA，未启用降噪。</value></data>

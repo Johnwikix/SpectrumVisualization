@@ -44,6 +44,25 @@ internal sealed unsafe partial class FoliaGpuEffect
         !_hasScene || _activeRequest.Mode != request.Mode || _activeRequest.Background != request.Background
         || !request.MatchesImageEffect(_activeRequest);
 
+    private bool CanCommitLyricScene(in FoliaSceneRequest request)
+    {
+        if (!_hasScene || _activeRequest.Mode != request.Mode) return true;
+        switch (request.Mode)
+        {
+            case FoliaSettings.WenflashMode:
+                if (_wenflashExitOpacity > 0) return false;
+                break;
+            case FoliaSettings.OverprintMode:
+                if (_overprintOpacity > 0 && !ShowsSong(request.Song)) return false;
+                break;
+            default:
+                return true;
+        }
+        // Keep the live background until the incoming track has content or lookup finishes.
+        return ChangesSceneTopology(request) || !request.Song.LyricsPending || request.Song.Lines.Length != 0
+            || request.Song.CoverWidth > 0 || ShowsSong(request.Song);
+    }
+
     private void RequestScene(in FoliaSceneRequest request)
     {
         if (_hasRequest && _requested.Matches(request))
@@ -127,7 +146,7 @@ internal sealed unsafe partial class FoliaGpuEffect
         // artwork updates within a stage use local rejection and can commit immediately.
         bool canCommit = candidate is { Complete: true }
             && (!_temporal || _frame.Reset || !ChangesSceneTopology(request))
-            && CanCommitWenflashScene(request);
+            && CanCommitLyricScene(request);
         if (canCommit && _transitionPending)
         {
             _transitionPending = false;

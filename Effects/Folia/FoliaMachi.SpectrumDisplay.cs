@@ -16,6 +16,15 @@ internal sealed partial class FoliaMachi
         Y: (> 5.309f and < 5.311f) or (> 5.789f and < 5.791f)
     };
 
+    private static Vertex KowloonMeterVertex(in PackedVertex vertex)
+    {
+        // The two former lit rooms are packed first. Snap both jambs of each
+        // 36 cm pane to its bay in facade order, increasing rightward on +Z.
+        float segment = MathF.Round(vertex.X / .69f);
+        return new(new(vertex.X, vertex.Y, vertex.Z, KowloonWindowMaterial),
+            new(.012f, .016f, .024f, segment), new(0, 0, 1, 0), new(0, 0, 0, 64));
+    }
+
     private static bool IsKonbiniTowerLogo(in PackedVertex vertex) => vertex is
     {
         Material: 5, Nx: 0, Ny: 32767, Nz: 0, Y: > 6.458f and < 6.460f
@@ -53,7 +62,8 @@ internal sealed partial class FoliaMachi
                         new(.062f, .051f, .038f), 1);
                     break;
                 case "kowloon":
-                    WriteBox(vertices, indices, firstVertex, new(2.10f, 6.30f, -1.355f), new(3.96f, .64f, .13f),
+                    // Seat the back of the casing in the parapet at z=-1.50.
+                    WriteBox(vertices, indices, firstVertex, new(2.10f, 6.30f, -1.40f), new(3.96f, .64f, .22f),
                         new(.068f, .027f, .056f), 2);
                     break;
             }

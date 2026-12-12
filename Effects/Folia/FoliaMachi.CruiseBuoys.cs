@@ -20,7 +20,9 @@ internal sealed partial class FoliaMachi
         private const float RecycleDistance = 96;
         private const float LampFixture = -1.25f;
         private const int Faces = 8;
-        private const int Bands = 8;
+        // A single tapered neck leaves room for all six buoys in the ship's triangle budget.
+        private const int Bands = 7;
+        private const int LampBand = 4;
         private const int MeshVertices = Faces * Bands * 4 + 2 * (Faces + 1);
         private const int MeshIndices = Faces * Bands * 6 + 2 * Faces * 3;
         internal const int VertexCount = Count * MeshVertices;
@@ -107,7 +109,7 @@ internal sealed partial class FoliaMachi
             ReadOnlySpan<Vector2> rings =
             [
                 new(.28f, -1.38f), new(.49f, -.25f), new(.43f, .18f), new(.30f, .32f),
-                new(.13f, .70f), new(.17f, .80f), new(.17f, 1.13f), new(.21f, 1.18f), new(.10f, 1.30f)
+                new(.17f, .80f), new(.17f, 1.13f), new(.21f, 1.18f), new(.10f, 1.30f)
             ];
             for (int slot = 0; slot < actors.Length; slot++)
             {
@@ -118,8 +120,13 @@ internal sealed partial class FoliaMachi
                 int v = 0, index = 0;
                 for (int band = 0; band < Bands; band++)
                 {
-                    bool emissive = band == 5;
-                    Vector3 tint = band is 2 or 3 or 6 ? new(.035f, .054f, .064f) : paint;
+                    bool emissive = band == LampBand;
+                    Vector3 tint = band switch
+                    {
+                        2 => new(.61f, .63f, .57f), // Pale waterline stripe.
+                        3 or 5 => new(.035f, .054f, .064f),
+                        _ => paint
+                    };
                     for (int side = 0; side < Faces; side++)
                     {
                         Vector3 a = RingPoint(rings[band], side);

@@ -152,7 +152,7 @@ internal sealed unsafe partial class MachiDxrBackend
             {
                 RootSignature = _oceanRoot,
                 ComputeShader = ShaderCompiler.Compile(FoliaShaderLibrary.Load("MachiOcean"), "Displace", "cs_6_0")
-            }, "Machi/Ocean/root-v3/wave-packets/v2"));
+            }, "Machi/Ocean/root-v3/wave-packets/v3"));
         }
         _vertices = SceneBuffer((ulong)vertices.Length * (uint)sizeof(FoliaMachi.Vertex), HeapType.Default, ResourceStates.CopyDest,
             _oceanVertexCount > 0 ? ResourceFlags.AllowUnorderedAccess : ResourceFlags.None);
@@ -236,9 +236,8 @@ internal sealed unsafe partial class MachiDxrBackend
                     6 or 8 => 1.1f,
                     // Only a fraction of the display is lit while music is playing.
                     FoliaMachi.SpectrumDisplayMaterial => .24f,
-                    // Dark panes can also light up under the Kowloon spectrum.
-                    FoliaMachi.KowloonWindowMaterial => Math.Max(.16f, a.Color.W *
-                        (.2126f * a.Color.X + .7152f * a.Color.Y + .0722f * a.Color.Z)),
+                    // Each meter segment has the same lit radiance. Color.W is its slot.
+                    FoliaMachi.KowloonWindowMaterial => .24f,
                     // Keep the brighter active cabins sampleable without ignoring their base light.
                     FoliaMachi.CruiseWindowMaterial when a.UvY.Z >= (1 << FoliaMachi.CruiseWindowIdBits) =>
                         .28f + .2126f * a.NormalUvX.W + .7152f * a.UvY.X + .0722f * a.UvY.Y,

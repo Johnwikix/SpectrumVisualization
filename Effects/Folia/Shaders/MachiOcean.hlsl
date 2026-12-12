@@ -127,7 +127,8 @@ float KelvinBand(float aft, float beam, float2 direction, float pitch)
         * cos(k*(beam*direction.y - aft*direction.x));
 }
 
-float Wake(float2 p, float pitch)
+// Displacement and foam coverage share the same wave packets.
+float2 Wake(float2 p, float pitch)
 {
     float behindBow = 12.75 - p.x;
     float beam = abs(p.y);
@@ -141,17 +142,20 @@ float Wake(float2 p, float pitch)
         * BandLimit(2.8*width,pitch);
     float bowFan = .16*KelvinBand(a,beam-.40,float2(.69,.724),pitch)
         * smoothstep(.5,4,a)*exp(-.036*a);
+    float foam = saturate(2.4 * bow + 1.35 * bowFan);
     float aft = max(0,-11.7-p.x);
-    if (aft <= 0) return bow + bowFan;
+    if (aft <= 0) return float2(bow + bowFan, foam);
     float gate = smoothstep(0,2.0,aft)*exp(-.034*aft);
     float fans = .20*KelvinBand(aft,beam-1.05,float2(.82,.572),pitch)
         + .105*KelvinBand(aft,beam-.78,float2(.966,.259),pitch);
     // Twin screws shed diverging, travelling packets inside the stern fan.
     float track = (beam - (1.05 + .075*aft)) / (.56 + .085*aft);
     float phase = 2.72*(aft - 1.16*ShipSpeed*Time) + .48*track*track;
-    float wash = .145*exp(-track*track)*sin(phase + .53*sin(.53*phase + p.y))
+    float envelope = exp(-track*track);
+    float wash = .145*envelope*sin(phase + .53*sin(.53*phase + p.y))
         * BandLimit(Tau/2.72,pitch);
-    return bow + bowFan + gate*(fans + wash);
+    foam += gate * (.46 * envelope + 1.3 * max(0, fans) + 1.5 * wash);
+    return float2(bow + bowFan + gate*(fans + wash), foam);
 }
 
 [numthreads(64, 1, 1)]
@@ -173,13 +177,18 @@ void Displace(uint id : SV_DispatchThreadID)
     // Carry the blend and its spatial gradient into the swell normal.
     float3 offshore = float3(edge*edge*(3-2*edge), (6.0/24.0)*edge*(1-edge)*p/max(1,radius));
     float3 wave = Swell(p,sea,PrimarySwell,pitch,offshore,7) + Swell(p,sea,SecondarySwell,pitch,offshore,8) + wind.xyz;
+    // Reuse the displaced crest and propeller envelopes. Color alpha is free
+    // on the ocean mesh, so the ray passes only need to interpolate coverage.
+    v.color.w = 0;
     if (p.x < 13.9 && abs(p.y) < 5.4 + .52*(12.75-p.x) && ShipSpeed > 0)
     {
         const float h = .035;
-        float wake = Wake(p,pitch);
-        float dx = (Wake(p+float2(h,0),pitch) - Wake(p-float2(h,0),pitch))/(2*h);
-        float dz = (Wake(p+float2(0,h),pitch) - Wake(p-float2(0,h),pitch))/(2*h);
-        wave += saturate(ShipSpeed/3)*float3(wake,dx,dz);
+        float2 wake = Wake(p,pitch);
+        float dx = (Wake(p+float2(h,0),pitch).x - Wake(p-float2(h,0),pitch).x)/(2*h);
+        float dz = (Wake(p+float2(0,h),pitch).x - Wake(p-float2(0,h),pitch).x)/(2*h);
+        float strength = saturate(ShipSpeed/3);
+        v.color.w = saturate(wake.y * (.72 + 2.5 * wind.x)) * strength;
+        wave += strength*float3(wake.x,dx,dz);
     }
     // Finish the fixed mesh on the same curved surface the distant rays see.
     // Include the blend gradient so the reflected normal follows the joined surface.

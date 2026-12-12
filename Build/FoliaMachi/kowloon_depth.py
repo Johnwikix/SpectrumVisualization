@@ -119,7 +119,7 @@ def _walkup(front, width, depth, floors, body, materials, seed, shop):
     front.span("Parapet coping", -half - .08, half + .08, roof, roof + .32, -depth - .10, .07, sill)
     front.span("Roof access headhouse", -half + .31, -half + 1.67, roof + .20, roof + 1.43,
                -depth + .48, -depth + 1.98, wall)
-    front.rod("Rooftop service water tank", (half - 1.37, roof + .34, -depth * .61),
+    front.rod("Rooftop service water tank", (half - 1.37, roof + .32, -depth * .61),
               (half - 1.37, roof + 1.55, -depth * .61), .46, materials["tank"], 14)
     front.rod("Rooftop television mast", (.30, roof + .12, -depth * .57), (.30, roof + 1.74, -depth * .57), .023, steel, 6)
     for y in (roof + 1.37, roof + 1.58):
@@ -156,9 +156,9 @@ def build(kit):
         ("East stairwell apartments", 25.3, -14.6, "left", 6.25, 5.5, 5, 3, False),
         ("East market repair shops", 25.0, -5.85, "left", 7.10, 5.2, 3, 0, True),
         ("East market rooming house", 25.4, 3.75, "left", 6.40, 4.95, 4, 1, True),
-        ("West service court skyline", -31.2, -33.95, "front", 6.35, 4.45, 6, 2, False),
-        ("Rear east rooftop workshops", 24.0, -35.7, "front", 6.8, 5.6, 5, 3, True),
-        ("North east municipal tower", 35.0, -49.55, "front", 8.7, 6.75, 7, 4, False),
+        ("West service court skyline", -31.2, -31.98, "front", 6.35, 4.45, 6, 2, False),
+        ("Rear east rooftop workshops", 29.95, -34.7, "front", 6.8, 5.6, 5, 3, True),
+        ("North east municipal tower", 35.0, -50.5, "front", 8.7, 6.75, 7, 4, False),
         ("North raised communal flats", 10.4, -53.8, "front", 7.25, 6.10, 6, 0, False),
     ]
     for index, (label, x, z, facing, width, depth, floors, wall, shop) in enumerate(lots):

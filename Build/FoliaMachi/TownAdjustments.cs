@@ -45,6 +45,7 @@ internal static partial class TownAdjustments
                 break;
             case "station":
                 FitStationVehicles(scene, models);
+                LowerForecourtLamp(scene.Root);
                 foreach (TownNode original in scene.Root.Descendants().Where(node => node.Name is "Pump/hose" or "Pump/nozzle" or "Manhole").ToArray())
                     original.Remove();
                 break;
@@ -68,6 +69,41 @@ internal static partial class TownAdjustments
         model.Local = Matrix4x4.CreateRotationY(MathF.PI / 2);
         car.Keep("Shadow", "HeadlightPool", "TaxiLamp");
         car.Add(model);
+    }
+
+    private static void LowerForecourtLamp(TownNode root)
+    {
+        // The original five-metre pole crosses the truck screen. Shorten the
+        // tapered shaft but translate the outreach, hood and emitting lens intact.
+        TownNode lamp = root.Require("Lens");
+        while (lamp.Bounds().Min.Y > .01f)
+            lamp = lamp.Parent ?? throw new InvalidDataException("Station lamp has no footing.");
+        var bounds = lamp.Bounds();
+        if (bounds.Max.X - bounds.Min.X > 2 || bounds.Max.Z - bounds.Min.Z > 1)
+            throw new InvalidDataException("Cannot isolate the forecourt lamp.");
+
+        const float height = 2.55f;
+        // Swing the arm into the aisle to leave the taxi roof display visible.
+        var swivel = Matrix4x4.CreateRotationY(-MathF.PI / 3, new(.90f, 0, 1.85f));
+        // Record world poses before adjusting a possible parent of the head.
+        var parts = lamp.Descendants().Where(node => node.Geometry is not null)
+            .Select(node => (Node: node, node.World)).ToArray();
+        foreach (var (part, world) in parts)
+        {
+            float minY = float.PositiveInfinity, maxY = float.NegativeInfinity;
+            foreach (Vector3 point in part.Geometry!.Positions)
+            {
+                float y = Vector3.Transform(point, world).Y;
+                minY = Math.Min(minY, y);
+                maxY = Math.Max(maxY, y);
+            }
+            var adjustment = maxY < 1 ? Matrix4x4.Identity // Cast shoe.
+                : minY < 1 ? Matrix4x4.CreateScale(1, height / 5, 1)
+                : Matrix4x4.CreateTranslation(0, height - 5, 0) * swivel;
+            if (!Matrix4x4.Invert(part.Parent!.World, out var inverse))
+                throw new InvalidDataException("Cannot position the forecourt lamp.");
+            part.Local = world * adjustment * inverse;
+        }
     }
 
     private static void FitStationVehicles(TownScene scene, Models models)

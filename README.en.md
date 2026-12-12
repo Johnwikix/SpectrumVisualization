@@ -46,8 +46,9 @@
 
 - **Aurora Ring (default)** is a Win2D spectrum widget in SDR. Its palette comes from the album cover provided by SMTC. Beats send ripples through the ring, and the cover pulses with the bass.
 - **Sonic Topography** uses a dedicated D3D12 + ComputeSharp render thread for audio-driven terrain, beat ripples and meteor particles. It supports SDR and HDR10.
-- **Folia** is a D3D12 lyric stage with 17 lyric modes, 5 animated backgrounds and 5 cover filters. It offers cover-derived palettes, preset themes, keyword colors and separate controls for stage font, scale and weight. Fume's geometric background and Diorama's progressive lyric color are enabled by default.
-- Folia shows settings for the selected lyric mode. Each window has its own audio response preset and camera motion setting for Tempera and Sonnet. New windows enable Sonnet's film and lens post-processing and Diorama's active word drift by default.
+- **Folia** is a D3D12 lyric stage with 18 lyric modes, 5 animated backgrounds and 5 cover filters. It offers cover-derived palettes, preset themes, keyword colors and separate controls for stage font, scale and weight. Fume's geometric background and Diorama's progressive lyric color are enabled by default.
+- **Overprint** wraps lyrics around a curve, flips them into view or sends them toward the camera. Colored outlines spread from an accented word as the camera moves in, then pulls back to frame the full line.
+- Folia shows settings for the selected lyric mode. Each window has its own audio response preset and camera motion setting for Tempera, Sonnet and Overprint. New windows enable Sonnet's film and lens post-processing and Diorama's active word drift by default.
 - **Rayscape** is a dedicated hardware path-tracing effect. The convenience store, gas station, Kowloon bar and ocean cruise display synced lyrics in a widget or as wallpaper on the selected monitor.
 
 ### Hardware path tracing in Rayscape

@@ -750,6 +750,7 @@
                                 <ComboBoxItem x:Uid="FoliaOption_metaphor" />
                                 <ComboBoxItem x:Uid="FoliaOption_nebbia" />
                                 <ComboBoxItem x:Uid="FoliaOption_wenflash" />
+                                <ComboBoxItem x:Uid="FoliaOption_overprint" />
                             </ComboBox>
                         </controls:SettingsCard>
                         <controls:SettingsCard x:Name="FoliaAudioResponseCard" x:Uid="FoliaAudioResponse">

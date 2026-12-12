@@ -32,7 +32,7 @@ def paving(kit, label, x0, x1, z0, z1, top, material, base=-.02):
             (x1 - x0, top - base, z1 - z0), material)
 
 
-def curbs(kit, label, x0, x1, z0, z1, top, material, *, length=.86):
+def curbs(kit, label, x0, x1, z0, z1, top, material, *, length=.86, driveways=()):
     along_x = x1 - x0 > z1 - z0
     distance = x1 - x0 if along_x else z1 - z0
     count = max(1, round(distance / length))
@@ -40,6 +40,8 @@ def curbs(kit, label, x0, x1, z0, z1, top, material, *, length=.86):
         t = (i + .5) / count
         x = x0 + (x1 - x0) * (t if along_x else .5)
         z = z0 + (z1 - z0) * (.5 if along_x else t)
+        if any(lo < (x if along_x else z) < hi for lo, hi in driveways):
+            continue
         size = (distance / count - .012, .125, z1 - z0) if along_x else (x1 - x0, .125, distance / count - .012)
         kit.box(label, (x, top - .0625, z), size, material, .012, segments=1)
 
@@ -128,8 +130,11 @@ def _station_edges(kit, concrete, curb, paint, seal):
             if abs(x) >= end or any(lo - .42 < x < hi + .42 for lo, hi in branches):
                 continue
             surface(kit, "Highway lane dash", x - .40, x + .40, 4.125, 4.225, .006, paint)
+    # Drop whole stones in front of the reception bays and both overflow lots.
+    entrances = ((-15.4, -9.9), (6, 8.50), (12.25, 17.10))
     for start, stop in _runs(-VISIBLE_CURBS, VISIBLE_CURBS, [(-6, 6), *branches]):
-        curbs(kit, "Forecourt service curb", start, stop, 2.19, 2.35, .126, curb, length=1.20)
+        curbs(kit, "Forecourt service curb", start, stop, 2.19, 2.35, .126, curb, length=1.20,
+              driveways=entrances)
     for start, stop in _runs(-VISIBLE_CURBS, VISIBLE_CURBS, [*STATION_DRIVES, *branches]):
         paving(kit, "Station/Supported roadside sidewalk", start, stop, *STATION_FAR_WALK, .120, concrete)
         curbs(kit, "Station/Far roadside curb", start, stop, 6.80, 6.98, .126, curb, length=1.15)

@@ -2,6 +2,25 @@
 
 功能变更记录，最新在前；格式约定见根目录 AGENTS.md。
 
+## 2026-12-12 加强叠印的歌词动效
+
+- `FoliaOverprint` 按句长、段落和歌词时间编排弧面滚动、翻页、纵深推进和双向入场。重音处镜头推近，字影向外扩散，句尾拉回全句。减弱镜头动效时收敛透视并关闭扩散字影。
+
+## 2026-12-12 完善四个 DXR 场景并修复九龙城寨电平指示灯
+
+- `FoliaMachi.SpectrumDisplay`、`MachiSpectrumMotion`、`MachiTrace` 和中英文资源将九龙城寨七扇窗改为从左到右点亮的电平表，消除两扇原有发光窗的过亮问题，静音后逐段熄灭。
+- `Build/FoliaMachi` 和 `External/Folia/Machi` 修正店铺、旅馆和道路交叠、路灯遮挡及屋顶水箱悬空，利用墙内隐藏面的预算补充送货车、停车区、街市摊位和货棚。
+- `FoliaMachi.CruiseBuoys`、`MachiOcean` 和 `MachiTrace` 简化浮标颈部并增加水线色带，沿船首波与螺旋桨尾流生成泡沫。四个场景加载后的三角形数均下降。
+
+## 2026-12-12 辞曲新境新增叠印
+
+- `FoliaOverprint`、`FoliaScenePreparation` 和 `FoliaGpuEffect` 为歌词编排逐字弧线入场、字影合拢、镜头跟随和整句交接，支持减少镜头运动。
+- `FoliaSettings`、`WindowSettingsPage` 和中英文资源在歌词模式列表及托盘菜单末尾加入叠印（Overprint），保留原有模式和默认选择。
+
+## 2026-12-12 平滑衔接文闪切歌时的动态遮幅
+
+- `FoliaGpuEffect` 在等待新曲歌词时保持遮幅的角度和厚度，用约 450 毫秒过渡到新构图，避免播放进度先归零或短暂停止时闪回水平位置。
+
 ## 2026-12-10 更新 GitHub 仓库地址为 LightRhymes
 
 - `README.md` / `README.en.md`: 徽章链接与「社区」仓库地址改为 `Johnwikix/LightRhymes`。

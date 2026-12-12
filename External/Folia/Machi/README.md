@@ -23,16 +23,20 @@ The donor extraction culls or decimates repeated hardware details in Blender. Cl
 
 | Scene | Indexed vertices | Triangles | Sign and surface atlas | Analytic lights | Actors | Brotli bytes |
 | --- | ---: | ---: | --- | ---: | ---: | ---: |
-| Convenience store | 486,359 | 333,642 | 2048 × 1215 | 0 | 10 | 4,181,407 |
-| Gas station | 531,807 | 387,542 | 2048 × 1626 | 2 | 4 | 4,626,228 |
-| Kowloon | 499,755 | 336,034 | 2048 × 1022 | 5 | 1 | 3,949,778 |
+| Convenience store | 483,599 | 333,020 | 2048 × 1215 | 0 | 10 | 4,177,720 |
+| Gas station | 530,307 | 386,916 | 2048 × 1626 | 2 | 4 | 4,622,461 |
+| Kowloon | 496,395 | 334,222 | 2048 × 1022 | 5 | 1 | 3,954,208 |
 | Ocean cruise | 581,236 | 599,200 | 2048 × 510 | 0 | 5 | 5,164,603 |
 
 The cruise water uses 131,072 triangles. The central 128 × 128 cells measure 0.22 scene units per side. Beyond the central patch, 96 concentric square rings of 512 vertices extend to ±188 scene units. Ocean UV.x encodes the local sampling interval divided by 64 so the displacement shader can filter wavelengths at each vertex.
 
 The cruise windows use material 19 and the same linear emission channels as material 11. In the final two bytes of the packed vertex, the low 9 bits identify the physical window and the upper 7 bits hold its spectrum cell. Along each side, `1 + deck * 19 + column` runs from the bottom deck upward and from stern to bow. At either end, `96 + deck * 4 + column` represents four wide frequency bands from left to right as seen from outside. Windows outside these banks store zero in the upper bits. All emitting surfaces in a window share its packed value.
 
-The 24 buoy instances are generated when loading the cruise scene. They use world-space anchors outside the ship's swept route and reuse the actor transforms for wave motion, inter-frame motion vectors and ray-traced occlusion.
+The six buoy instances are generated when loading the cruise scene. They use world-space anchors outside the ship's swept route and reuse the actor transforms for wave motion, inter-frame motion vectors and ray-traced occlusion. The displacement pass writes foam coverage to the ocean vertices alongside the existing wake displacement and normals.
+
+The table lists packed geometry. Including the spectrum displays and buoys, the loaded scenes have 333,027, 386,928, 334,234 and 599,968 triangles respectively. The outer window frames omit the back face embedded in the wall. This leaves room for the loading bays, market stalls, parked vans and rooftop equipment in `Build/FoliaMachi/street_details.py`.
+
+Kowloon's seven panes below the spectrum display form a level meter. The loader assigns them material 21 and stores the left-to-right segment index in the fourth color channel. All seven use the same dark glass and light up in order with the combined power of the 19 spectrum bands.
 
 The 600,000-triangle limit includes static geometry and all actors in each packed scene. Street luminaires, occupied windows, under-awning diffusers and vehicle lights contribute through emissive mesh triangles.
 

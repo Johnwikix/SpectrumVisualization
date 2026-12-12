@@ -554,8 +554,11 @@ internal sealed partial class FoliaMachi
                         boardMin = Vector3.Min(boardMin, point);
                         boardMax = Vector3.Max(boardMax, point);
                     }
-                    byte material = isKowloon && IsKowloonLoudnessWindow(in source) ? KowloonWindowMaterial : source.Material;
-                    float gain = material == KowloonWindowMaterial && source.Material == 0 ? 0 : source.Gain / 16f;
+                    if (isKowloon && IsKowloonLoudnessWindow(in source))
+                    {
+                        result[start + i] = KowloonMeterVertex(in source);
+                        continue;
+                    }
                     // Carry the original roof artwork and its atlas mapping onto the raised cap.
                     float y = isKonbini && IsKonbiniTowerLogo(in source)
                         ? source.Y + (SpectrumDisplay.TowerTop - SpectrumDisplay.TowerBase) : source.Y;
@@ -567,8 +570,8 @@ internal sealed partial class FoliaMachi
                         _ => source.OverlayV / 16383.75f - 2
                     };
                     result[start + i] = new Vertex(
-                        new(source.X, y, source.Z, material),
-                        new(linear[source.R], linear[source.G], linear[source.B], gain),
+                        new(source.X, y, source.Z, source.Material),
+                        new(linear[source.R], linear[source.G], linear[source.B], source.Gain / 16f),
                         new(source.Nx / 32767f, source.Ny / 32767f, source.Nz / 32767f,
                             fixture ? (float)BitConverter.UInt16BitsToHalf(source.U) :
                                 source.Material == 12 ? source.U : source.U / 65535f),

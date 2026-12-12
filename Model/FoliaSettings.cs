@@ -22,7 +22,8 @@ public enum FoliaCameraMotion
 public static class FoliaSettings
 {
     internal const string WenflashMode = "wenflash";
-    private static readonly string[] Modes = ["classic", "cadenza", "partita", "fume", "cappella", "tilt", "claddagh", "monet", "diorama", "pendolo", "sonnet", "tempera", "lumiere", "hanabi", "metaphor", "nebbia", WenflashMode];
+    internal const string OverprintMode = "overprint";
+    private static readonly string[] Modes = ["classic", "cadenza", "partita", "fume", "cappella", "tilt", "claddagh", "monet", "diorama", "pendolo", "sonnet", "tempera", "lumiere", "hanabi", "metaphor", "nebbia", WenflashMode, OverprintMode];
     private static readonly string[] Backgrounds = ["common", "latent", "monet", "nomand", "sora"];
     private static readonly string[] ImageModes = ["dithering", "fluted-glass", "paper-texture", "halftone-dots", "lens-distortion"];
     public static ReadOnlySpan<string> LyricModes => Modes;

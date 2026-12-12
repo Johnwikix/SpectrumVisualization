@@ -284,7 +284,7 @@
   <data name="FoliaAudioResponseStandard.Content" xml:space="preserve"><value>Standard</value></data>
   <data name="FoliaAudioResponseStrong.Content" xml:space="preserve"><value>Strong</value></data>
   <data name="FoliaCameraMotion.Header" xml:space="preserve"><value>Camera motion</value></data>
-  <data name="FoliaCameraMotion.Description" xml:space="preserve"><value>Adjust camera movement and section transitions in Tempera and Sonnet.</value></data>
+  <data name="FoliaCameraMotion.Description" xml:space="preserve"><value>Adjust camera movement and transitions in Tempera, Sonnet and Overprint.</value></data>
   <data name="FoliaCameraMotionFull.Content" xml:space="preserve"><value>Full</value></data>
   <data name="FoliaCameraMotionReduced.Content" xml:space="preserve"><value>Reduced</value></data>
   <data name="FoliaPresetCustom.Content" xml:space="preserve"><value>Custom</value></data>
@@ -431,6 +431,8 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaModeName_nebbia" xml:space="preserve"><value>Nebbia</value></data>
   <data name="FoliaModeName_wenflash" xml:space="preserve"><value>Wenflash</value></data>
   <data name="FoliaOption_wenflash.Content" xml:space="preserve"><value>Wenflash</value></data>
+  <data name="FoliaModeName_overprint" xml:space="preserve"><value>Overprint</value></data>
+  <data name="FoliaOption_overprint.Content" xml:space="preserve"><value>Overprint</value></data>
   <data name="FoliaOption_hanabi.Content" xml:space="preserve"><value>Hanabi</value></data>
   <data name="FoliaOption_metaphor.Content" xml:space="preserve"><value>Metaphor</value></data>
   <data name="FoliaOption_nebbia.Content" xml:space="preserve"><value>Nebbia</value></data>
@@ -477,7 +479,7 @@ CPU WORK {3:F2} ms | PRESENT {4:F2} ms | GPU WAIT {5:F2} ms
   <data name="FoliaMachiBloom.Header" xml:space="preserve"><value>Bloom</value></data>
   <data name="FoliaMachiBloom.Description" xml:space="preserve"><value>Bloom and horizontal light streaks.</value></data>
   <data name="FoliaMachiNeonStrength.Header" xml:space="preserve"><value>Spectrum response strength</value></data>
-  <data name="FoliaMachiNeonStrength.Description" xml:space="preserve"><value>Adjusts the response of the city spectrum displays, the Kowloon window colors, and the cruise ship's windows and decorative lights. Set to 0 to turn off the audio response.</value></data>
+  <data name="FoliaMachiNeonStrength.Description" xml:space="preserve"><value>Adjusts how the city spectrum displays, the Kowloon level meter, and the cruise ship's windows and decorative lights respond to music. Set to 0 to turn off the audio response.</value></data>
   <data name="MachiRawActive" xml:space="preserve"><value>Hardware path tracing without denoising is active.</value></data>
   <data name="MachiRawSuperResolutionActive" xml:space="preserve"><value>Hardware path tracing without denoising is using {0}.</value></data>
   <data name="MachiRawFallback" xml:space="preserve"><value>The selected reconstruction mode is unavailable. Using FXAA without denoising.</value></data>

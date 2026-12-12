@@ -562,17 +562,14 @@ float3 SpectrumDisplayEmission(float2 uv, float2 size, uint palette, float3 posi
     return activity * columnMask * modules * emission * lerp(low, high, hue);
 }
 
-float3 KowloonWindowEmission(float3 restingEmission, float level)
+float3 KowloonWindowEmission(float segment, float level)
 {
-    // A quiet window keeps its original color. The active row moves through
-    // violet to cyan as the broadband level rises, with a small brightness lift.
-    const float3 violet = float3(2.18, .50, 2.38);
-    const float3 cyan = float3(.22, 1.12, 2.10);
-    float3 hue = lerp(violet, cyan, smoothstep(.5, 1, level));
-    float luminance = dot(restingEmission, float3(.2126, .7152, .0722));
-    float brightness = lerp(luminance, max(.46, 1.45 * luminance), level);
-    if (NeonPeakEnabled != 0) brightness *= 1 + .85 * smoothstep(.20, .90, level);
-    return lerp(restingEmission, hue * brightness, smoothstep(0, .5, level));
+    // Only the leading segment fades across its threshold. Hold both linear
+    // luminance and the peak channel constant through SDR/HDR highlight mapping.
+    float fill = smoothstep(.15, .55, level * 7 - segment);
+    float3 hue = lerp(float3(1.48, .7515, 2.05), float3(.22, 1.126, 2.05), segment / 6);
+    float radiance = lerp(.82, .36, saturate((Lighting.z - .55) / .90));
+    return hue * (fill * Lighting.z * (radiance + (NeonPeakEnabled != 0 ? .16 : 0)));
 }
 
 float CruiseReflectionWeight(float3 position, float3 direction)
@@ -650,9 +647,12 @@ Surface Evaluate(Hit hit, float3 rayOrigin, uint group = AllGroups)
         float3 history = a.v.xyz * weights.x + b.v.xyz * weights.y + c.v.xyz * weights.z;
         s.previousP.y = history.x;
         s.previousNormal = normalize(float3(history.y, sqrt(saturate(1 - dot(history.yz, history.yz))), history.z)) * orientation;
-        s.base = OceanBodyColor;
+        // Aerated water scatters more of the incident light and breaks up
+        // glossy reflections. Keep its guide albedo consistent with the volume.
+        float foam = color.w;
+        s.base = lerp(OceanBodyColor, float3(.63, .78, .80), foam);
         float slopeVariance = dot(float3(a.v.w,b.v.w,c.v.w),weights);
-        s.waterRoughness = OceanRoughness(slopeVariance, HemiSkyRain.w);
+        s.waterRoughness = lerp(OceanRoughness(slopeVariance, HemiSkyRain.w), .54, foam);
         s.roughness = s.waterRoughness;
         s.wetCoverage = 1;
         s.metal = 0;
@@ -690,9 +690,8 @@ Surface Evaluate(Hit hit, float3 rayOrigin, uint group = AllGroups)
         s.emission = s.base * color.w * Lighting.z;
     if (s.material == KowloonWindowMaterial)
     {
-        float3 restingEmission = s.base * color.w;
-        s.emission = (KowloonWindowLoudness > 0 && frontFace
-            ? KowloonWindowEmission(restingEmission, KowloonWindowLoudness) : restingEmission) * Lighting.z;
+        if (frontFace)
+            s.emission = KowloonWindowEmission(a.color.w, KowloonWindowLoudness);
         return s;
     }
     if (s.material == SpectrumDisplayMaterial)
@@ -996,7 +995,7 @@ float3 OceanVolumeLight(Surface s, float3 view, float3 lightDirection, float3 ir
     // Sloping wave shoulders transmit more light into the shallow side of the crest.
     float forwardScatter = .35 + .65 * saturate(-dot(view, lightDirection));
     float shoulder = smoothstep(-.24, .52, s.p.y) * saturate(.35 + 2.2 * (incidence - height));
-    return irradiance * (OceanBodyColor * (.18 * incidence) + float3(.008, .051, .054) * (shoulder * forwardScatter));
+    return irradiance * (s.base * (.18 * incidence) + float3(.008, .051, .054) * (shoulder * forwardScatter));
 }
 
 float3 OceanVolumeRadiance(Surface s, float3 view)
@@ -1004,7 +1003,7 @@ float3 OceanVolumeRadiance(Surface s, float3 view)
     // Broad in-scattering averages over the ripples. Use the surface angle for transmission,
     // so the sky-lit water stays visible when a single wave facet turns away from the eye.
     float transmitted = s.wetCoverage * (1.0 - OceanSkyReflectance(s, saturate(dot(s.n, view))));
-    return transmitted * (OceanBodyColor * (HemiSkyRain.rgb * .78)
+    return transmitted * (s.base * (HemiSkyRain.rgb * .78)
         + OceanVolumeLight(s, view, SunDirectionFrame.xyz, SunRadianceFar.rgb)
         + OceanVolumeLight(s, view, MoonDirection.xyz, MoonRadiance.rgb));
 }

@@ -34,7 +34,7 @@ internal readonly record struct FoliaSceneRequest(FoliaSong Song, string Family,
         "classic" or "cappella" or "claddagh" or "diorama" => true,
         "partita" => Height == other.Height || HasSamePartitaRows(Height, other.Height),
         "tilt" => Width == other.Width && Scale == other.Scale,
-        "metaphor" => Width == other.Width && Height == other.Height,
+        "metaphor" or FoliaSettings.OverprintMode => Width == other.Width && Height == other.Height,
         _ => Width == other.Width && Height == other.Height && Scale == other.Scale
     };
 
@@ -68,6 +68,7 @@ internal sealed class FoliaModePlan
     internal FoliaMetaphor? Metaphor { get; }
     internal FoliaNebbia? Nebbia { get; }
     internal WenflashLyricStage? Wenflash { get; }
+    internal FoliaOverprint? Overprint { get; }
     internal FoliaMachi? Machi { get; }
     internal FoliaMachi.Plan? MachiPlan { get; }
 
@@ -79,6 +80,7 @@ internal sealed class FoliaModePlan
             case "metaphor": Metaphor = new(atlas, request, token); break;
             case "nebbia": Nebbia = new(atlas, request, token); break;
             case FoliaSettings.WenflashMode: Wenflash = new(atlas, request, token); break;
+            case FoliaSettings.OverprintMode: Overprint = new(atlas, request, token); break;
             case "monet": Monet.Prepare(atlas, request, token); break;
             case "pendolo": Pendolo.Prepare(atlas, request.Width, request.Height, request.Scale, request.Family, request.Weight, token, request.Song.Palette); break;
             case "machi":

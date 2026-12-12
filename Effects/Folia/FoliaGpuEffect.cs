@@ -403,7 +403,8 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         bool wenflashStopped = WenflashPlaybackStopped(request, position, clock);
         bool wenflashSeek = _nativeStage == FoliaNativeStage.Wenflash && !wenflashStopped
             && WenflashTimelineSeek(request, position, clock, elapsedSeconds);
-        BeginWenflashFrame(request, wenflashStep, wenflashStopped);
+        BeginWenflashFrame(request, wenflashStep, wenflashStopped, restart: wenflashSeek && position <= WenflashOpeningSeconds);
+        BeginOverprintFrame(request, elapsedSeconds, clock.Stopped);
         bool songChanged = UpdatePreparedScene(request);
         var song = _song!;
         _nativeStage = ActiveNativeStage();
@@ -424,6 +425,10 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
             _lyricsVisible = false;
         }
         else _wenflashLastStoppedFrame = 0;
+        if (mode != FoliaSettings.OverprintMode)
+            _overprintOpacity = 0;
+        else if (clock.Stopped)
+            _lyricsVisible = false;
         bool wenflashNoLyrics = wenflash && (wenflashStopped || WenflashSettledWithoutLyrics(request));
         bool wenflashCut = SampleWenflashPolarity(position, wenflashNoLyrics, wenflashSeek, wenflashStep);
         if (wenflash)
@@ -444,7 +449,8 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         bool motionReset = songChanged || modeChanged || seek || elapsedSeconds > .25;
         bool localHistoryCut = showedSong != _lyricsVisible || !ReferenceEquals(previousScene, _activeScene)
             || _lyricsVisible && seek
-            || (_lyricsVisible || wenflash && _wenflashExitOpacity > 0) && _lastSubtitleFontSize != subtitleFontSize;
+            || (_lyricsVisible || wenflash && _wenflashExitOpacity > 0 || _overprintOpacity > 0)
+                && _lastSubtitleFontSize != subtitleFontSize;
         _lastSubtitleFontSize = subtitleFontSize;
         using var audio = response.Enabled ? _analyzer.ReadFrame() : default;
         ReadOnlySpan<float> features = response.Enabled ? audio.CurrentFeatures : default;
@@ -628,8 +634,13 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _data[38] = _data[39] = default;
         float bottomInsetDip = _size.BottomInsetPixels / dpi;
         bool stageReset = wenflash ? songChanged || modeChanged || wenflashSeek : motionReset;
-        _count = native ? WriteNativeStage(instances[_backgroundCount..], _stagePosition, layoutWidth, layoutHeight, fontScale, lineIndex, motion, stageReset, subtitleFontSize, bottomInsetDip)
-            : FoliaLyricLayout.Write(_settings, instances[_backgroundCount..], _atlas, song, _stagePosition, (float)_lineAmbient, modeIndex, layoutWidth, layoutHeight, fontScale, _lumiere, _cadenza, _tempera, _sonnet, _diorama, _fume, _tilt, _pendolo, _glowWords, _partita, _monet, subtitleFontSize, _lyricsVisible, lineIndex, bottomInsetDip);
+        var foreground = instances[_backgroundCount..];
+        if (native)
+            _count = WriteNativeStage(foreground, _stagePosition, layoutWidth, layoutHeight, fontScale, lineIndex, motion, stageReset, subtitleFontSize, bottomInsetDip);
+        else if (mode == FoliaSettings.OverprintMode)
+            _count = WriteOverprint(foreground, layoutWidth, layoutHeight, bottomInsetDip, lineIndex, subtitleFontSize, elapsedSeconds);
+        else
+            _count = FoliaLyricLayout.Write(_settings, foreground, _atlas, song, _stagePosition, (float)_lineAmbient, modeIndex, layoutWidth, layoutHeight, fontScale, _lumiere, _cadenza, _tempera, _sonnet, _diorama, _fume, _tilt, _pendolo, _glowWords, _partita, _monet, subtitleFontSize, _lyricsVisible, lineIndex, bottomInsetDip);
         if (_hdrOutput && (_count != 0 || mode == "lumiere" && _lumiere.HasScene))
         {
             if (_nativeStage is FoliaNativeStage.Metaphor or FoliaNativeStage.Nebbia)
@@ -652,7 +663,7 @@ internal sealed unsafe partial class FoliaGpuEffect : IGpuVisualizerEffect, ITem
         _data[8] = new(mode == "tempera" && _atlas.Lines.Length == 0 ? song.Palette[1] : _tempera.InkColor, 1);
         _data[9] = new(mode == "tempera" && _atlas.Lines.Length == 0 ? song.Palette[0] : _tempera.PaperColor, 1);
         if (wenflash)
-            PrepareWenflashFrame(instances.Slice(_backgroundCount, _nativeForegroundCount), wenflashNoLyrics, wenflashStep);
+            PrepareWenflashFrame(instances.Slice(_backgroundCount, _nativeForegroundCount), wenflashNoLyrics, (float)delta);
         // Assemble and read frame state in cached CPU memory. Write-combined GPU memory is write-only here.
         _data.AsSpan().CopyTo(new Span<Vector4>(_mappedFrame, _data.Length));
         instances[..(_backgroundCount + _count)].CopyTo(new Span<FoliaInstance>(_mapped, Capacity));

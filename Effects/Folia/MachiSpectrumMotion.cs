@@ -21,6 +21,9 @@ internal struct MachiSpectrumMotion
     private const float DisplayFadeEnd = .00045f;
     private const float MaximumHeight = 5;
     private static readonly float HeightScale = MaximumHeight / MathF.Log2(SpectrumCeiling / SpectrumFloor);
+    // The meter sums all 19 bands. Leave headroom above the single-column ceiling.
+    private const float MeterCeiling = .22f;
+    private static readonly float MeterScale = .5f / MathF.Log2(MeterCeiling / SpectrumFloor);
     private MachiSpectrumLevels _spectrum;
     private float _kowloonWindowLoudness;
     private long _lastPublication;
@@ -82,9 +85,9 @@ internal struct MachiSpectrumMotion
             // the powers so the windows reflect the whole spectrum's level.
             float floorPower = SpectrumFloor * SpectrumFloor;
             float level = windowPower > floorPower
-                ? Math.Min(1, (.5f * HeightScale / MaximumHeight) * MathF.Log2(windowPower / floorPower))
+                ? Math.Min(1, MeterScale * MathF.Log2(windowPower / floorPower))
                 : 0;
-            _kowloonWindowLoudness = Follow(_kowloonWindowLoudness, level, rise, displayFall);
+            _kowloonWindowLoudness = Follow(_kowloonWindowLoudness, level, columnRise, columnFall);
         }
         kowloonWindowLoudness = isKowloon ? _kowloonWindowLoudness : 0;
         if (!isCruise) return Vector4.Zero;
